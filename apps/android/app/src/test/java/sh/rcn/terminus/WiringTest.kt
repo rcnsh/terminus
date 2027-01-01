@@ -294,11 +294,47 @@ class WiringTest {
 
     @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
+        val prompt = source("ui/PermissionAsk").substringAfter("\ninternal fun rememberPermissionAsk(").substringBefore("\n}\n")
+        assertTrue(prompt, "dialog = dialog.asked(rationale())\n            launcher.launch(" in prompt)
+        assertTrue(prompt, "onPauseOrDispose { dialog = dialog.paused() }" in prompt)
+        assertTrue(prompt, "dialog = dialog.answered(allowed(), rationale())" in prompt)
+        assertTrue(prompt, "isBlocked = { dialog.blocked }," in prompt)
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
-        assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
-        assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
-        assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
-        assertTrue(ask, "        allowed,\n        precise,\n        dialog.blocked,\n" in ask)
+        assertTrue(ask, "rememberPermissionAsk(" in ask)
+        assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n" in ask)
+    }
+
+    @Test
+    fun notificationsAskThroughTheSamePromptAsLocationAndAreCheckedAgainOnComingBack() {
+        val ask = source("ui/NotifyAsk").substringAfter("\ninternal fun rememberNotifyAsk(").substringBefore("\n}\n")
+        assertTrue(ask, "rememberPermissionAsk(\n            listOf(Manifest.permission.POST_NOTIFICATIONS)," in ask)
+        val back = ask.substringAfter("LifecycleResumeEffect(Unit) {\n").substringBefore("onPauseOrDispose")
+        assertTrue(back, "status = NotifyStatus.of(ctx)\n        permission.recheck()\n" in back)
+        assertTrue(back, "taps.turnsOn(access).forEach(turnedOn)\n        taps = taps.returned(access)\n" in back)
+        for (screen in listOf("ui/Onboarding", "ui/Settings", "ui/MainScreen")) {
+            assertFalse(screen, "POST_NOTIFICATIONS" in source(screen))
+        }
+    }
+
+    @Test
+    fun setupsReminderRowOpensSettingsOnlyWhenBlocked() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun PermissionsStep(").substringBefore("\n}\n")
+        assertTrue(step, "val notify = rememberNotifyAsk { main.setLeaveAlerts(true) }\n" in step)
+        assertTrue(step, "val notifyBlocked = notify.access(LeaveAlerts.CHANNEL).blocked\n" in step)
+        assertTrue(step, "ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),\n" in step)
+        assertTrue(step, "show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))" in step)
+    }
+
+    @Test
+    fun eachNotificationSwitchTurnsOnItsOwnSettingAndWarnsAboutItsOwnChannel() {
+        val page = source("ui/Settings").substringAfter("\nprivate fun NotificationSettings(").substringBefore("\n}\n")
+        assertTrue(page, "if (it == LeaveAlerts.CHANNEL) main.setLeaveAlerts(true) else main.setLiveUpdates(true)" in page)
+        for ((channel, off) in
+            listOf("LeaveAlerts.CHANNEL" to "main.setLeaveAlerts(false)", "LiveService.CHANNEL" to "main.setLiveUpdates(false)")) {
+            assertTrue(page, "onChange = { if (it) notify.turnOn($channel) else $off },\n" in page)
+            assertTrue(page, "offInAndroid = notify.channelOff($channel, wanted),\n" in page)
+            assertTrue(page, "openSettings = { notify.openSettings($channel) },\n" in page)
+        }
     }
 
     @Test

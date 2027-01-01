@@ -645,48 +645,65 @@ private fun NotificationSettings(main: MainViewModel) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ui by main.state.collectAsStateWithLifecycle()
+    val store = remember(ctx) { Store(ctx) }
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
-    val blocked = {
-        val store = Store(ctx)
-        (store.leaveAlerts && !LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)) ||
-            (store.liveUpdates && !LeaveAlerts.canNotify(ctx, LiveService.CHANNEL))
-    }
-    var off by remember { mutableStateOf(blocked()) }
-    LaunchedEffect(Unit) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            exact = LeaveAlerts.canBeExact(ctx)
-            off = blocked()
-        }
-    }
-    val openSettings = { ctx.openAppSettings() }
-    if (off) Column { Refused(stringResource(R.string.notifications_off), openSettings, inCard = false) }
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { exact = LeaveAlerts.canBeExact(ctx) } }
+    val notify = rememberNotifyAsk { if (it == LeaveAlerts.CHANNEL) main.setLeaveAlerts(true) else main.setLiveUpdates(true) }
+    val wanted = notify.refused + notifyWanted(store.leaveAlerts, store.liveUpdates)
     Group(null) {
         NotifyToggle(
             stringResource(R.string.notify_leave),
             stringResource(R.string.notify_leave_short),
             ui.leaveAlerts,
-            main::setLeaveAlerts,
-            openSettings,
-            inCard = true,
-            channel = LeaveAlerts.CHANNEL,
+            onChange = { if (it) notify.turnOn(LeaveAlerts.CHANNEL) else main.setLeaveAlerts(false) },
+            offInAndroid = notify.channelOff(LeaveAlerts.CHANNEL, wanted),
+            openSettings = { notify.openSettings(LeaveAlerts.CHANNEL) },
         )
         RowDivider()
         NotifyToggle(
             stringResource(R.string.live_notification),
             stringResource(R.string.live_notification_short),
             ui.liveUpdates,
-            main::setLiveUpdates,
-            openSettings,
-            inCard = true,
-            channel = LiveService.CHANNEL,
+            onChange = { if (it) notify.turnOn(LiveService.CHANNEL) else main.setLiveUpdates(false) },
+            offInAndroid = notify.channelOff(LiveService.CHANNEL, wanted),
+            openSettings = { notify.openSettings(LiveService.CHANNEL) },
         )
     }
+    NotifyPermission(notify, wanted)
     if ((ui.leaveAlerts || ui.liveUpdates) && !exact) {
         Column {
             Hint(stringResource(R.string.exact_off), Modifier.padding(horizontal = 4.dp))
             TextButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
                 Text(stringResource(R.string.allow_exact))
             }
+        }
+    }
+}
+
+@Composable
+private fun NotifyPermission(notify: NotifyAsk, wanted: Set<String>) {
+    val about = stringResource(R.string.notifications)
+    val off = wanted.firstOrNull { notify.access(it) == NotifyAccess.AppBlocked || notify.access(it) == NotifyAccess.Ask }
+    if (off != null) {
+        val blocked = notify.access(off).blocked
+        Column {
+            Refused(
+                stringResource(R.string.notifications_off),
+                stringResource(if (blocked) R.string.open_settings else R.string.turn_on),
+                about,
+                inCard = false,
+            ) {
+                if (blocked) notify.openSettings(off) else notify.ask()
+            }
+        }
+    } else if (notify.justAllowed) {
+        Row(
+            Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = goodColor(), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.notifications_allowed), style = MaterialTheme.typography.bodyMedium, color = goodColor())
         }
     }
 }

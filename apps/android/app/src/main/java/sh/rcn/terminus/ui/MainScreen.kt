@@ -1,9 +1,6 @@
 package sh.rcn.terminus.ui
 
-import android.Manifest
 import androidx.activity.compose.ReportDrawn
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -102,6 +99,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
@@ -124,7 +122,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.BusTimes
-import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Lesson
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.ProfileDoc
@@ -558,35 +555,27 @@ internal fun NotifyToggle(
     hint: String,
     on: Boolean,
     onChange: (Boolean) -> Unit,
+    offInAndroid: Boolean,
     openSettings: () -> Unit,
-    inCard: Boolean = false,
-    channel: String? = null,
 ) {
-    val ctx = LocalContext.current
-    var refused by rememberSaveable { mutableStateOf(false) }
-    val ask =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            val ok = LeaveAlerts.canNotify(ctx, channel)
-            refused = !ok
-            if (ok) onChange(true)
-        }
-    ToggleLine(title, hint, on, inCard) { want ->
-        when {
-            !want -> onChange(false)
-            LeaveAlerts.canNotify(ctx, channel) -> onChange(true)
-            LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> refused = true
-        }
+    ToggleLine(title, hint, on, onChange)
+    if (offInAndroid) {
+        Refused(
+            stringResource(R.string.notifications_kind_off, title),
+            stringResource(R.string.open_settings),
+            title,
+            inCard = true,
+            openSettings,
+        )
     }
-    if (refused && !on) Refused(stringResource(R.string.notifications_off), openSettings, inCard)
 }
 
 @Composable
-private fun ToggleLine(title: String, hint: String, on: Boolean, inCard: Boolean, onValueChange: (Boolean) -> Unit) {
+private fun ToggleLine(title: String, hint: String, on: Boolean, onValueChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(value = on, role = Role.Switch, onValueChange = onValueChange)
-            .padding(horizontal = if (inCard) 16.dp else 0.dp, vertical = if (inCard) 10.dp else 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -603,15 +592,15 @@ private fun ToggleLine(title: String, hint: String, on: Boolean, inCard: Boolean
 }
 
 @Composable
-internal fun Refused(text: String, openSettings: () -> Unit, inCard: Boolean) {
+internal fun Refused(text: String, action: String, about: String, inCard: Boolean, onAction: () -> Unit) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = if (inCard) 16.dp else 0.dp),
+        modifier = Modifier.padding(horizontal = if (inCard) 16.dp else 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
-    TextButton(onClick = openSettings, modifier = Modifier.padding(horizontal = if (inCard) 4.dp else 0.dp)) {
-        Text(stringResource(R.string.open_settings))
+    TextButton(onClick = onAction, modifier = Modifier.padding(horizontal = if (inCard) 4.dp else 0.dp)) {
+        Text(action, Modifier.clearAndSetSemantics { contentDescription = "$action, $about" })
     }
 }
 

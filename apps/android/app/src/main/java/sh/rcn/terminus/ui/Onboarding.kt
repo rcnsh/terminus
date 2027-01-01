@@ -1,10 +1,7 @@
 package sh.rcn.terminus.ui
 
-import android.Manifest
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -794,10 +791,8 @@ private fun PermissionsStep(
         exact = LeaveAlerts.canBeExact(ctx)
         onPauseOrDispose {}
     }
-    val askNotify =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)) main.setLeaveAlerts(true)
-        }
+    val notify = rememberNotifyAsk { main.setLeaveAlerts(true) }
+    val notifyBlocked = notify.access(LeaveAlerts.CHANNEL).blocked
     show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))
     StepPage(state, account) {
         Title(stringResource(R.string.last_things))
@@ -807,13 +802,10 @@ private fun PermissionsStep(
                     title = stringResource(R.string.notify_leave),
                     hint = stringResource(R.string.notify_leave_short),
                     done = mainState.leaveAlerts,
-                    ask = stringResource(R.string.turn_on),
+                    ask = stringResource(if (notifyBlocked) R.string.open_settings else R.string.turn_on),
                 ) {
-                    when {
-                        LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
-                        LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else -> ctx.openAppSettings()
-                    }
+                    notify.turnOn(LeaveAlerts.CHANNEL)
+                    if (notifyBlocked && notify.access(LeaveAlerts.CHANNEL).blocked) notify.openSettings(LeaveAlerts.CHANNEL)
                 }
                 if (mainState.leaveAlerts && needsExact) {
                     RowDivider()
