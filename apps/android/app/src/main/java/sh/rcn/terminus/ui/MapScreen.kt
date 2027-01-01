@@ -860,7 +860,7 @@ private fun CampusMapView(
     MapDrawn(state)
     BusesDrawn(state, ui.buses)
     val frames = remember(state) { state.frames() }
-    val hasDrawn = frames.hasDrawn(state)
+    val hasDrawn = frames.hasDrawn(state, style)
     val picture = pictureWhileDrawing(state, frames, ui, cover)
 
     val latest by rememberUpdatedState(ui)

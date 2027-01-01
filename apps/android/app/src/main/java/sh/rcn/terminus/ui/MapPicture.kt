@@ -86,6 +86,9 @@ internal data class MapFrame(val style: String?, val draws: Long, val whole: Boo
     val showsStreets
         get() = shows && whole && MapFiles.hasStreets(style.orEmpty())
 
+    val isWholeWithoutStreets
+        get() = style != null && whole && !MapFiles.hasStreets(style)
+
     private companion object {
         const val BACKGROUND_DRAWS = 1L
     }
@@ -121,10 +124,11 @@ internal fun <T : Any> MapPicture<T>.whileDrawing(
 }
 
 @Composable
-internal fun Flow<MapFrame>.hasDrawn(map: Any): Boolean {
+internal fun Flow<MapFrame>.hasDrawn(map: Any, style: String?): Boolean {
+    val current by rememberUpdatedState(style)
     var drawn by remember(map) { mutableStateOf(false) }
     LaunchedEffect(map) {
-        first { it.shows }
+        first { it.shows || it.isWholeWithoutStreets && it.style == current }
         drawn = true
     }
     return drawn

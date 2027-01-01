@@ -254,7 +254,7 @@ class MapPictureTest {
         composition.setContent {
             CompositionLocalProvider(LocalTabInUse provides map.inUse.value, LocalTabDrawn provides { map.ready++ }) {
                 map.seen = map.pictures.whileDrawing("the map", look(), map.frames, still = { true }, take = { "as left" })
-                map.hasDrawn = map.frames.hasDrawn("the map")
+                map.hasDrawn = map.frames.hasDrawn("the map", map.style.value)
             }
         }
         map.turn = {
@@ -284,9 +284,35 @@ class MapPictureTest {
     @Test
     fun aMapSaysItIsLoadingUntilItsLinesAreDrawn() =
         onMap(plain) {
-            draws(plain, draws = 1)
+            draws(plain, whole = false, draws = 1)
             assertFalse("only its background", hasDrawn)
-            draws(plain)
+            draws(plain, whole = false)
+            assertTrue(hasDrawn)
+        }
+
+    @Test
+    fun aMapWithNoLineOrStopInViewStopsSayingItIsLoadingOnceItIsWhole() {
+        for (background in 0L..1L) onMap(plain) {
+            draws(plain, whole = false, draws = background)
+            assertFalse("more is coming", hasDrawn)
+            draws(plain, draws = background)
+            assertTrue(hasDrawn)
+            assertEquals("the last tab stays until the limit", 0, ready)
+            leaves()
+            assertFalse(pictures.held)
+        }
+    }
+
+    @Test
+    fun aMapWithStreetsToComeSaysItIsLoadingWhileOnlyItsBackgroundIsDrawn() =
+        onMap(plain) {
+            style.value = streets
+            turn()
+            draws(plain, draws = 1)
+            assertFalse("a frame of the map before them", hasDrawn)
+            draws(streets, draws = 1)
+            assertFalse(hasDrawn)
+            draws(streets, whole = false)
             assertTrue(hasDrawn)
         }
 
