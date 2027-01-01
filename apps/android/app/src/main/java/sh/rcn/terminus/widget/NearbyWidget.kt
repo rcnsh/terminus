@@ -225,6 +225,12 @@ internal object NearbyShared {
         }
     }
 
+    fun dayTurnsAt(ctx: Context, now: Long): Long? {
+        val store = Store(ctx)
+        val at = store.nearbyFetchedAt.takeIf { it > 0L } ?: return null
+        return NearbyBoard.dayTurnsAt(board(store) ?: return null, at, now, sh.rcn.terminus.ServerClock.skewMs)
+    }
+
     fun redrawAt(ctx: Context, now: Long): Long? {
         val store = Store(ctx)
         val at = store.nearbyFetchedAt.takeIf { it > 0L } ?: return null

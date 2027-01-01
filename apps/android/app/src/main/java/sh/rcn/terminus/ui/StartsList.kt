@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -76,6 +78,15 @@ internal fun StartsList(
     val line = MaterialTheme.colorScheme.outlineVariant
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = alone || open
+    starts.note?.let {
+        HorizontalDivider(color = line)
+        Text(
+            it,
+            style = DEST,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = side, vertical = 12.dp),
+        )
+    }
     if (!alone) {
         HorizontalDivider(color = line)
         val state = stringResource(if (open) R.string.a11y_expanded else R.string.a11y_collapsed)
@@ -89,7 +100,8 @@ internal fun StartsList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(words.title, style = DEST, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            FoldChevron(open)
+            val turn by animateFloatAsState(if (open) -90f else 90f, label = "chevron")
+            Chevron(Modifier.rotate(turn))
         }
     }
     AnimatedVisibility(shown, enter = unfold, exit = foldAway) {

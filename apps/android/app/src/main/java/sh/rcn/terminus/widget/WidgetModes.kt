@@ -43,8 +43,10 @@ import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.L
+import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Place
@@ -318,11 +320,14 @@ object WidgetModes {
             json?.takeIf { mode is Mode.To }?.let { runCatching { NextAnswer.parse(JSONObject(it)) }.getOrNull() }
         }
 
-        fun busGoes(now: Long, exact: Boolean): Long? {
-            if (mode != Mode.Nearby || fetchedAt == null) return null
-            val stops = json?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() } ?: return null
-            return NearbyBoard.drawnRedrawAt(stops, fetchedAt, now, exact, sh.rcn.terminus.ServerClock.skewMs)
+        private val stops: List<NearbyStop>? by lazy {
+            json?.takeIf { mode == Mode.Nearby }?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
         }
+
+        fun busGoes(now: Long, exact: Boolean): Long? =
+            NearbyBoard.drawnRedrawAt(stops ?: return null, fetchedAt ?: return null, now, exact, ServerClock.skewMs)
+
+        fun dayTurnsAt(now: Long): Long? = NearbyBoard.dayTurnsAt(stops ?: return null, fetchedAt ?: return null, now, ServerClock.skewMs)
     }
 
     private suspend fun chosen(ctx: Context, now: Long): List<Chosen> {
@@ -389,7 +394,19 @@ object WidgetModes {
         return true
     }
 
+    suspend fun armMidnight(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val at =
+            if (!Store(ctx).paired) null
+            else
+                (chosen(ctx, now).map { it.dayTurnsAt(now) } + (if (NearbyShared.wanted(ctx)) NearbyShared.dayTurnsAt(ctx, now) else null))
+                    .filterNotNull()
+                    .minOrNull()
+        Refresher.armMidnight(ctx, at?.let { stepTo(it + 1_000, now, LeaveAlerts.canBeExact(ctx)) })
+    }
+
     suspend fun armChosen(ctx: Context) {
+        armMidnight(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
         val exact = am.canScheduleExactAlarms()

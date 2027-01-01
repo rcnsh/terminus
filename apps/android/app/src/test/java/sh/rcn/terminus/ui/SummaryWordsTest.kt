@@ -51,6 +51,20 @@ class SummaryWordsTest {
     }
 
     @Test
+    fun aServiceWithNoLiveDataIsNotSaidToHaveStopped() {
+        val row = BoardRow("D2", null, "ended", towards = listOf("COM 3"), running = false, stopped = "ended")
+        val folded = { r: BoardRow, available: Boolean ->
+            StopSummary.of(stop, Board("PGP", "PGP Foyer", null, available, listOf(r), null), "D2", true).words(null, "Stopped for today")
+        }
+        assertEquals("COM 3 · Stopped for today", folded(row, true).shown)
+        for (available in listOf(false, true)) {
+            val words = folded(row.copy(quality = "unknown"), available)
+            assertEquals("COM 3 · No live times", words.shown)
+            assertEquals("COM 3, No live times", words.said)
+        }
+    }
+
+    @Test
     fun theNextBusSaysWhereItGoes() {
         assertEquals("COM 3 · 5 min", words(ends, BoardRow("D2", 300, "live", towards = listOf("COM 3"), next = true)).shown)
     }

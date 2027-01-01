@@ -1971,7 +1971,7 @@ internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
         when {
             !servedHere -> L.s(R.string.map_not_here)
             r == null -> L.s(note ?: if (svc == null) R.string.map_buses_here else R.string.map_no_times)
-            stopped != null -> stopped
+            stopped != null && r.quality != "unknown" -> stopped
             r.etaS == null -> NearbyText.noTime(r)
             else -> r.eta ?: eta(r.etaS, r.quality)
         }

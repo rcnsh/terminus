@@ -8,7 +8,9 @@ import org.junit.Test
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.LaterBus
 import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.parseInstant
 
 class NearbyBoardTest {
     private val fetched = 1_000_000L
@@ -166,6 +168,35 @@ class NearbyBoardTest {
         assertTrue(buses.all { it.first && !it.live })
         assertEquals(fetched + 19_000_000 - 2_000, buses[0].atMs)
         assertEquals("TCOMS", buses[1].next)
+    }
+
+    @Test
+    fun startTimesAreRedrawnAtSingaporesMidnightWithoutBeingFetched() {
+        TestStrings.install()
+        val at = { iso: String -> parseInstant(iso)!! }
+        val midnight = at("2026-10-07T16:00:00Z")
+        val kept = at("2026-10-07T15:58:00Z")
+        val row = BoardRow("D1", null, "ended", running = false, stopped = "ended", resumesAtMs = at("2026-10-07T23:15:00Z"))
+        val stops = listOf(stop("UTOWN", rows = listOf(row)))
+        val was = ServerClock.skewMs
+        try {
+            for (skew in listOf(0L, 90_000L, -90_000L)) {
+                ServerClock.skewMs = skew
+                val fetched = kept - skew
+                val turns = NearbyBoard.dayTurnsAt(stops, fetched, fetched, skew)!!
+                assertEquals(midnight - skew, turns)
+                val label = { now: Long -> firstLabels(NearbyBoard.buses(stops[0], fetched, now, skew).single(), now)[0] }
+                assertEquals("Starts tomorrow", label(turns - 1))
+                assertEquals("Starts today", label(turns))
+                assertNull("it starts before the next one", NearbyBoard.dayTurnsAt(stops, fetched, turns, skew))
+                val old = fetched + WidgetModes.NEARBY_OLD_MS
+                assertEquals("the alarm that may fetch is left as it was", old, NearbyBoard.boardRedrawAt(stops, fetched, fetched, true, skew))
+                assertEquals(old, NearbyBoard.boardRefetchAt(stops, fetched, skew))
+            }
+        } finally {
+            ServerClock.skewMs = was
+        }
+        assertNull("no start is shown", NearbyBoard.dayTurnsAt(listOf(utown), fetched, fetched))
     }
 
     @Test

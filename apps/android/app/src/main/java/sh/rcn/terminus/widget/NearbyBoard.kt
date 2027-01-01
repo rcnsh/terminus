@@ -1,6 +1,7 @@
 package sh.rcn.terminus.widget
 
 import sh.rcn.terminus.BoardRow
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
@@ -113,6 +114,12 @@ internal object NearbyBoard {
     fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
         return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+    }
+
+    fun dayTurnsAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, skewMs: Long = 0L): Long? {
+        val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
+        val midnight = KeptCard.midnightAfter(now + skewMs) - skewMs
+        return midnight.takeIf { drawn(stops, at).flatMap(at).any { it.first && it.atMs >= midnight } }
     }
 
     fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long {

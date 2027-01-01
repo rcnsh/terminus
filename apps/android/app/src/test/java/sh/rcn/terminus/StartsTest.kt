@@ -27,6 +27,13 @@ class StartsTest {
     }
 
     @Test
+    fun missingLiveDataForAStoppedServiceIsSaidInTheServersWords() {
+        assertEquals("No live data for some services", utown("nearby-evening-unread").starts?.note)
+        assertEquals("部分线路没有实时数据", utown("zh/nearby-evening-unread").starts?.note)
+        for (name in listOf("nearby-evening", "nearby-night-down")) assertNull(utown(name).starts?.note)
+    }
+
+    @Test
     fun anEveningStopKeepsItsRunningRowsAndCountsTheRest() {
         val now = at("2026-08-27T12:00:00Z")
         for ((name, title) in listOf("nearby-evening" to "3 services finished for today", "zh/nearby-evening" to "3 条线路今天已停运")) {

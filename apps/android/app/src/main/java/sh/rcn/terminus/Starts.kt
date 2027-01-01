@@ -11,7 +11,7 @@ data class StartWords(val fromMs: Long, val title: String, val days: List<StartD
     }
 }
 
-data class Starts(val heading: String, val words: List<StartWords>) {
+data class Starts(val heading: String, val words: List<StartWords>, val note: String? = null) {
     fun at(nowMs: Long): StartWords? = words.lastOrNull { it.fromMs <= nowMs } ?: words.firstOrNull()
 
     fun turnAfter(nowMs: Long): Long? = words.firstOrNull { it.fromMs > nowMs }?.fromMs
@@ -28,7 +28,7 @@ data class Starts(val heading: String, val words: List<StartWords>) {
                         },
                     )
                 }
-            return if (o == null || words.isEmpty()) null else Starts(o.optString("heading"), words)
+            return if (o == null || words.isEmpty()) null else Starts(o.optString("heading"), words, o.optStringOrNull("note"))
         }
     }
 }
