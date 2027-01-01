@@ -22,6 +22,7 @@ import {
   unreachable,
   wasPairedHere,
 } from './dom.js';
+import { keepChoice, keepLink, stepTo } from './choice.js';
 import { Card, Message, Report } from './preview.js';
 import {
   Toast,
@@ -265,31 +266,84 @@ function Welcome({ isRemoved }) {
 
 const latest = store({ a: null, failed: false });
 let asks = 0;
+let shown = 0;
+let saved = 0;
+const stamp = () => ++asks;
+const wire = keepLink();
+const choice = keepChoice({
+  async send(one) {
+    const asked = stamp();
+    const a = await stepTo(one);
+    return showSaved(a, asked, one) ? a : null;
+  },
+  async readBack() {
+    const n = stamp();
+    try {
+      return await readLatest(n);
+    } catch (err) {
+      if (n > shown) wire.old();
+      throw err;
+    }
+  },
+  shown: () => latest.get().a,
+  stamp,
+  tell: (text) => toast(text, { error: true }),
+});
+const picks = { ...choice, link: wire.link };
 
-function showLatest(a) {
+function showLatest(a, place) {
+  shown = place;
   if (a?.walkSpeedMs) walkSpeed.set(a.walkSpeedMs);
   latest.set({ a, failed: false });
 }
 
+function showSaved(a, asked, one = null) {
+  const isCrossed = asks > asked;
+  const isNewest = asked > saved;
+  if (isNewest) {
+    saved = asked;
+    showLatest(a, stamp());
+    wire.fresh();
+  }
+  if (isCrossed && (isNewest || !one || choice.isShown(one))) loadLatest();
+  return isNewest;
+}
+
+function showKept(kept) {
+  latest.set(({ a }) => ({ a: { ...(a ?? kept), refreshFailed: true }, failed: false }));
+  wire.old();
+}
+
+async function readLatest(n = stamp()) {
+  const { data: a, isKept } = await apiTagged(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+  if (isKept) {
+    if (n > shown) showKept(a);
+    return null;
+  }
+  if (n < shown) return null;
+  showLatest(a, n);
+  wire.fresh();
+  choice.heard(a, n);
+  return a;
+}
+
 async function loadLatest() {
-  const n = ++asks;
+  const n = stamp();
   try {
-    const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
-    if (n === asks) showLatest(a);
+    await readLatest(n);
   } catch {
-    if (n === asks) latest.set({ a: null, failed: true });
+    if (n === asks) latest.set(({ a }) => ({ a: navigator.onLine === false ? a : null, failed: true }));
   }
 }
 
-async function showPressed(asked) {
-  const n = asks;
-  const a = await asked.catch((err) => {
+async function showPressed(pressed) {
+  const asked = stamp();
+  const a = await pressed.catch((err) => {
     if (err.replied) return null;
     throw err;
   });
-  if (!a || n !== asks) return loadLatest();
-  asks++;
-  showLatest(a);
+  if (!a) return loadLatest();
+  if (showSaved(a, asked)) choice.heard(a, asked);
 }
 
 export function Preview() {
@@ -299,12 +353,16 @@ export function Preview() {
     loadLatest();
   }, [saved]);
   useInterval(() => document.visibilityState === 'visible' && loadLatest(), 60_000);
+  useEffect(() => {
+    window.addEventListener('online', loadLatest);
+    return () => window.removeEventListener('online', loadLatest);
+  }, []);
   return html`
     <section class="side-preview">
       <p class="eyebrow">${t('Your widget right now')}</p>
       ${
         a
-          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips />`
+          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} picks=${picks} chips />`
           : failed
             ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${loadLatest}>${t('Try again')}</button><//>`
             : html`<${Message} text="…" quiet />`
@@ -326,7 +384,7 @@ export function Peek() {
   if (!a) return null;
   return html`
     <div class=${open ? 'peek open' : 'peek'} onClick=${(e) => e.target === e.currentTarget && setOpen(false)}>
-      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips /></div>`}
+      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} picks=${picks} chips /></div>`}
       <button type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
         <span class="peek-text"><span class="eyebrow">${t('Your widget right now')}</span><span class="peek-title">${a.card?.line ?? a.card?.title ?? a.label}</span></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${open ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} /></svg>

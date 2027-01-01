@@ -826,8 +826,9 @@ export async function planned(
     trip: { key: null, phase: 'idle', undo },
     lessonMovesMin,
   });
-  const stepOf = (key: string) => ({
+  const stepOf = (key: string, pastLeave = false) => ({
     trip: key,
+    pastLeave,
     target:
       (key === HOME_TRIP || key === 'home:evening' ? (day?.steps?.[HOME_TRIP] ?? day?.steps?.['home:evening']) : day?.steps?.[key]) ?? null,
   });
@@ -917,6 +918,7 @@ export async function planned(
 
   async function journey(dest: Dest, key: string): Promise<Planned> {
     const home = dest.why === 'home';
+    const step = stepOf(key, true);
     const saved = state.plans?.[key];
     const stored = home ? homePlan(saved, profile.home?.stops ?? [], nowMs) : saved;
     if (home && lat === null && stored?.located && stored.stopCode) {
@@ -930,8 +932,8 @@ export async function planned(
         to: dest.to,
         classAtMs,
         speedMs: paceSpeed(profile.walkPace),
-        boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, stepOf(key)),
-        search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, stepOf(key)),
+        boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, step),
+        search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, step),
       },
       nowMs,
       feedLookups(env, ctx, deps, nowMs),
@@ -988,7 +990,7 @@ export async function planned(
             ...(bus.missed ? { timing: planTiming(dest, bus, nowMs, h12, profile) } : {}),
             ...(sameBus(bus, planOfLeave(busToCatch(fresh), false, dest.to))
               ? {}
-              : stepsPastLeave(bus, fresh.choices, stepOf(key), nowMs, classAtMs === null ? null : latestArrival(classAtMs))),
+              : stepsPastLeave(bus, fresh.choices, step, nowMs, classAtMs === null ? null : latestArrival(classAtMs))),
           }
         : fresh;
     return {

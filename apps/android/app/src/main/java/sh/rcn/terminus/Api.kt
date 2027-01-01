@@ -38,7 +38,11 @@ data class NextAnswer(
     val refreshFailed: Boolean = false,
     val leaveStale: Boolean = false,
     val searchFrom: String? = null,
+    val busToCatch: StepTarget? = null,
 ) {
+    val asOfMs: Long?
+        get() = parseInstant(asOf)
+
     val isClassPlan: Boolean
         get() = card?.kind == "class"
 
@@ -86,6 +90,17 @@ data class NextAnswer(
     companion object {
         fun parse(o: JSONObject): NextAnswer = parsing { parseOrThrow(o) }
 
+        private fun busToCatch(o: JSONObject): StepTarget? {
+            if (o.optJSONObject("card")?.optJSONObject("journey")?.optJSONObject("bus") == null) return null
+            val bus = o.optJSONObject("leave")?.takeIf { it.optStringOrNull("svc") != null } ?: o.optJSONObject("bus") ?: return null
+            return StepTarget(
+                bus.optStringOrNull("route") ?: bus.optStringOrNull("svc") ?: return null,
+                bus.optStringOrNull("stopCode") ?: return null,
+                bus.optStringOrNull("board")?.let(::parseInstant) ?: return null,
+                bus.toString(),
+            )
+        }
+
         private fun parseOrThrow(o: JSONObject): NextAnswer {
             val dest = o.optJSONObject("dest")
             val places = o.optJSONArray("places") ?: JSONArray()
@@ -111,6 +126,7 @@ data class NextAnswer(
                 timingStatus = o.optJSONObject("timing")?.optStringOrNull("status"),
                 timingText = o.optJSONObject("timing")?.optStringOrNull("text"),
                 card = o.optJSONObject("card")?.let { lenient { Card.parse(it) } },
+                busToCatch = busToCatch(o),
                 walkSpeedMs = o.optDouble("walkSpeedMs").takeIf { it.isFinite() && it > 0 },
                 searchFrom = o.optStringOrNull("searchFrom")?.ifBlank { null },
             )
@@ -427,17 +443,22 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     fun mapsUri(): android.net.Uri = mapsUrl.toUri()
 }
 
-data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String?, val reset: String?) {
+data class Compare(val trip: String?, val rows: List<BusRow>, val chosen: StepTarget?, val choice: String?, val reset: String?) {
     val shown: BusRow
         get() = rows.first { it.selected }
+
+    val buses: List<StepTarget?>
+        get() = rows.map { row -> row.to ?: rows.firstOrNull { it.to != null && it.isLike(row) }?.to?.at(row.journey.boardAtMs) }
 
     val offersReset: Boolean
         get() = reset != null && rows.none { it.recommended && !it.selected }
 
     fun others(now: Long): List<BusRow> = rows.filter { !it.selected && it.leaveAtMs != null && it.leaveAtMs > now }
 
+    fun left(now: Long) = copy(rows = others(now).let { left -> rows.filter { it.selected || it in left } })
+
     fun open(now: Long): Compare? =
-        copy(rows = others(now).let { left -> rows.filter { it.selected || it in left } }).takeIf {
+        left(now).takeIf {
             it.rows.size > 1 || reset != null
         }
 
@@ -447,6 +468,7 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val choice: String
             return Compare(
                     o.optStringOrNull("trip"),
                     (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { lenient { BusRow.parse(it) } } },
+                    o.optJSONObject("chosen")?.let(StepTarget::parse),
                     o.optStringOrNull("choice"),
                     o.optStringOrNull("reset"),
                 )
@@ -461,11 +483,13 @@ data class BusRow(
     val selected: Boolean,
     val recommended: Boolean,
     val leaveAtMs: Long?,
+    val keptUntilMs: Long?,
     val late: Boolean,
-    val stale: Boolean,
     val onward: String?,
     val journey: Journey,
 ) {
+    fun isLike(other: BusRow) = journey.bus?.svc == other.journey.bus?.svc && journey.bus?.stop == other.journey.bus?.stop
+
     companion object {
         fun parse(o: JSONObject): BusRow? {
             val journey = o.optJSONObject("journey")?.let(Journey::parse)?.takeIf { it.bus != null } ?: return null
@@ -476,8 +500,8 @@ data class BusRow(
                     o.optBoolean("selected", false),
                     o.optBoolean("recommended", false),
                     o.optStringOrNull("leaveAt")?.let(::parseInstant),
+                    o.optStringOrNull("keptUntil")?.let(::parseInstant),
                     o.optBoolean("late", false),
-                    o.optBoolean("stale", false),
                     o.optStringOrNull("onward"),
                     journey,
                 )
@@ -486,12 +510,17 @@ data class BusRow(
     }
 }
 
-data class StepTarget(val svc: String, val stop: String, val json: String) {
+data class StepTarget(val svc: String, val stop: String, val boardMs: Long, val json: String) {
+    fun at(boardMs: Long?) = boardMs?.let { copy(boardMs = it) }
+
     companion object {
+        fun same(a: StepTarget?, b: StepTarget?): Boolean = a?.svc == b?.svc && a?.stop == b?.stop && a?.boardMs == b?.boardMs
+
         fun parse(o: JSONObject): StepTarget? =
             StepTarget(
                 o.optStringOrNull("svc") ?: return null,
                 o.optStringOrNull("stop") ?: return null,
+                o.optStringOrNull("board")?.let(::parseInstant) ?: return null,
                 o.toString(),
             )
     }

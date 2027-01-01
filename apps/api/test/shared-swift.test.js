@@ -9,6 +9,10 @@ import { tracked } from '../../../scripts/loc.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const MAC = 'apps/macos/Sources/Terminus/';
 const IPHONE = 'apps/ios/Sources/';
+const SHARED = new Map([
+  [MAC, IPHONE],
+  ['apps/macos/Tests/TerminusTests/', 'apps/ios/Tests/'],
+]);
 
 const links = tracked({ links: true });
 const files = tracked();
@@ -19,16 +23,17 @@ test('Claude reads the tracked agent instructions through a relative link', () =
   assert.equal(readlinkSync(join(root, 'CLAUDE.md')), 'AGENTS.md');
 });
 
-test('all other links are Mac sources that are the iPhone’s file of the same name', () => {
+test('all other links are Mac sources and tests that are the iPhone’s file of the same name', () => {
   const sources = links.filter((link) => link !== 'CLAUDE.md');
   assert.ok(sources.length > 0, 'the Mac compiles some of the iPhone’s files');
   for (const link of sources) {
-    assert.ok(link.startsWith(MAC) && link.endsWith('.swift'), `${link} is a link outside ${MAC}`);
+    const [, iphone] = [...SHARED].find(([mac]) => link.startsWith(mac)) ?? [];
+    assert.ok(iphone && link.endsWith('.swift'), `${link} is a link outside ${[...SHARED.keys()].join(' and ')}`);
     assert.ok(lstatSync(join(root, link)).isSymbolicLink(), `${link} was checked out as a file: this checkout has no symbolic links`);
     const to = readlinkSync(join(root, link));
     const real = posix.join(posix.dirname(link), to);
-    assert.ok(to.startsWith('../../../ios/Sources/'), `${link} points at ${to}, not into the iPhone’s sources by a relative path`);
-    assert.ok(real.startsWith(IPHONE) && files.includes(real), `${link} points at ${real}, which git does not track as a file`);
+    assert.ok(to.startsWith(`../../../${iphone.slice('apps/'.length)}`), `${link} points at ${to}, not into ${iphone} by a relative path`);
+    assert.ok(real.startsWith(iphone) && files.includes(real), `${link} points at ${real}, which git does not track as a file`);
     assert.equal(basename(real), basename(link), `${link} has another name than the file it is`);
   }
 });

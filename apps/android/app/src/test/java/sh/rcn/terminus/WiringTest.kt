@@ -175,24 +175,27 @@ class WiringTest {
     }
 
     @Test
-    fun aTappedBusShowsAsChosenWhileTheSheetClosesAtOnce() {
+    fun theSheetClosesOnlyOnceAChoiceIsSaved() {
         val sheet = source("ui/BusComparison")
-        assertTrue("&& choose(row)) picked = row" in sheet)
-        assertTrue("panel.offer === shown && close()" in sheet)
-        assertTrue("if (trip != null) vm.choose(trip, row)" in sheet)
-        assertTrue(
-            "a sheet caught as it closes lets the rider choose again",
-            "LaunchedEffect(closing) { if (!closing) picked = null }" in sheet,
-        )
-        val drawer = source("ui/WarmSheet")
-        assertTrue("if (closing != null || !sheet.modal" in drawer)
-        assertTrue(
-            "closing = latest.value\n                    sheet.closing = true\n                    scope.launch {\n                        try {\n                            drawer.hide()" in
-                drawer
-        )
-        assertTrue("closing = null\n                            sheet.closing = false\n" in drawer)
-        assertTrue("selected = row.marked(picked)," in sheet)
-        assertTrue("row.marked(picked),\n            if (row.selected) leave else row.journey.leave," in sheet)
+        assertTrue("panel.choice.eachEnded { if (it.closesSheet(vm.state.value.answers[it.target])) panel.sheet.close() }" in sheet)
+        val closed = sheet.substringAfter("WhenClosed(panel.sheet.modal) {").substringBefore("\n    }\n")
+        assertTrue("vm.forgetChoice()" in closed && "panel.closed()" in closed)
+        assertTrue("its buses gone, it goes with its choice", "if (panel.over && choice == null) panel.sheet.close()" in sheet)
+        assertTrue("onDispose(panel::gone)" in sheet)
+        assertTrue("val canChoose = !busy && saved == null" in sheet)
+        assertTrue("enabled = row.selected || canChoose," in sheet)
+        assertTrue("TextButton(onClick = { choose(null) }, enabled = canChoose," in sheet)
+        assertTrue("LostChoiceNotice(vm, snackbars)" in source("ui/MainActivity"))
+        assertEquals("a note speaks once per failure", 2, sheet.split("{ if (speaks) liveRegion = LiveRegionMode.Polite }").size - 1)
+        assertFalse("{ liveRegion" in sheet)
+        assertTrue("remember(choice) { SaidOnce(over = choice != null && choice === told) }" in sheet)
+        assertTrue("the card leaves it to the snackbar", "ChoiceNote(it.said(compare), it, null," in sheet)
+        assertTrue("if (closing != null || !sheet.modal" in source("ui/WarmSheet"))
+    }
+
+    @Test
+    fun aConnectionThatComesBackRefreshesNowOnce() {
+        assertTrue("vm.link.collect { if (it == Link.Back) vm.load(restart = true, waiting = false) }" in source("ui/MainScreen"))
     }
 
     @Test

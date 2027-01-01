@@ -597,6 +597,7 @@ private fun Tabs(
         snackbars.showSnackbar(Notice(note.why, duration = SnackbarDuration.Long, error = true))
         account.saveNoteShown(note)
     }
+    LostChoiceNotice(vm, snackbars)
     LaunchedEffect(state.pairError) {
         val said = state.pairError ?: return@LaunchedEffect
         snackbars.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true))

@@ -168,6 +168,21 @@ class ProfileTest {
     }
 
     @Test
+    fun `the end picker opens an hour after the start, or at the last minute of the day`() {
+        val cases = listOf(0 to 60, 720 to 780, 1350 to 1410, 1380 to 1439, 1410 to 1439, 1435 to 1439, 1438 to 1439, 1439 to null)
+        for ((start, end) in cases) {
+            assertEquals("from $start", end, TimetableClass.suggestedEnd(start))
+            assertFalse("from $start", TimetableClass.endsTooSoon(start, end))
+        }
+        val form = java.io.File("src/main/java/sh/rcn/terminus/ui/Settings.kt").readText().substringAfter("private fun AddClass(")
+        assertTrue(
+            "an end already chosen comes first",
+            "val firstEnd = end ?: TimetableClass.suggestedEnd(start ?: USUAL_START_MIN)" in form,
+        )
+        assertTrue("Ends opens there", "initial = { firstEnd ?: USUAL_START_MIN }" in form.substringBefore("@Composable"))
+    }
+
+    @Test
     fun `settings stay inside what the server accepts`() {
         val p = ProfileDoc(JSONObject())
         p.homeWalkMin = 45

@@ -175,7 +175,7 @@ internal fun MainScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val location = rememberLocationAsk { vm.load() }
     val minute = minutely()
-    val sending = vm.sending.collectAsStateWithLifecycle()
+    val sending by vm.sending.collectAsStateWithLifecycle()
     val now = ServerClock.now()
     val date = OfflineDay.sgtDate(now)
     val state = remember(held, date, minute) { held.withoutEarlierDay(now) }
@@ -206,6 +206,12 @@ internal fun MainScreen(
             whileCardShows(vm.launch.takeAskedAhead(), load = { waiting -> vm.load(waiting = waiting) }) {
                 maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs())
             }
+        }
+    }
+
+    LaunchedEffect(state.generation) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.link.collect { if (it == Link.Back) vm.load(restart = true, waiting = false) }
         }
     }
 
@@ -406,8 +412,7 @@ internal fun MainScreen(
                                         old,
                                         failed = failed,
                                         vm::signal,
-                                        target = state.target,
-                                        sending = sending,
+                                        busy = sending,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
                                         onChooseStop = onChooseStop,
                                         coming = shownCard.takeIf { leaving },

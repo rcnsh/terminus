@@ -306,6 +306,13 @@ private struct AddClassSheet: View {
 
     private var startMin: Int { SettingsTime.minutes(start) }
     private var endMin: Int { SettingsTime.minutes(end) }
+    private var nextEnd: Int? { SettingsTime.suggestedEnd(after: startMin) }
+    private var ends: Binding<Bool> {
+        Binding(get: { hasEnd }) { on in
+            if on, let nextEnd { end = SettingsTime.date(nextEnd) }
+            withAnimation { hasEnd = on }
+        }
+    }
     private var canAdd: Bool {
         picked != nil && !name.trimmingCharacters(in: .whitespaces).isEmpty && (!hasEnd || endMin > startMin)
     }
@@ -318,10 +325,12 @@ private struct AddClassSheet: View {
                         ForEach(mondayFirst, id: \.self) { Text(SettingsTime.dayLong($0)).tag($0) }
                     }
                     DatePicker(L("Starts"), selection: $start, displayedComponents: .hourAndMinute)
-                    Toggle(L("Ends"), isOn: $hasEnd.animation()).tint(.brand)
+                    Toggle(L("Ends"), isOn: ends).tint(.brand).disabled(!hasEnd && nextEnd == nil)
                     if hasEnd {
                         DatePicker(L("Ends at"), selection: $end, displayedComponents: .hourAndMinute)
                         if endMin <= startMin { Text(L("It has to end after it starts.")).font(.footnote).foregroundStyle(Color.bad) }
+                    } else if nextEnd == nil {
+                        SettingsHint(L("There's no later time that day."))
                     }
                 }
                 .environment(\.timeZone, TimeZone(identifier: "UTC")!)

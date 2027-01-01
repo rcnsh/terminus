@@ -1,3 +1,4 @@
+"%@ %@ at %@ is selected." = "%1$@当前选择的是 %2$@（%3$@）。";
 "%@ from %@" = "在 %2$@ 搭 %1$@";
 "%@ min" = "%@ 分钟";
 "%@ min %@ s" = "%1$@ 分 %2$@ 秒";
@@ -24,8 +25,10 @@
 "Bus %@" = "%@ 巴士";
 "Bus %@ from %@" = "在 %2$@ 搭 %1$@ 巴士";
 "Bus in %@" = "巴士 %@后开出";
+"Can't change buses." = "现在不能更换班次。";
 "Compare buses" = "比较班次";
 "Couldn't add it. Try again." = "无法添加，请再试一次。";
+"Couldn't change buses." = "未能更换班次。";
 "Couldn't load" = "无法加载";
 "Couldn't put it back. Try again." = "无法恢复，请再试一次。";
 "Couldn't reach terminus. Check your connection and try again." = "无法连接 terminus。请检查网络后再试。";
@@ -56,6 +59,7 @@
 "Next: %@ · %@ stops to go" = "下一站：%@ · 还有 %@ 站";
 "Next: %@, where you get off" = "下一站：%@，在这里下车";
 "No service today" = "今天不运行";
+"Not confirmed yet. Checking again when the times refresh." = "尚未确认，时间刷新时会再次检查。";
 "Not going" = "不去了";
 "Not running yet" = "尚未开始运行";
 "Now" = "现在";
@@ -63,12 +67,14 @@
 "Off at %@ at %@" = "%2$@ 在 %1$@ 下车";
 "Off in %@" = "%@后下车";
 "Offline" = "离线";
+"Offline · saved times" = "离线 · 已保存的时间";
 "On the %@" = "在 %@ 上";
 "On the %@, to %@" = "在 %@ 上，去 %@";
 "Open terminus to refresh" = "打开 terminus 刷新";
 "Open terminus to see the buses near you" = "打开 terminus 查看附近的巴士";
 "Open terminus to start" = "打开 terminus 开始使用";
 "Pull to refresh" = "下拉刷新";
+"Saved times" = "已保存的时间";
 "Sent. Open terminus on your watch." = "已发送。请在手表上打开 terminus。";
 "Settings" = "设置";
 "starts %@" = "%@ 开始";

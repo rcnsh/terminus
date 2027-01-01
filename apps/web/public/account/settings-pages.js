@@ -61,6 +61,8 @@ export function clockSpan(from, to) {
   return suffix(a) && suffix(a) === suffix(b) ? `${a.slice(0, -suffix(a).length)}–${b}` : `${a}–${b}`;
 }
 export const toMin = (v) => (v ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5)) : null);
+const LAST_MIN = 1439;
+export const suggestedEnd = (start) => (start === null || start >= LAST_MIN ? null : Math.min(start + 60, LAST_MIN));
 const shortDate = (ms) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 
 export function Page({ id, title, children, nodes, onBack, shown, leaving, sky = false }) {
@@ -119,6 +121,14 @@ function resolveWhere(picked, text) {
 function refuse(input, message) {
   input.setCustomValidity(message);
   input.reportValidity();
+}
+
+function showAboveBar(first, last) {
+  const bar = document.querySelector('.peek, .tabbar')?.getBoundingClientRect().top;
+  const edge = bar > 0 ? bar : window.innerHeight;
+  const { top } = first.getBoundingClientRect();
+  const { bottom } = last.getBoundingClientRect();
+  if (top <= -1 || bottom >= edge + 1) window.scrollBy(0, Math.max((top + bottom - edge) / 2, bottom - edge));
 }
 
 function Field({ id, label, sub, children }) {
@@ -807,9 +817,13 @@ function AddClass() {
   const picked = useRef(null);
   const [day, setDay] = useState('1');
   const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  const [end, setEnd] = useState(null);
   const [label, setLabel] = useState('');
+  const nextEnd = suggestedEnd(toMin(start));
+  const isTooSoon = Boolean(start && end) && toMin(end) <= toMin(start);
+  const isTooLate = end === null && Boolean(start) && nextEnd === null;
   const endBox = useRef(null);
+  const note = useRef(null);
   const nameBox = useRef(null);
   const form = useRef(null);
   useEffect(() => {
@@ -821,13 +835,14 @@ function AddClass() {
     if (!to) return refuse(where.current.input, t('Pick a stop, building or room from the list'));
     const a = toMin(start);
     const b = toMin(end);
-    if (b != null && b <= a) return refuse(endBox.current, t('The end time must be after the start time'));
+    if (isTooSoon) {
+      endBox.current.focus({ preventScroll: true });
+      return showAboveBar(endBox.current.parentElement, note.current);
+    }
     if (!label.trim()) return refuse(nameBox.current, t('Enter a name'));
-    edit((x) =>
-      x.manual.push({ day: Number(day), arriveByMin: a, ...(b && b > a ? { endMin: b } : {}), to, label: label.trim(), venue: '' }),
-    );
+    edit((x) => x.manual.push({ day: Number(day), arriveByMin: a, ...(b ? { endMin: b } : {}), to, label: label.trim(), venue: '' }));
     setStart('');
-    setEnd('');
+    setEnd(null);
     setLabel('');
     setDay('1');
     picked.current = null;
@@ -844,12 +859,20 @@ function AddClass() {
           <${Pills} name="day" labelledBy="class-day" value=${day} options=${DAY_ORDER.map((d) => [String(d), DAYS[d], null, FULL_DAYS[d]])} onChange=${setDay} />
         </div>
         <label class="boxed">${t('Starts')} <input name="start" type="time" required value=${start} onInput=${(e) => setStart(e.currentTarget.value)} /></label>
-        <label class="boxed"><span>${t('Ends')} <span class="optional">${t('optional')}</span></span><input name="end" type="time" ref=${endBox} value=${end} onInput=${(
-          e,
-        ) => {
-          e.currentTarget.setCustomValidity('');
-          setEnd(e.currentTarget.value);
-        }} /></label>
+        <div class="boxed">
+          <label class="ends">${t('Ends')} <input class="switch" type="checkbox" role="switch" checked=${end !== null} disabled=${end === null && nextEnd === null} onChange=${(
+            e,
+          ) => setEnd(e.currentTarget.checked ? hhmm(nextEnd) : null)} /></label>
+          ${
+            end !== null &&
+            html`<input name="end" type="time" required aria-label=${t('Ends')} aria-invalid=${isTooSoon ? 'true' : undefined} aria-describedby=${isTooSoon ? 'class-end-error' : undefined} ref=${endBox} value=${end} onInput=${(
+              e,
+            ) => setEnd(e.currentTarget.value)} />`
+          }
+        </div>
+        <p class=${isTooSoon ? 'wide form-error' : isTooLate ? 'wide hint' : 'sr-only'} id="class-end-error" role="status" ref=${note}>${
+          isTooSoon ? t('It has to end after it starts.') : isTooLate ? t("There's no later time that day.") : ''
+        }</p>
         <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} ref=${nameBox} value=${label} onInput=${(
           e,
         ) => {

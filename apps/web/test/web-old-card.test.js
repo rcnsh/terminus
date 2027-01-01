@@ -244,7 +244,8 @@ test('a kept answer from yesterday is never shown, even when nothing else comes'
   const cached = { headers: { 'x-terminus-cached': String(NINE) } };
   await app.day()[0].answer(DAY, cached);
   await app.next()[0].answer(CARD, cached);
-  assert.equal(isSkeleton(), true);
+  assert.equal(isSkeleton(), false);
+  assert.equal(cardText(), 'No answer yet');
   assert.equal($('#tab-now .today'), null);
   assert.ok($('#tab-now .offline'));
   setNow(NINE);

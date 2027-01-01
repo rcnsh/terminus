@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -41,11 +43,18 @@ import sh.rcn.terminus.RemovedPlace
 internal val LocalNotices = staticCompositionLocalOf<SnackbarHostState?> { null }
 
 internal class Notice(
-    override val message: String,
+    message: String,
     override val actionLabel: String? = null,
     override val duration: SnackbarDuration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long,
     val error: Boolean = false,
+    private val words: LostWords = LostWords(message, null),
 ) : SnackbarVisuals {
+    override val message: String
+        get() = words.shown
+
+    val spoken: String
+        get() = words.spoken
+
     override val withDismissAction: Boolean
         get() = false
 }
@@ -131,7 +140,7 @@ internal fun NoticeBar(data: SnackbarData) {
                 color = if ((visuals as? Notice)?.error == true) c.error else c.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { (visuals as? Notice)?.let { contentDescription = it.spoken } },
             )
             if (action != null) {
                 TextButton(onClick = data::performAction) { Text(action) }

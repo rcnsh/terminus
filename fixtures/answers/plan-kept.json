@@ -199,6 +199,7 @@
           "selected": true,
           "recommended": true,
           "leaveAt": "2026-08-27T01:00:00Z",
+          "keptUntil": null,
           "late": true,
           "stale": true,
           "onward": null,
@@ -246,6 +247,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-27T01:12:40Z",
+          "keptUntil": "2026-08-27T01:18:00Z",
           "late": true,
           "stale": false,
           "onward": null,
@@ -284,6 +286,7 @@
           }
         }
       ],
+      "chosen": null,
       "choice": null,
       "reset": null,
       "backup": null

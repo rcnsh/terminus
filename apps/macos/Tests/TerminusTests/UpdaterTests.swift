@@ -34,8 +34,8 @@ import Testing
     #expect(!updater.checksAutomatically && !updater.installsAutomatically)
 
     sparkle.automaticallyChecksForUpdates = true
-    await until(within: 5) { updater.checksAutomatically && updater.installsAutomatically }
+    await until { updater.checksAutomatically && updater.installsAutomatically }
     sparkle.automaticallyDownloadsUpdates = false
-    await until(within: 5) { !updater.installsAutomatically }
+    await until { !updater.installsAutomatically }
     #expect(updater.checksAutomatically)
 }

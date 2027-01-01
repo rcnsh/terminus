@@ -230,6 +230,11 @@ func weeksLabel(_ weeks: [Int]?) -> String? {
     return L("weeks %@", runs.joined(separator: L(", ")))
 }
 
+func suggestedEnd(after start: Int) -> Int? {
+    let last = 24 * 60 - 1
+    return start >= last ? nil : min(start + 60, last)
+}
+
 struct AddClassForm: View {
     @Bindable var app: AppModel
     let setup: SetupModel
@@ -247,6 +252,17 @@ struct AddClassForm: View {
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 
+    private var nextEnd: Int? { suggestedEnd(after: minutes(start)) }
+    private var endsTooSoon: Bool { hasEnd && minutes(end) <= minutes(start) }
+    private var ends: Binding<Bool> {
+        Binding(get: { hasEnd }) { on in
+            if on, let nextEnd {
+                end = Calendar.current.date(bySettingHour: nextEnd / 60, minute: nextEnd % 60, second: 0, of: start) ?? start
+            }
+            hasEnd = on
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(L("Day"), selection: $day) {
@@ -255,8 +271,14 @@ struct AddClassForm: View {
             .fixedSize()
             HStack {
                 DatePicker(L("Starts"), selection: $start, displayedComponents: .hourAndMinute)
-                Toggle(L("Ends"), isOn: $hasEnd)
+                Toggle(L("Ends"), isOn: ends).disabled(!hasEnd && nextEnd == nil)
                 if hasEnd { DatePicker(L("Ends"), selection: $end, displayedComponents: .hourAndMinute).labelsHidden() }
+            }
+            if endsTooSoon {
+                let message = L("It has to end after it starts.")
+                Text(message).font(.caption).foregroundStyle(Color.bad).announced(message)
+            } else if !hasEnd, nextEnd == nil {
+                Hint(L("There's no later time that day."))
             }
             TextField(L("Name"), text: $name, prompt: Text(L("e.g. Gym")))
                 .textFieldStyle(.roundedBorder)
@@ -275,7 +297,7 @@ struct AddClassForm: View {
                     picked = nil
                     onDone()
                 }
-                .disabled(picked == nil || name.trimmingCharacters(in: .whitespaces).isEmpty || (hasEnd && minutes(end) <= minutes(start)))
+                .disabled(picked == nil || name.trimmingCharacters(in: .whitespaces).isEmpty || endsTooSoon)
                 .keyboardShortcut(.defaultAction)
             }
         }

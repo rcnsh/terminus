@@ -222,6 +222,8 @@
 "Day" = "星期";
 "Starts" = "开始";
 "Ends" = "结束";
+"It has to end after it starts." = "结束时间必须晚于开始时间。";
+"There's no later time that day." = "当天没有更晚的时间了。";
 "Name" = "名称";
 "e.g. Gym" = "例如：健身房";
 "Add" = "添加";
@@ -421,6 +423,12 @@
 "Arrive" = "到达";
 "Now" = "现在";
 "Compare buses" = "比较班次";
+"Offline · saved times" = "离线 · 已保存的时间";
+"Saved times" = "已保存的时间";
+"Can't change buses." = "现在不能更换班次。";
+"Couldn't change buses." = "未能更换班次。";
+"%@ %@ at %@ is selected." = "%1$@当前选择的是 %2$@（%3$@）。";
+"Not confirmed yet. Checking again when the times refresh." = "尚未确认，时间刷新时会再次检查。";
 "1 class needs a stop" = "有 1 节课需要选择车站";
 "%@ classes need a stop" = "有 %@ 节课需要选择车站";
 "You can choose stops later in Settings → Timetable." = "稍后可在“设置”→“课表”中选择车站。";

@@ -87,7 +87,7 @@ private let (first, second) = ("first-token", "second-token")
         withObservationTracking {
             _ = app.devices
         } onChange: {
-            MainActor.assumeIsolated { AppModel.shared.showPlan(card) }
+            MainActor.assumeIsolated { AppModel.shared.showPlan(card, at: CardOrder.next(), asked: CardOrder.next()) }
         }
         FakeServer.release(FakeServer.me)
         await FakeServer.until("confirmed") { app.devices == 2 && app.plan?.label == "Home of B" }
