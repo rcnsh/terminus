@@ -245,8 +245,36 @@ internal fun homeWithoutBuses(room: TextRoom, v: NearbyView, note: List<String>,
                     notes.flatMap { n -> heads.map { head -> head.map { Line(it, SMALL_SP) } + n + m } }
                 }
             }
-    val fits = { form: List<Line>, k: Float -> form.map { it.at(k) }.let { l -> l.all { room.holds(it, w) } && room.tall(l) <= h } }
+    val fits = room.within(w, h)
     val (lines, scale) = if (note.isEmpty()) room.fit(forms, SMALLEST_HEAD, fits) else room.fitNoted(forms, SMALLEST_HEAD, fits)
+    return lines.map { it.at(scale) }
+}
+
+private fun TextRoom.within(w: Float, h: Float) = { form: List<Line>, k: Float ->
+    form.map { it.at(k) }.let { lines -> lines.all { holds(it, w) } && tall(lines) <= h }
+}
+
+internal fun warnedWithoutBuses(
+    room: TextRoom,
+    title: String,
+    notes: List<String>,
+    message: Line?,
+    old: Boolean,
+    w: Float,
+    h: Float,
+): List<Line>? {
+    if (notes.isEmpty()) return null
+    val oneOrTwo = { line: Line -> listOf(line, line.copy(rows = 2)) }
+    val sp = message?.sp ?: NEXT_SP
+    val alone = notes.flatMap { oneOrTwo(Line(it, sp, Tone.Late)) }
+    val head = Line(title, SMALL_SP, canCut = true)
+    val forms =
+        when {
+            message == null -> alone.map { listOf(head, it) }
+            old -> notes.flatMap { note -> oneOrTwo(message).map { listOf(Line(note, SMALL_SP, Tone.Late), it) } } + alone.map(::listOf)
+            else -> (notes.flatMap { oneOrTwo(message.copy(text = "${message.text} · $it")) } + alone).map { listOf(head, it) }
+        }
+    val (lines, scale) = room.fitNoted(forms, SMALLEST_HEAD, room.within(w, h))
     return lines.map { it.at(scale) }
 }
 

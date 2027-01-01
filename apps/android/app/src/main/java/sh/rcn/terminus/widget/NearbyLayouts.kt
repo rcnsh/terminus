@@ -246,7 +246,11 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
     val room = textRoom()
     val said = if (old) null else v.problem(now, buses, button = false)
     val notes = if (b != null) emptyList() else noBusesNotes(ctx, v, old)
-    val without = if (b != null) null else homeWithoutBuses(room, v, notes, said, w - 24f, h - 8f)
+    val without =
+        if (b != null) null
+        else
+            homeWithoutBuses(room, v, notes, said, w - 24f, h - 8f)
+                ?: warnedWithoutBuses(room, title(v), notes, said?.let { Line(it, 12f, Tone.Late) }, old, w - 24f, h - 8f)
     if (without != null) {
         Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             without.forEach { Words(it, ink) }
@@ -257,15 +261,7 @@ private fun NearbyMini(look: WidgetLook, w: Float, h: Float, v: NearbyView, now:
         if (b == null) {
             Small(title(v), ink.muted, 11.sp)
             if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
-            else {
-                Small(
-                    listOfNotNull(said, notes.firstOrNull()).joinToString(" · "),
-                    if (notes.isEmpty()) ink.ink else ink.late,
-                    12.sp,
-                    lines = 2,
-                    modifier = GlanceModifier.padding(top = 2.dp),
-                )
-            }
+            else Small(said.orEmpty(), ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
             return@Column
         }
         val text = MiniText.of(ctx, room, w, h, v, b, now)
@@ -297,21 +293,18 @@ private fun NearbyBar(look: WidgetLook, w: Float, h: Float, v: NearbyView, now: 
         if (text == null) {
             val across = w - start - BarText.END_DP - BarText.BUTTON_DP - BarText.COLUMN_EDGES_DP
             val notes = noBusesNotes(ctx, v, old)
-            val without = homeWithoutBuses(room, v, notes, v.problem(now, buses), across, h)
+            val said = v.problem(now, buses)
+            val without =
+                homeWithoutBuses(room, v, notes, said, across, h)
+                    ?: warnedWithoutBuses(room, title(v), notes, said?.let { Line(it, 13f, Tone.Ink) }, old, across, h)
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
                 if (without != null) {
                     without.forEach { Words(it, ink) }
                     return@Column
                 }
-                if (old) Small(notes.first(), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
+                Small(title(v), ink.muted, 11.sp)
                 if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
-                else
-                    Small(
-                        (listOfNotNull(v.problem(now, buses)) + if (old) emptyList() else notes.take(1)).joinToString(" · "),
-                        ink.ink,
-                        13.sp,
-                        lines = 2,
-                    )
+                else Small(said.orEmpty(), ink.ink, 13.sp, lines = 2)
             }
         } else {
             val columns = GlanceModifier.fillMaxWidth()

@@ -16,9 +16,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BoardRow
+import sh.rcn.terminus.L
 import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
 import sh.rcn.terminus.widget.LocalTextRoom
@@ -32,15 +34,18 @@ import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.nearbySpoken
 
-internal fun drawnWords(phone: App, font: Float, widget: @Composable () -> Unit): List<String> {
+internal fun drawnWords(phone: App, font: Float, widget: @Composable () -> Unit): List<String> =
+    drawnTexts(phone, font, widget).map { it.text }
+
+private fun drawnTexts(phone: App, font: Float, widget: @Composable () -> Unit): List<EmittableText> {
     val root = RemoteViewsRoot(50)
     val drawn = Composition(Applier(root), Recomposer(EmptyCoroutineContext))
     drawn.setContent {
         CompositionLocalProvider(LocalContext provides phone, LocalTextRoom provides estimatedRoom(font), content = widget)
     }
-    fun read(e: Emittable): List<String> =
+    fun read(e: Emittable): List<EmittableText> =
         when (e) {
-            is EmittableText -> listOf(e.text)
+            is EmittableText -> listOf(e)
             is EmittableWithChildren -> e.children.flatMap(::read)
             else -> emptyList()
         }
@@ -117,5 +122,61 @@ class NearbyWidgetDrawnTest {
             if (age == 0) assertTrue(at, text.any { "No buses due" in it })
             assertTrue(at, "Offline" in nearbySpoken(phone, v, now))
         }
+    }
+
+    private val failures =
+        mapOf(
+            "values" to listOf("Offline", "Something went wrong.", "Unexpected response from terminus"),
+            "values-zh" to listOf("离线", "出了点问题。", "terminus 返回了无法识别的内容"),
+        )
+
+    private fun eachSmall(check: (at: String, w: Float, h: Float, font: Float, error: String, age: Int) -> Unit) {
+        for ((language, errors) in failures) {
+            TestStrings.install(language)
+            for ((w, h) in
+                listOf(
+                    110f to 50f,
+                    110f to 102f,
+                    130f to 102f,
+                    160f to 102f,
+                    200f to 70f,
+                    220f to 50f,
+                    276f to 51f,
+                    373f to 100f,
+                )) for (font in listOf(1f, 1.3f, 2f)) for (error in errors) for (age in listOf(0, 300)) {
+                check("$error, $w x $h at $font, $age s old", w, h, font, error, age)
+            }
+        }
+        TestStrings.install()
+    }
+
+    @Test
+    fun aSmallWidgetWithNoBusesNeverCutsItsWarning() {
+        val cut = mutableListOf<String>()
+        eachSmall { at, w, h, font, error, age ->
+            val room = estimatedRoom(font)
+            val isBar = w >= 220f
+            val (across, tall) = if (isBar) w - 58f to h else w - 24f to h - 8f
+            val v = view(home = false, age, error, emptyList())
+            val texts = drawnTexts(phone, font) { NearbyLayout(look, w, h, v, NearbyControls(null, null)) { _, _ -> } }
+            fun holds(text: String, e: EmittableText) =
+                room.holds(text, e.style!!.fontSize!!.value, across * if (e.maxLines > 1) e.maxLines * 0.85f else 1f)
+            val warning = texts.single { error in it.text || L.s(R.string.couldnt_load) in it.text }
+            val isWhole = holds(warning.text, warning) && texts.map { room.tall(it.style!!.fontSize!!.value) * it.maxLines }.sum() <= tall
+            if (!isWhole) cut += "$at: ${texts.map { it.text }}"
+        }
+        assertEquals("${cut.size} cut", "", cut.joinToString("\n"))
+    }
+
+    @Test
+    fun aSmallWidgetWithNoBusesGivesUpTheLongWordingThenNoBusesDue() {
+        fun said(w: Float, h: Float, font: Float) =
+            words(font) {
+                    NearbyLayout(look, w, h, view(home = false, 0, "Something went wrong.", emptyList()), NearbyControls(null, null))
+                }
+                .last()
+        assertEquals("No buses due · Something went wrong.", said(373f, 100f, 1f))
+        assertEquals("No buses due · Couldn't load", said(130f, 102f, 1f))
+        assertEquals("Couldn't load", said(110f, 50f, 1f))
     }
 }
