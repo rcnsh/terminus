@@ -308,6 +308,7 @@
                         refused {
                             $0.target = Target(Trip(to: to, from: from, arriveBy: by))
                             $0.answers[$0.target] = plan
+                            $0.clock = now
                         }
                     ),
                 ]
