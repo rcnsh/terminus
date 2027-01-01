@@ -95,7 +95,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val dayAt
             get() = keptDay?.second?.let(KeptCard::listAt)
 
-        val nearbyError = store.nearbyError
+        val nearbyError = NearbyShared.says(store)
         val nearbyAt = store.nearbyFetchedAt.takeIf { it > 0L }
         val nearby by lazy { NearbyReply.kept(store.nearbyJson) }
         val uses by lazy { store.destinationUses() }

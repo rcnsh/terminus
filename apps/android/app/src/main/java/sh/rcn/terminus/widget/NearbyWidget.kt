@@ -26,8 +26,6 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.state.PreferencesGlanceStateDefinition
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -43,6 +41,7 @@ import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.hour12
+import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.ui.MainActivity
 
 class NearbyWidget : GlanceAppWidget() {
@@ -69,7 +68,7 @@ class NearbyWidget : GlanceAppWidget() {
     private class Board(store: Store) {
         val paired = store.paired
         val fetchedAt = store.nearbyFetchedAt.takeIf { it > 0L }
-        val error = store.nearbyError
+        val error = NearbyShared.says(store)
         val reply = NearbyReply.kept(store.nearbyJson)
     }
 
@@ -125,17 +124,35 @@ internal object NearbyShared {
         }
     }
 
-    private val asked = AtomicLong()
-    private val taps = AtomicInteger()
-    private var newestKept = 0L
+    private class Ask(val token: String, val tapped: Boolean) {
+        var place = Long.MAX_VALUE
+    }
 
-    private fun keep(store: Store, json: JSONObject, token: String, number: Long) =
+    private class Reply(val board: JSONObject?, val problem: String?)
+
+    private var asked = 0L
+    private var newestKept = 0L
+    private var newestHeard = 0L
+    private var newestTapHeard = 0L
+    private val tapsOut = mutableSetOf<Ask>()
+
+    fun says(store: Store): String? =
         synchronized(this) {
-            if (number > newestKept && store.saveNearby(json, System.currentTimeMillis(), sentWith = token) != null) newestKept = number
+            if (tapsOut.any { it.token == store.token && it.place > newestTapHeard }) UPDATING
+            else store.nearbyError?.takeIf { it != UPDATING }
         }
 
-    private fun failed(store: Store, error: String, number: Long) =
-        synchronized(this) { if (number > newestKept) store.nearbyError = error }
+    private fun settle(store: Store, ask: Ask, reply: Reply?) =
+        synchronized(this) {
+            tapsOut -= ask
+            if (reply == null) return@synchronized
+            val board = reply.board?.takeIf { ask.place > newestKept }
+            val problem = if (ask.place > newestHeard) reply.problem else store.nearbyError
+            if (!store.saveNearby(board, System.currentTimeMillis(), problem, sentWith = ask.token)) return@synchronized
+            if (board != null) newestKept = ask.place
+            newestHeard = maxOf(newestHeard, ask.place)
+            if (ask.tapped) newestTapHeard = maxOf(newestTapHeard, ask.place)
+        }
 
     suspend fun wanted(ctx: Context): Boolean {
         val mgr = GlanceAppWidgetManager(ctx)
@@ -169,34 +186,30 @@ internal object NearbyShared {
     suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean) {
         val store = Store(ctx)
         val token = store.token ?: return
-        if (tapped) taps.incrementAndGet()
+        val ask = Ask(token, tapped)
+        var reply: Reply? = null
+        if (tapped) synchronized(this) { tapsOut += ask }
         try {
-            if (tapped) {
-                store.nearbyError = UPDATING
-                redrawWidgets(ctx)
-            }
+            if (tapped) redrawWidgets(ctx)
             val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
-            val number = asked.incrementAndGet()
-            val error =
+            synchronized(this) { ask.place = ++asked }
+            reply =
                 try {
-                    val json = boardsFrom(ctx, Api(token, fast = tapped, hour12 = hour12(ctx)), loc?.let(Locator::fixOf))
-                    keep(store, json, token, number)
-                    null
+                    val api = Api(token, fast = tapped, hour12 = hour12(ctx))
+                    Reply(boardsFrom(ctx, api, loc?.let(Locator::fixOf)).also(::parseNearby), null)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: ApiError) {
                     if (e.status == 401 && sh.rcn.terminus.Session.rejected(ctx, token)) return
-                    e.message ?: L.s(R.string.couldnt_load)
+                    Reply(null, e.message ?: L.s(R.string.couldnt_load))
                 } catch (e: ParseError) {
-                    L.s(R.string.unexpected_answer)
+                    Reply(null, L.s(R.string.unexpected_answer))
                 } catch (e: Exception) {
-                    L.s(R.string.offline)
+                    Reply(null, L.s(R.string.offline))
                 }
-            if (error != null && store.token == token && (tapped || taps.get() == 0)) failed(store, error, number)
         } finally {
             withContext(NonCancellable) {
-                if (tapped) taps.decrementAndGet()
-                if (taps.get() == 0 && store.nearbyError == UPDATING) store.nearbyError = null
+                settle(store, ask, reply)
                 redrawWidgets(ctx)
                 WidgetModes.armChosen(ctx)
             }

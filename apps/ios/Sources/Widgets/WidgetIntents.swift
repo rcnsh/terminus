@@ -13,7 +13,7 @@ struct RefreshIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         WidgetReload.riderTapped()
         if let slot, WidgetStore.nearbySlots.contains(slot) {
-            NearbyShared.error = WidgetFace.updating
+            NearbyShared.tapBegins()
             WidgetCenter.shared.reloadAllTimelines()
             await NearbyShared.refresh(tapped: true)
         } else if let slot, WidgetStore.slot(slot).chosen != .timetable {
