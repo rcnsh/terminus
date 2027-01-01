@@ -29,6 +29,7 @@ import {
   withPlace,
   withoutPlace,
 } from '/account/profile.js';
+import { WALKER, walkingTo } from '/account/journey.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
@@ -976,13 +977,6 @@ function drawnAt(f) {
   return { x: p.x + k * (ox * Math.cos(r) - oy * Math.sin(r)), y: p.y + k * (ox * Math.sin(r) + oy * Math.cos(r)) };
 }
 
-function directions(s) {
-  const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
-  return apple
-    ? `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=w`
-    : `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=walking`;
-}
-
 const SvcTag = ({ svc, onClick }) =>
   html`<button type="button" class="svc-tag" style=${svcVars(colorOf(svc))} aria-label=${t('Show {0} on the map', svc)} onClick=${onClick}>${svc}</button>`;
 
@@ -1359,8 +1353,6 @@ export function stopOfBus(campus, b, name = (b.at ?? b.nextStop)?.name) {
 }
 
 const PEEK_ROWS = 3;
-const WALKER =
-  '<circle cx="13" cy="4" r="2" fill="currentColor"/><path d="M12 8l-2 6-3 7M10 14l3 3v4M7 12l2-4h3l2 3 3 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
 const PIN = '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>';
 const STAR =
   '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>';
@@ -1476,7 +1468,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
   const tile = html`<span class="sheet-tile stop-tile" aria-hidden="true"><${Icon} paths=${PIN} /></span>`;
   const footer = html`
     <button type="button" class="btn small accent" onClick=${() => onGoTo({ code: stop.code, name: stop.name, place: same?.key ?? null })}>${t('Go there')}</button>
-    <a class="btn small ghost icon" href=${directions(stop)} target="_blank" rel="noopener" aria-label=${t('Walking directions')} title=${t('Walking directions')}><${Icon} paths=${WALKER} /></a>
+    <a class="btn small ghost icon" href=${walkingTo(stop)} target="_blank" rel="noopener" aria-label=${t('Walking directions')} title=${t('Walking directions')}><${Icon} paths=${WALKER} /></a>
     <button type="button" class=${`btn small ghost icon${same ? ' on' : ''}`} disabled=${saving} onClick=${save} aria-pressed=${Boolean(same)} aria-label=${same ? t('Remove from favourites') : t('Add to favourites')} title=${same ? t('Remove from favourites') : t('Add to favourites')}><${Icon} paths=${STAR} /></button>
     ${saveMsg && html`<p class="hint" role="alert">${saveMsg}</p>`}
   `;
@@ -1528,12 +1520,18 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
   `;
 }
 
-export function MapTab({ visible: on, onGoTo, onSaved }) {
+export function MapTab({ visible: on, stop = null, onShown, onGoTo, onSaved }) {
   const container = useRef(null);
   const sheetBox = useRef(null);
   const top = useRef(null);
   const open = useStore(sheet);
   const [state, setState] = useState(map ? 'ready' : 'idle');
+
+  useEffect(() => {
+    if (!on || !stop || state !== 'ready') return;
+    if (campusData.get()?.stops.some((s) => s.code === stop)) showStop(stop);
+    onShown();
+  }, [on, stop, state]);
 
   useEffect(() => {
     if (!on) return hide();

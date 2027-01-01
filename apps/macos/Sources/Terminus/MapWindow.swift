@@ -397,6 +397,8 @@ struct MapWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
             if let w = n.object as? NSWindow, w === window { closed = true }
         }
+        .onChange(of: app.stopOnMap, initial: true) { map.show(stopOf: app) }
+        .onChange(of: map.campus == nil) { map.show(stopOf: app) }
         .onChange(of: app.online) { if app.online, visible { Task { await map.retry(app: app) } } }
         .task(id: "\(scheme)|\(app.paired)") { await map.open(dark: scheme == .dark, zh: Lang.zh, app: app) }
         .task(id: "\(map.selected ?? "")|\(shown)") {
@@ -1066,8 +1068,7 @@ struct StopCard: View {
             .tint(.brand)
         }
         Button(L("Walking directions")) {
-            let url = "https://maps.apple.com/?daddr=\(stop.lat),\(stop.lon)&dirflg=w"
-            if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+            if let u = WalkTo(name: stop.name, lat: stop.lat, lon: stop.lon).mapsURL { NSWorkspace.shared.open(u) }
         }
     }
 }
@@ -1215,7 +1216,7 @@ struct CampusMapView: NSViewRepresentable {
 
         private func carryOn(from was: Coordinator) {
             zoomedSteps = was.zoomedSteps
-            arrived = was.arrived
+            arrived = was.goal == nil ? was.arrived : nil
             framedMe = was.framedMe
             left = was.framed ? was.view.map { ($0.centerCoordinate, $0.zoomLevel) } : was.left
         }
@@ -1452,7 +1453,7 @@ struct CampusMapView: NSViewRepresentable {
             if let left {
                 view.zoomLevel = left.zoom
                 view.setCenter(left.at, animated: false)
-                map.movedByHand()
+                if arrived == map.aimTurn { map.movedByHand() }
             }
         }
 
@@ -1530,6 +1531,7 @@ struct CampusMapView: NSViewRepresentable {
 
         private func camera() {
             guard let view else { return }
+            frameCampus()
             if map.zoomSteps != zoomedSteps {
                 let to = view.zoomLevel + Double(map.zoomSteps - zoomedSteps)
                 zoomedSteps = map.zoomSteps

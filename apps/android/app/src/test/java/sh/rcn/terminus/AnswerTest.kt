@@ -74,6 +74,7 @@ class AnswerTest {
                             "ride" to card.ride,
                             "upcoming" to card.upcoming,
                             "walkTo" to card.walkTo,
+                            "onFoot" to card.onFoot,
                         )) {
                         if (sent.has(key) && !sent.isNull(key)) assertNotNull("$name: card.$key", got)
                     }
@@ -454,7 +455,8 @@ class AnswerTest {
         val home = h.card!!.journey!!
         assertNull(home.leave)
         assertEquals("13 min", home.walk)
-        assertEquals("Leave now", JourneyText.leaveIn(h, home, ms("2026-08-27T01:00:00Z")))
+        assertEquals("Walk 13 min", JourneyText.leaveIn(h, home, ms("2026-08-27T01:00:00Z")))
+        assertEquals("Leave now", JourneyText.leaveIn(c, j, c.leaveAtMs!!))
         assertEquals("D2 would be 16 min", home.text.backup)
     }
 
@@ -552,7 +554,7 @@ class AnswerTest {
             assertNull(name, golden(name).card!!.journey!!.text.backup)
         }
         assertNull(golden("home-headway").card!!.compare)
-        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name)).card!!.compare)
+        for (name in listOf("class-bus", "before-first-bus")) assertNull(name, KeptCard.aged(golden(name), 0).card!!.compare)
         for (name in listOf("class-walk", "heat-walk", "after-last-bus")) {
             assertNotNull(name, golden(name).card!!.journey!!.text.backup)
             assertNull(name, golden(name).card!!.compare)

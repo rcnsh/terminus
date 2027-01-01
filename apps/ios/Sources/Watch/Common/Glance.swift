@@ -16,6 +16,9 @@ struct Glance: Equatable {
 
     var short: String?
     var isCountdown = false
+    var walking = false
+
+    var symbol: String { walking ? "figure.walk" : "bus.fill" }
 
     var inline: String {
         if isCountdown { return svc.map { "\(headline) · \(busMark($0, paid: paid))" } ?? headline }
@@ -40,7 +43,7 @@ struct Glance: Equatable {
                     g.big = L("%@ min", "\((left + 30) / 60)")
                 }
             } else {
-                g.big = j.bus?.board ?? j.leave
+                g.big = j.bus?.board ?? j.leave ?? j.walk
             }
             if let bus = j.bus {
                 g.svc = bus.svc
@@ -50,6 +53,7 @@ struct Glance: Equatable {
                 g.sure = !j.live ? "~" : face.pill?.text
             } else {
                 g.under = j.arriveText
+                g.walking = a.card?.onFoot != nil
             }
             return g
         }
@@ -93,7 +97,7 @@ struct InlineGlance: View {
             Label {
                 Text(verbatim: g.inline)
             } icon: {
-                Image(systemName: "bus.fill")
+                Image(systemName: g.symbol)
             }
         }
     }
@@ -110,7 +114,7 @@ struct CircularGlance: View {
                     Text(verbatim: busMark(svc, paid: g.paid)).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Color(hex: g.color) ?? ink).widgetAccentable()
                 } else {
-                    Image(systemName: "bus.fill").font(.system(size: 12)).widgetAccentable()
+                    Image(systemName: g.symbol).font(.system(size: 12)).widgetAccentable()
                 }
                 Group {
                     if let to = g.countdownTo {

@@ -15,6 +15,7 @@ test('an address opens its tab, and Now when it names none', () => {
   assert.equal(tabOf('#buses/stop/COM3'), 'buses');
   assert.equal(tabOf('#buses/line/D1/COM3'), 'buses');
   assert.equal(tabOf('#map'), 'map');
+  assert.equal(tabOf('#map/stop/COM3'), 'map');
   assert.equal(tabOf('#settings/trips'), 'settings');
   assert.equal(tabOf('#now'), 'now');
   assert.equal(tabOf(''), 'now');

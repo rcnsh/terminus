@@ -157,6 +157,7 @@ struct Card: Decodable, Sendable {
     let ride: Ride?
     let gone: Bool
     let walkTo: WalkTo?
+    let onFoot: OnFoot?
     let primaryDetail: String?
     let compare: Compare?
     let fromNus: Bool
@@ -168,7 +169,7 @@ struct Card: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case kind, tripId, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, primaryDetail, compare, fromNus, reasons, choose
+        case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose
     }
 
     init(from d: Decoder) throws {
@@ -203,6 +204,7 @@ struct Card: Decodable, Sendable {
         ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
         gone = c.bool(.gone) ?? false
         walkTo = try? c.decodeIfPresent(WalkTo.self, forKey: .walkTo)
+        onFoot = try? c.decodeIfPresent(OnFoot.self, forKey: .onFoot)
         primaryDetail = c.string(.primaryDetail)
         compare = try? c.decodeIfPresent(Compare.self, forKey: .compare)
         choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
@@ -228,21 +230,6 @@ struct Upcoming: Decodable, Sendable {
         when = c.string(.when) ?? ""
         `where` = c.string(.where) ?? ""
         off = c.string(.off)
-    }
-}
-
-struct WalkTo: Decodable, Sendable {
-    let name: String
-    let lat: Double
-    let lon: Double
-
-    var mapsURL: URL? {
-        var u = URLComponents(string: "https://maps.apple.com/")!
-        u.queryItems = [
-            URLQueryItem(name: "daddr", value: String(format: "%.6f,%.6f", locale: Locale(identifier: "en_US_POSIX"), lat, lon)),
-            URLQueryItem(name: "dirflg", value: "w"),
-        ]
-        return u.url
     }
 }
 

@@ -2,6 +2,7 @@ package sh.rcn.terminus.widget
 
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Journey
+import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
@@ -140,7 +141,7 @@ internal data class Face(
             clock: (Long) -> String,
         ): Face {
             val bus = journey.bus
-            val headline = answer.leaveHeadline(now) ?: L.s(R.string.leave_now)
+            val headline = answer.leaveHeadline(now) ?: JourneyText.leaveNow(answer)
             val leg =
                 if (bus != null) {
                     val there = listOfNotNull(journey.toStop.ifEmpty { null }, journey.arriveStop).joinToString(" ")
