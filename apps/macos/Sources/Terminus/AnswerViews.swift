@@ -382,46 +382,13 @@ struct NearbyList: View {
     let stops: [NearbyStop]?
     var home: NearHome?
     @State private var rowWidth: CGFloat? = nil
+    @Environment(\.fixedNow) private var fixedNow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let all = stops {
                 if let home { NearHomeLabel(home: home) }
-                let layout = NearbyLayout(all, rowWidth: rowWidth)
-                ForEach(all) { s in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(s.stop.name).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            if let walkS = s.walkS {
-                                Text(walkS < 60 ? L("You're here") : L("%@ min walk", "\((walkS + 30) / 60)"))
-                                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.bottom, 4)
-                        if s.board.isEmpty || !s.available {
-                            Text(s.available ? L("Nothing due") : L("No live data")).font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            NearbyBoard(rows: s.board, layout: layout)
-                                .onGeometryChange(for: CGFloat.self) {
-                                    $0.size.width
-                                } action: {
-                                    rowWidth = $0
-                                }
-                        }
-                    }
-                    .card(padding: 10)
-                }
-                let foot = NearbyBoard.foot(all)
-                if !foot.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(foot, id: \.self) { Text($0) }
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                }
+                Turning(starts: all.map(\.starts), fixed: fixedNow) { now in signs(all, now) }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(0..<2, id: \.self) { k in
@@ -449,6 +416,58 @@ struct NearbyList: View {
                 }
                 .shimmering()
                 .skeletonSpoken()
+            }
+        }
+    }
+
+    private func signs(_ all: [NearbyStop], _ now: Date) -> some View {
+        let split = all.map { $0.board.split(at: now) }
+        let running = zip(all, split).map { stop, rows in
+            var s = stop
+            s.board = rows.running
+            return s
+        }
+        let layout = NearbyLayout(running, stopped: split.flatMap(\.stopped), rowWidth: rowWidth)
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(running.enumerated()), id: \.element.id) { i, s in
+                let stopped = split[i].stopped
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(s.stop.name).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if let walkS = s.walkS {
+                            Text(walkS < 60 ? L("You're here") : L("%@ min walk", "\((walkS + 30) / 60)"))
+                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.bottom, 4)
+                    if !s.available {
+                        Text(L("No live data")).font(.caption).foregroundStyle(.secondary)
+                    } else if s.board.isEmpty, stopped.isEmpty || s.starts == nil {
+                        Text(L("Nothing due")).font(.caption).foregroundStyle(.secondary)
+                    } else if !s.board.isEmpty {
+                        NearbyBoard(rows: s.board, layout: layout)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.width
+                            } action: {
+                                rowWidth = $0
+                            }
+                    }
+                    StartsList(starts: s.starts, rows: stopped, now: now, alone: s.board.isEmpty) {
+                        NearbyBadge(row: $0, width: layout.badge)
+                    }
+                }
+                .card(padding: 10)
+            }
+            let foot = NearbyBoard.foot(running)
+            if !foot.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(foot, id: \.self) { Text($0) }
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
             }
         }
     }
@@ -484,9 +503,9 @@ struct NearbyLayout {
     static func place() -> NSFont { .systemFont(ofSize: 13, weight: .semibold) }
     static var badgeMin: CGFloat { width("D2", badgeFont()) + 2 * badgePadding }
 
-    init(_ stops: [NearbyStop], rowWidth: CGFloat?) {
+    init(_ stops: [NearbyStop], stopped: [BoardRow] = [], rowWidth: CGFloat?) {
         let rows = stops.filter(\.available).flatMap(\.board)
-        badge = max(Self.badgeMin, rows.map { Self.width($0.pillID, Self.badgeFont()) + 2 * Self.badgePadding }.max() ?? 0)
+        badge = max(Self.badgeMin, (rows + stopped).map { Self.width($0.pillID, Self.badgeFont()) + 2 * Self.badgePadding }.max() ?? 0)
         let heads = [L("Next"), L("Then"), L("After")].map {
             Self.width($0.uppercased(with: Lang.locale), Self.heading(), tracking: Self.headingTracking)
         }
@@ -584,6 +603,23 @@ extension BoardRow {
     }
 }
 
+struct NearbyBadge: View {
+    let row: BoardRow
+    let width: CGFloat
+
+    var body: some View {
+        let fill = row.color.flatMap(Color.init(hex:))
+        Text(row.pillID)
+            .font(Font(NearbyLayout.badgeFont()))
+            .fixedSize()
+            .frame(width: width, height: 24)
+            .foregroundStyle(fill != nil ? inkOn(row.color ?? "") : Color.primary)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(
+                    fill.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary.opacity(0.1))))
+    }
+}
+
 struct NearbyBoard: View {
     let rows: [BoardRow]
     let layout: NearbyLayout
@@ -656,17 +692,7 @@ struct NearbyBoard: View {
         }
     }
 
-    private func badge(_ r: BoardRow) -> some View {
-        let fill = r.color.flatMap(Color.init(hex:))
-        return Text(r.pillID)
-            .font(Font(NearbyLayout.badgeFont()))
-            .fixedSize()
-            .frame(width: layout.badge, height: 24)
-            .foregroundStyle(fill != nil ? inkOn(r.color ?? "") : Color.primary)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(
-                    fill.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary.opacity(0.1))))
-    }
+    private func badge(_ r: BoardRow) -> some View { NearbyBadge(row: r, width: layout.badge) }
 
     static func destination(_ r: BoardRow, width: CGFloat) -> Text {
         let d = dest(r)
@@ -708,7 +734,8 @@ struct NearbyBoard: View {
     }
 
     nonisolated static func dest(_ r: BoardRow) -> (lead: String, place: String?, trail: String) {
-        let d = r.dest ?? ""
+        if r.endsNow { return (L("Ends here"), nil, "") }
+        guard let d = r.dest else { return ("", r.towards?.last, "") }
         guard let p = r.destPlace, !p.isEmpty, let i = d.range(of: p) else { return (d, nil, "") }
         return (String(d[..<i.lowerBound]), p, String(d[i.upperBound...]))
     }
@@ -751,13 +778,26 @@ struct NearbyBoard: View {
     }
 
     nonisolated static func spoken(_ r: BoardRow) -> String {
-        let d = dest(r)
-        var parts = [r.paid == true ? L("Public bus %@, fare applies", r.svc) : L("Bus %@", r.svc), d.lead + (d.place ?? "") + d.trail]
+        var parts = [bus(r), destText(r)]
         for (i, b) in r.buses.enumerated() {
             guard let b, let t = said(b, first: i == 0) else { continue }
             parts.append(i > 0 ? L("then %@", t) : t)
         }
+        if parts.count == 2 { parts.append(r.quality == "unknown" ? L("No live times") : L("No time yet")) }
         return parts.filter { !$0.isEmpty }.joined(separator: L(", "))
+    }
+
+    nonisolated static func spokenStart(_ r: BoardRow, heading: String, day: String) -> String {
+        [bus(r), destText(r), heading, day, r.resumes.map(campusTime) ?? ""].filter { !$0.isEmpty }.joined(separator: L(", "))
+    }
+
+    private nonisolated static func bus(_ r: BoardRow) -> String {
+        r.paid == true ? L("Public bus %@, fare applies", r.svc) : L("Bus %@", r.svc)
+    }
+
+    private nonisolated static func destText(_ r: BoardRow) -> String {
+        let d = dest(r)
+        return d.lead + (d.place ?? "") + d.trail
     }
 }
 

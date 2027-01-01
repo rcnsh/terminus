@@ -490,10 +490,15 @@ struct StopSheet: View {
         } else if board != nil {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 if let board = board?.aged(ServerClock.now) {
-                    let sorted = board.rows.filter(\.running) + board.rows.filter { !$0.running }
-                    let more = beside ? sorted.count - peekRows : 0
-                    let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
+                    let now = ServerClock.now
+                    let (rows, stopped) = board.rows.split(at: now)
+                    let more = beside ? rows.count - peekRows : 0
+                    let shown = all || more <= 1 ? rows : Array(rows.prefix(peekRows))
                     VStack(spacing: 0) {
+                        if !board.available, rows.isEmpty {
+                            Text(L("No times right now")).foregroundStyle(Color.muted).padding(16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
                             Group {
                                 if i > 0 { Divider().overlay(Color.line) }
@@ -514,6 +519,17 @@ struct StopSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .accessibilityIdentifier("map.sheet.more")
                         }
+                        StartsList(
+                            starts: board.starts, rows: stopped, now: now, alone: rows.isEmpty, inset: 16,
+                            picked: .init(svc: map.selected, hex: { mapColor($0.color ?? campus.color($0.svc)) }),
+                            hint: { L("%@ on the map", $0) }, rowID: { "map.row.\($0)" },
+                            badge: {
+                                BusChip(svc: $0.svc, color: mapColor($0.color ?? campus.color($0.svc)), paid: $0.paid, size: .small)
+                            }
+                        ) {
+                            map.choose($0.svc)
+                        }
+                        .id(stop.code)
                     }
                 }
             }
@@ -578,7 +594,6 @@ struct IconCircle: View {
 }
 
 private struct StopRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title) private var scale: CGFloat = 1
     let row: BoardRow
     let hex: String
@@ -588,18 +603,12 @@ private struct StopRow: View {
     var body: some View {
         let rgb = hexRGB(hex) ?? 0x8A939C
         Button(action: pick) {
-            Group {
-                if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: ServerClock.now) {
-                    stoppedRow(stopped)
-                } else {
-                    runningRow
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(picked ? Color(rgb: rgb).opacity(0.16) : Color.clear)
-            .contentShape(Rectangle())
+            runningRow
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(picked ? Color(rgb: rgb).opacity(0.16) : Color.clear)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(L("%@ on the map", row.svc))
@@ -640,28 +649,13 @@ private struct StopRow: View {
         }
     }
 
-    private func stoppedRow(_ stopped: Stopped) -> some View {
-        let (why, back) = stopped.lines
-        return HStack(alignment: .center, spacing: 12) {
-            BusChip(svc: row.svc, color: hex, paid: row.paid, size: .small, faded: true)
-            VStack(alignment: .leading, spacing: 2) {
-                if !row.endsHere, let to = BusWords.destination(row) {
-                    Text(verbatim: to).font(.subheadline).foregroundStyle(Color.muted).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                }
-                Text(why).font(.body.weight(.semibold)).foregroundStyle(Color.muted)
-                if let back { Text(back).font(.subheadline).foregroundStyle(Color.muted) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
     @ViewBuilder private var nextStop: some View {
         if let next = BusWords.nextStop(row) { Text(verbatim: next).font(.footnote).foregroundStyle(Color.muted) }
     }
 
     @ViewBuilder private var tags: some View {
         if row.etaS == nil {
-            Text(row.quality == "unknown" ? L("No live times") : L("No time yet"))
+            Text(NearbyCells.noTime(row))
                 .font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
         } else if row.quality == "stale" {
             BusTag(text: L("Last known"), color: .muted, font: .footnote)

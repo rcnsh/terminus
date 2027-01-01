@@ -313,6 +313,31 @@
                 (m.nearby, m.nearHome, m.showNearby) = (reply.stops, reply.home, true)
                 writeBoth(Popover(model: m, startShown: true).environment(\.fixedNow, morning), hosted: true, to: dir, as: name)
             }
+            renderStarts(to: dir, zh: zh)
+        }
+
+        static func renderStarts(to dir: String, zh: [String: String]?) {
+            for (name, time, file, isOpen) in [
+                ("nearby-evening", "2026-08-27T12:00:00Z", "nearby-evening.json", false),
+                ("nearby-evening-open", "2026-08-27T12:00:00Z", "nearby-evening.json", true),
+                ("nearby-evening-open-zh", "2026-08-27T12:00:00Z", "zh/nearby-evening.json", true),
+                ("nearby-night", "2026-08-27T15:50:00Z", "nearby-night.json", false),
+                ("nearby-night-zh", "2026-08-27T15:50:00Z", "zh/nearby-night.json", false),
+                ("nearby-night-down", "2026-08-27T15:50:00Z", "nearby-night-down.json", false),
+            ] {
+                let inZh = file.hasPrefix("zh/")
+                guard !inZh || zh != nil, let now = parseISODate(time),
+                    let data = try? Data(contentsOf: answers.appendingPathComponent(file)),
+                    let reply = try? JSONDecoder().decode(NearbyReply.self, from: data),
+                    let shown = try? Data(contentsOf: answers.appendingPathComponent(inZh ? "zh/scheduled.json" : "scheduled.json")),
+                    let answer = try? JSONDecoder().decode(NextAnswer.self, from: shown)
+                else { continue }
+                Lang.snapshotTable = inZh ? zh : nil
+                let m = showing(answer, at: now)
+                (m.nearby, m.showNearby) = (reply.stops, true)
+                let popover = Popover(model: m, startShown: true).environment(\.fixedNow, now).environment(\.startsOpen, isOpen)
+                writeBoth(popover, hosted: true, to: dir, as: name)
+            }
         }
 
         static func nearbySample(at now: Date, zh: Bool) -> [NearbyStop] {

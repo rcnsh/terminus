@@ -36,9 +36,6 @@
 "Couldn't reach your watch. Try again in a moment." = "无法连接你的手表，请稍后再试。";
 "Couldn't save. Try again." = "无法保存，请再试一次。";
 "Couldn't send. Try again." = "无法发送，请再试一次。";
-"First bus" = "首班车";
-"First bus %@" = "%@首班车";
-"First bus tomorrow" = "明天首班车";
 "from %@" = "在 %@ 上车";
 "Getting off at %@" = "在 %@ 下车";
 "Imported %@ classes for %@." = "已导入 %2$@ 的 %1$@ 节课。";
@@ -110,3 +107,7 @@
 "Outside the shuttle network: %@." = "不在校园巴士范围内：%@ 节。";
 "Add class" = "添加课程";
 "Change NUSMods link" = "更换 NUSMods 链接";
+"Starts %@" = "%@开始运营";
+"Starts today" = "今天开始运营";
+"Starts tomorrow" = "明天开始运营";
+"Tomorrow" = "明天";

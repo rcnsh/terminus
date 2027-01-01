@@ -295,23 +295,20 @@ private struct PinnedPager: View {
 
     private func sign(_ code: String, _ cols: NearbyColumns) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let answered = model.pinnedStop(code, now: ServerClock.now)
+            let now = ServerClock.now
+            let answered = model.pinnedStop(code, now: now)
             let stop = answered ?? NearbyStop(placeholder: code, name: model.pinName(code))
-            let cells = stop.board.filter(\.running).map(NearbyCells.cells)
+            let cells = stop.board.split(at: now).running.map(NearbyCells.cells)
             let note =
-                answered != nil
-                ? L("No buses are running here now")
-                : model.pinnedMissing.contains(code)
-                    ? L("No live data")
-                    : model.pinnedFailed.contains(code)
-                        ? L("Couldn't reach terminus. Check your connection and try again.") : nil
-            let pending = note == nil ? model.campus?.stop(code)?.services ?? [] : nil
+                model.pinnedMissing.contains(code)
+                ? L("No live data")
+                : model.pinnedFailed.contains(code) ? L("Couldn't reach terminus. Check your connection and try again.") : nil
+            let pending = answered == nil && note == nil ? model.campus?.stop(code)?.services ?? [] : nil
             VStack(alignment: .leading, spacing: 8) {
                 StopSign(
-                    stop: stop, cells: cells, cols: cols, note: note, pending: pending, listsStopped: answered != nil,
+                    stop: stop, now: now, cols: cols, note: answered == nil ? note : nil, pending: pending,
                     onStop: { model.open(.stop(code)) }
-                ) {
-                    svc in
+                ) { svc in
                     model.open(.line(svc: svc, from: code))
                 }
                 .chosenCard(model.chosen == .stop(code), radius: 14)

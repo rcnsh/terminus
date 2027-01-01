@@ -259,7 +259,7 @@ final class MapModel {
         let token = app.currentToken()
         var b: StopBoard?
         do {
-            b = StopBoard.parse(try await MapFiles.get("/api/arrivals?stop=\(q)", token: token))
+            b = StopBoard.parse(try await MapFiles.get("/api/arrivals?stop=\(q)&stopped=1", token: token))
         } catch {
             if let e = Self.refusal(error) {
                 refuse(e, token: token, app: app)
@@ -1007,31 +1007,7 @@ struct StopCard: View {
 
     @ViewBuilder private var rows: some View {
         if let board = map.board, !board.rows.isEmpty, map.refused == nil, !map.boardFailed {
-            VStack(spacing: 0) {
-                ForEach(Array(board.rows.enumerated()), id: \.element.svc) { i, r in
-                    if i > 0 { Divider().padding(.leading, 14) }
-                    let picked = map.selected == r.svc
-                    Button {
-                        map.choose(r.svc)
-                    } label: {
-                        HStack {
-                            SvcTag(svc: r.svc, hex: campus.color(r.svc))
-                            Spacer()
-                            Text(NearbyBoard.eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 30)
-                        .background(picked ? (Color(hex: campus.color(r.svc)) ?? .gray).opacity(0.16) : .clear)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(picked ? L("%@: hide its line", r.svc) : L("%@: show its line and live buses", r.svc))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spokenTimes(L("%@: %@", r.svc, NearbyBoard.eta(r))))
-                    .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-                }
-            }
-            .padding(.top, 4)
+            Turning(starts: [board.starts]) { now in times(board, now) }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text(map.note(online: app.online)).foregroundStyle(.secondary)
@@ -1052,6 +1028,57 @@ struct StopCard: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+    }
+
+    private func times(_ board: StopBoard, _ now: Date) -> some View {
+        let (running, stopped) = board.rows.split(at: now)
+        return VStack(alignment: .leading, spacing: 0) {
+            if running.isEmpty, board.isWaiting || !board.available {
+                Text(map.note(online: app.online)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+            }
+            ForEach(Array(running.enumerated()), id: \.offset) { i, r in
+                if i > 0 { Divider().padding(.leading, 14) }
+                let picked = map.selected == r.svc
+                let ends = r.endsNow ? L("Ends here") : nil
+                Button {
+                    map.choose(r.svc)
+                } label: {
+                    HStack {
+                        SvcTag(svc: r.svc, hex: campus.color(r.svc))
+                        if let ends { Text(ends).foregroundStyle(.secondary) }
+                        Spacer()
+                        Text(NearbyBoard.eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 30)
+                    .background(ground(r))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(help(r))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    [spokenTimes(L("%@: %@", r.svc, NearbyBoard.eta(r))), ends].compactMap { $0 }.joined(separator: L(", "))
+                )
+                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+            }
+            StartsList(
+                starts: board.starts, rows: stopped, now: now, alone: running.isEmpty && !board.isWaiting, inset: 14, height: 30,
+                ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) })
+            ) {
+                SvcTag(svc: $0.svc, hex: campus.color($0.svc))
+            }
+            .id(stop.code)
+        }
+        .padding(.top, 4)
+    }
+
+    private func ground(_ r: BoardRow) -> Color {
+        map.selected == r.svc ? (Color(hex: campus.color(r.svc)) ?? .gray).opacity(0.16) : .clear
+    }
+
+    private func help(_ r: BoardRow) -> String {
+        map.selected == r.svc ? L("%@: hide its line", r.svc) : L("%@: show its line and live buses", r.svc)
     }
 
     @ViewBuilder private var footer: some View {

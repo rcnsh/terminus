@@ -19,7 +19,7 @@ struct StopSummary: Equatable {
 extension StopSummary {
     func words(note: String?, now: Date) -> (shown: String, said: String) {
         let time = time(note: note, now: now)
-        let to = row.flatMap { $0.ends ? L("Ends here") : BusWords.destination($0) }
+        let to = row.flatMap(BusWords.destination)
         return ([to, time.shown].compactMap { $0 }.joined(separator: " · "), [to, time.said].compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -30,7 +30,7 @@ extension StopSummary {
         if let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: now) {
             return both(stopped.lines.0)
         }
-        guard let eta = row.etaText else { return both(row.quality == "unknown" ? L("No live times") : L("No time yet")) }
+        guard let eta = row.etaText else { return both(NearbyCells.noTime(row)) }
         return (eta, BusWords.spoken(row.etaS, quality: row.quality) ?? eta)
     }
 }

@@ -283,7 +283,7 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
     #expect(a2.buses.map { NearbyBoard.cell($0, first: false).whole } == ["–", "–", "–"])
     #expect(NearbyBoard.pick(a2.buses) == nil)
     #expect(NearbyBoard.dest(a2).place == "KR\u{a0}Bus\u{a0}Ter")
-    #expect(NearbyBoard.spoken(a2) == "Bus A2, to KR\u{a0}Bus\u{a0}Ter")
+    #expect(NearbyBoard.spoken(a2) == "Bus A2, to KR\u{a0}Bus\u{a0}Ter, No time yet")
     let k = try #require(stops.first?.board.first { $0.svc == "K" })
     #expect(NearbyBoard.dest(k) == ("Ends here", nil, ""), "no place: all of it muted")
     let older = try #require(stops.dropFirst().first?.board.first { $0.svc == "D2" })
@@ -291,6 +291,28 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
     #expect(NearbyBoard.cell(older.buses[0], first: true) == .init(figure: "4", trail: " min"))
     #expect(
         NearbyBoard.spoken(older) == "Bus D2, via KR\u{a0}MRT, 4 minutes, live, then 14 minutes, then about 26 minutes")
+}
+
+@Test func stoppedServicesAreListedByDayUntilEachStarts() throws {
+    struct R: Decodable { let stops: [NearbyStop] }
+    let stop = try JSONDecoder().decode(R.self, from: Data(contentsOf: dir.appendingPathComponent("nearby-night.json"))).stops[0]
+    let starts = try #require(stop.starts)
+    let (night, midnight) = (try #require(parseISODate("2026-08-27T15:50:00Z")), try #require(parseISODate("2026-08-27T16:00:00Z")))
+    for (now, day) in [(night, "Tomorrow"), (midnight, "Today")] {
+        let (running, stopped) = stop.board.split(at: now)
+        #expect(running.isEmpty)
+        #expect(stopped.compactMap { starts.at(now)?.day(of: $0)?.label } == Array(repeating: day, count: 5))
+    }
+    let first = try #require(stop.board.compactMap(\.resumes).min())
+    #expect(Set(stop.board.split(at: first).running.map(\.svc)) == ["D1", "D2"])
+    let d1 = try #require(stop.board.first { $0.svc == "D1" })
+    #expect(
+        NearbyBoard.spokenStart(d1, heading: starts.heading, day: "Tomorrow").hasSuffix("Service starts, Tomorrow, \(campusTime(first))"))
+}
+
+@Test func aBusEndingHereSaysSo() {
+    #expect(NearbyBoard.dest(BoardRow(svc: "D2", etaS: 60, quality: "live", dest: "to UTown", ends: true)) == ("Ends here", nil, ""))
+    #expect(NearbyBoard.dest(BoardRow(svc: "D2", etaS: nil, quality: "live", dest: "to UTown", ends: true)) == ("to UTown", nil, ""))
 }
 
 @Test func aDestinationWithoutItsPlaceIsAllMuted() {

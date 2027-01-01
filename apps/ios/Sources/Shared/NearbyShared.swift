@@ -231,7 +231,7 @@ enum NearbyShared {
     private static func fetch(_ token: String, from loc: (lat: Double, lon: Double, acc: Double?)?) async -> Reply {
         let fromLastPlace = isPlace(loc) && !isPlace(WidgetStore.location)
         do {
-            let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
+            let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
             return .board(data, placed: isPlace(loc), fromLastPlace: fromLastPlace)
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)

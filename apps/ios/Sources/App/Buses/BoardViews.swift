@@ -53,11 +53,16 @@ struct BusBoardCard: View {
                             message(L("Live times aren't available right now."))
                             Divider().overlay(Color.line)
                         }
-                        let rows = BusWords.runningFirst(b.rows)
+                        let (rows, stopped) = b.rows.split(at: now)
                         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                             if i > 0 { Divider().overlay(Color.line) }
-                            BusBoardRowView(row: row, color: row.color ?? colors[row.svc], now: now, onTap: row.paid ? nil : { onRow(row) })
+                            BusBoardRowView(row: row, color: row.color ?? colors[row.svc], onTap: row.paid ? nil : { onRow(row) })
                         }
+                        StartsList(
+                            starts: b.starts, rows: stopped, now: now, alone: rows.isEmpty, rowID: { "board-row-\($0)" },
+                            badge: { BusChip(svc: $0.svc, color: $0.color ?? colors[$0.svc], paid: $0.paid) }, onRow: onRow
+                        )
+                        .id(b.code)
                     }
                 } else if failed {
                     message(L("Couldn't reach terminus. Check your connection and try again."))
@@ -118,19 +123,14 @@ private struct BoardSkeleton: View {
 struct BusBoardRowView: View {
     let row: BoardRow
     let color: String?
-    let now: Date
     let onTap: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stopped = Stopped.of(running: row.running, why: row.stopped, resumesAt: row.resumesAt, now: now)
         Button {
             onTap?()
         } label: {
-            Group {
-                if let stopped { stoppedRow(stopped) } else { runningRow }
-            }
-            .contentShape(Rectangle())
+            runningRow.contentShape(Rectangle())
         }
         .buttonStyle(BusRowPress())
         .disabled(onTap == nil)
@@ -215,26 +215,6 @@ struct BusBoardRowView: View {
         if let c = busCrowdWord(row.crowd) { BusCrowdPill(text: c, packed: row.crowd == "high") }
     }
 
-    private func stoppedRow(_ s: Stopped) -> some View {
-        let (why, back) = s.lines
-        return HStack(alignment: .center, spacing: 12) {
-            BusChip(svc: row.svc, color: color, paid: row.paid)
-            VStack(alignment: .leading, spacing: 2) {
-                if !row.endsHere, let to = BusWords.destination(row) {
-                    Text(verbatim: to)
-                        .font(.subheadline).foregroundStyle(Color.muted).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                }
-                Text(why).font(.body.weight(.semibold)).foregroundStyle(Color.muted)
-                if let back { Text(back).font(.subheadline).foregroundStyle(Color.muted) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            chevron
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, onTap == nil ? 14 : 8)
-        .padding(.vertical, 12)
-    }
-
     @ViewBuilder private var chevron: some View {
         if onTap != nil {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint)
@@ -278,7 +258,7 @@ struct BusQualityTag: View {
 
     var body: some View {
         if row.etaS == nil {
-            Text(row.quality == "unknown" ? L("No live times") : L("No time yet"))
+            Text(NearbyCells.noTime(row))
                 .font(.subheadline.weight(.medium)).foregroundStyle(inks.muted)
         } else if row.quality == "live" {
             HStack(spacing: 6) {

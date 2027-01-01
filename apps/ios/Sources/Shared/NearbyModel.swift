@@ -44,15 +44,18 @@ struct NearbyModel {
         return first != nil && aged && (shown.isEmpty || shown.contains { !$0.first })
     }
 
+    var isDown: Bool { first?.available == false && shown.contains(where: \.first) }
+
     var warning: String? {
         if let error, error != WidgetFace.updating, first != nil, !shown.isEmpty || !old { return error }
-        return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
+        if old { return fetchedAt.map { L("Times may be old · %@", clock($0)) } }
+        return isDown ? L("No live data") : nil
     }
 
     var notes: [String] {
         if error == WidgetFace.updating { return [L("Updating…")] }
         guard let warning else { return [] }
-        return warning == error ? [warning] : [warning, L("Times may be old")]
+        return old && warning != error ? [warning, L("Times may be old")] : [warning]
     }
 
     var nowText: String? { aged ? nil : clock(now) }
@@ -93,7 +96,9 @@ struct NearbyModel {
 
     func timeText(_ b: StopBus) -> String { (b.live || b.first ? "" : "~") + clock(b.at) }
 
-    func firstLabel(_ b: StopBus) -> String { NearbyBoard.firstLabel(b.at.addingTimeInterval(skew), now: now.addingTimeInterval(skew)) }
+    func firstLabels(_ b: StopBus) -> [String] {
+        NearbyBoard.firstLabels(b.at.addingTimeInterval(skew), now: now.addingTimeInterval(skew))
+    }
 
     func nextLine(_ b: StopBus, _ shown: [StopBus]) -> String {
         guard let next = b.next else { return b.endsHere ? L("Ends here") : "" }
@@ -158,11 +163,27 @@ struct NearbyModel {
         let buses = buses
         let stale = old ? L("These times are old") : warning
         guard let first, problem == nil else { return Spoken.sentences(origin.near, stale, problem) }
-        let due = buses.prefix(3).map { b in
-            [b.svc, timeText(b), b.first ? firstLabel(b) : minutes(b).map { NearbyBoard.minutesText($0, live: b.live) }].compactMap { $0 }
-                .joined(separator: " ")
-        }
+        let parts = buses.first?.first == true ? spokenStarts(buses) : spokenDue(Array(buses.prefix(3)))
         return Spoken.sentences(
-            origin.near, first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
+            [origin.near, first.stop.longName ?? first.stop.name] + (parts.isEmpty ? [empty(first)] : parts) + [warning])
+    }
+
+    private func spokenDue(_ buses: [StopBus]) -> [String] {
+        let each = buses.map { b in
+            let due = [b.svc, timeText(b), minutes(b).map { NearbyBoard.minutesText($0, live: b.live) }].compactMap { $0 }
+            let ends = b.endsHere ? L("Ends here") : ""
+            return [due.joined(separator: " "), ends, laterLine(b)].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        return buses.allSatisfy { $0.later.isEmpty && !$0.endsHere } && !each.isEmpty ? [each.joined(separator: " · ")] : each
+    }
+
+    private func spokenStarts(_ buses: [StopBus]) -> [String] {
+        var days: [(label: String, buses: [String])] = []
+        for b in buses {
+            let label = firstLabels(b)[0]
+            if days.last?.label != label { days.append((label, [])) }
+            days[days.count - 1].buses.append("\(b.svc) \(timeText(b))")
+        }
+        return days.map { ([$0.label] + $0.buses).joined(separator: " · ") }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-struct BoardRow: Decodable, Hashable, Sendable {
+struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     struct Later: Decodable, Hashable, Sendable {
         var etaS: Int
         var quality: String
@@ -48,7 +48,7 @@ struct BoardRow: Decodable, Hashable, Sendable {
     var dest: String?
     var destPlace: String?
     let next: Bool
-    let ends: Bool
+    var ends: Bool
 
     enum CodingKeys: String, CodingKey {
         case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, eta, laterText, toText, at,
@@ -82,6 +82,8 @@ struct BoardRow: Decodable, Hashable, Sendable {
         ends = c.bool(.ends) ?? false
     }
 
+    var endsNow: Bool { ends && etaS != nil }
+
     var etaText: String? { eta ?? etaS.map { BusTimes.words($0, quality: quality) } }
 
     var thenText: String? {
@@ -108,9 +110,10 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     let oppositeAcross: Bool
     let oppositeName: String?
     let viaText: String?
+    var starts: Starts?
     var id: String { stop.code }
 
-    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText }
+    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText, starts }
 
     func aged(got: Date?, now: Date) -> NearbyStop {
         guard let got else { return self }
@@ -140,6 +143,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         oppositeAcross = c.bool(.oppositeAcross) ?? true
         oppositeName = c.string(.oppositeName)
         viaText = c.string(.viaText).flatMap { $0.isEmpty ? nil : $0 }
+        starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
     }
 }
 
@@ -153,6 +157,7 @@ struct Board: Sendable, Equatable {
     var rows: [BoardRow]
     let asOf: Date?
     var got: Date? = nil
+    var starts: Starts? = nil
 
     func aged(_ now: Date) -> Board {
         guard let got else { return self }
@@ -171,7 +176,7 @@ extension Board: Decodable {
         let oppositeAcross: Bool?
         let oppositeName: String?
     }
-    enum CodingKeys: String, CodingKey { case stop, available, board, asOf }
+    enum CodingKeys: String, CodingKey { case stop, available, board, asOf, starts }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         let s = try c.decode(StopJSON.self, forKey: .stop)
@@ -183,6 +188,7 @@ extension Board: Decodable {
         available = c.bool(.available) ?? true
         rows = c.lenientList(BoardRow.self, forKey: .board) ?? []
         asOf = c.string(.asOf).flatMap(parseISODate)
+        starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
     }
 }
 

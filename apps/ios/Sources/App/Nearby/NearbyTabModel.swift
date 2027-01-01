@@ -76,7 +76,7 @@ final class NearbyTabModel {
         func isNews() -> Bool { gen == app.session && !Task.isCancelled && mine > newestShown }
         do {
             let (reply, data) = try await Api(token: token).nearby(
-                lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: acc, stopped: true)
+                lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: acc)
             if gen == app.session { app.checkToken() }
             guard isNews() else { return }
             newestShown = mine

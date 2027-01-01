@@ -150,14 +150,14 @@ private let night = stop(
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = .campus
     let wed = cal.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 22))!
-    #expect(NearbyBoard.firstLabel(wed.addingTimeInterval(1800), now: wed) == L("First bus"))
-    #expect(NearbyBoard.firstLabel(wed.addingTimeInterval(9 * 3600), now: wed) == L("First bus tomorrow"))
+    #expect(NearbyBoard.firstLabels(wed.addingTimeInterval(1800), now: wed) == [L("Starts today"), L("Today")])
+    #expect(Array(NearbyBoard.firstLabels(wed.addingTimeInterval(9 * 3600), now: wed).prefix(2)) == [L("Starts tomorrow"), L("Tomorrow")])
     let f = DateFormatter()
     f.locale = Lang.locale
     f.timeZone = .campus
     f.setLocalizedDateFormatFromTemplate("EEEE")
     let fri = wed.addingTimeInterval(86400 + 9 * 3600)
-    #expect(NearbyBoard.firstLabel(fri, now: wed) == L("First bus %@", f.string(from: fri)))
+    #expect(Array(NearbyBoard.firstLabels(fri, now: wed).prefix(2)) == [L("Starts %@", f.string(from: fri)), f.string(from: fri)])
 }
 
 @Test func nearbyBesideIsTheOppositeStopAcrossTheRoad() {
@@ -358,13 +358,82 @@ private let noon = row(
     #expect(RoadLine.words(stop: "COM3", left: 0, live: false) == L("from %@", "COM3"))
 }
 
+private let answers = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../fixtures/answers").standardizedFileURL
+
+private func golden(_ name: String) throws -> NearbyReply {
+    try JSONDecoder().decode(NearbyReply.self, from: Data(contentsOf: answers.appending(path: "\(name).json")))
+}
+
+private let evening = parseISODate("2026-08-27T12:00:00Z")!
+private let lateNight = parseISODate("2026-08-27T15:50:00Z")!
+private let midnight = parseISODate("2026-08-27T16:00:00Z")!
+
+@Test(arguments: [("", "3 services finished for today"), ("zh/", "3 条线路今天已停运")])
+func anEveningStopKeepsItsRunningRowsAndCountsTheRest(lang: String, title: String) throws {
+    let stop = try golden(lang + "nearby-evening").stops[0]
+    let (running, stopped) = stop.board.split(at: evening)
+    #expect(running.map(\.svc).sorted() == ["D1", "D2"])
+    #expect(stopped.map(\.svc) == ["R1", "P", "R2"])
+    #expect(stop.starts?.at(evening)?.title == title)
+}
+
+@Test func atMidnightTomorrowBecomesTodayAndEachServiceReturnsAtItsStart() throws {
+    let stop = try golden("nearby-night").stops[0]
+    let starts = try #require(stop.starts)
+    func labels(_ now: Date) -> [String?] { stop.board.split(at: now).stopped.map { starts.at(now)?.day(of: $0)?.label } }
+    #expect(labels(lateNight) == Array(repeating: "Tomorrow", count: 5))
+    #expect(labels(midnight) == Array(repeating: "Today", count: 5))
+    let first = try #require(stop.board.compactMap(\.resumes).min())
+    let (running, stopped) = stop.board.split(at: first)
+    #expect(Set(running.map(\.svc)) == ["D1", "D2"] && stopped.count == 3)
+    #expect(running.allSatisfy { $0.running && $0.etaS == nil })
+    #expect(NearbyCells.noTime(running[0]) == L("No time yet"))
+}
+
+@Test func aRunningServiceWithNoTimesIsNeverListedAsStopped() throws {
+    let stop = try golden("nearby-night-down").stops[0]
+    #expect(!stop.available)
+    #expect(stop.starts?.at(lateNight)?.title.contains("finished") == false)
+    let unknown = row(#"{"svc":"D1","etaS":null,"quality":"unknown"}"#)
+    #expect([unknown].split(at: lateNight).running == [unknown])
+    #expect(NearbyCells.spoken(unknown, cells: NearbyCells.cells(unknown)).hasSuffix(L("No live times")))
+}
+
+@Test func aStartIsSpokenWithItsHeadingDayAndTime() throws {
+    let d1 = try #require(try golden("nearby-night").stops[0].board.first { $0.svc == "D1" })
+    let said = NearbyCells.spokenStart(d1, heading: "Service starts", day: "Tomorrow")
+    let parts = [L("Bus %@", "D1"), NearbyCells.destText(d1), "Service starts", "Tomorrow", campusTime(d1.resumes!)]
+    #expect(said == parts.joined(separator: Lang.zh ? "，" : ", "))
+}
+
+@Test func aBusEndingHereSaysSoUntilItHasGone() {
+    var ending = row(
+        #"{"svc":"D2","etaS":60,"quality":"live","towards":["COM 3","UTown"],"dest":"to UTown","destPlace":"UTown","ends":true}"#)
+    #expect(NearbyCells.destText(ending) == L("Ends here"))
+    #expect(BusWords.destination(ending) == L("Ends here") && BusWords.nextStop(ending) == nil)
+    ending.etaS = nil
+    #expect(NearbyCells.destText(ending) == "to UTown")
+}
+
+@Test func aFeedThatIsDownDoesNotCloseTheStopInTheWidget() {
+    let down = stop(
+        "PGPF",
+        board: """
+            [{"svc":"D2","etaS":null,"quality":"unknown"},
+             {"svc":"K","etaS":null,"quality":"","running":false,"stopped":"ended","resumesAt":"\(isoAt(19_000))"}]
+            """)
+    #expect(NearbyBoard.buses(down, fetchedAt: fetched, now: fetched).isEmpty)
+}
+
 @MainActor @Test func bothStoppedRowsOfOneServiceAreDrawn() throws {
     func image(_ destinations: [String]) throws -> Data {
         let rows = destinations.map { #"{"svc":"151","etaS":null,"quality":"ended","running":false,"dest":"\#($0)","towards":["\#($0)"]}"# }
+        var both = stop("16009", board: "[\(rows.joined(separator: ","))]")
+        both.starts = Starts(heading: "Service starts", words: [.init(from: fetched, title: "", days: [.init(label: "Today", until: nil)])])
         let sign = StopSign(
-            stop: stop("16009", board: "[\(rows.joined(separator: ","))]"), cells: [],
-            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), note: "None",
-            listsStopped: true, onStop: {}, onRow: { _ in })
+            stop: both, now: fetched,
+            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), onStop: {},
+            onRow: { _ in })
         return try #require(ImageRenderer(content: sign.frame(width: 360)).uiImage?.pngData())
     }
     #expect(try image(["Hougang", "Bukit Merah"]) != image(["Hougang", "Hougang"]))

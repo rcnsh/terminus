@@ -104,6 +104,22 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
                 #"{"available": true, "board": [{"svc": "D2", "etaS": 240, "quality": "live"}, {"svc": "D1", "etaS": null, "quality": "none"}]}"#
                     .utf8)))
     #expect(b.rows.map(\.svc) == ["D2"])
+    #expect(b.isWaiting, "D1 runs, so the stop has not closed")
+}
+
+@Test func boardKeepsStoppedServicesAndTheirStarts() throws {
+    let b = try #require(
+        StopBoard.parse(
+            Data(
+                #"""
+                {"available": true, "board": [
+                  {"svc": "D1", "etaS": null, "quality": "ended", "running": false, "resumesAt": "2026-08-27T23:15:00.000Z"}],
+                 "starts": {"heading": "Service starts", "words": [
+                  {"from": "2026-08-27T15:50:00.000Z", "title": "1 service finished for today", "days": [{"label": "Tomorrow", "until": null}]}]}}
+                """#.utf8)))
+    #expect(b.rows.map(\.running) == [false])
+    #expect(!b.isWaiting)
+    #expect(b.starts?.words.first?.days.first?.label == "Tomorrow")
 }
 
 @Test func geoJsonForTheMap() throws {

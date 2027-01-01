@@ -48,7 +48,8 @@ enum NearbyCells {
     }
 
     static func dest(_ row: BoardRow) -> (before: String, place: String?, after: String) {
-        guard let dest = row.dest else { return ("", nil, "") }
+        if row.endsNow { return (L("Ends here"), nil, "") }
+        guard let dest = row.dest else { return ("", row.towards.last ?? row.toText, "") }
         guard let place = row.destPlace, let r = dest.range(of: place) else { return (dest, nil, "") }
         return (String(dest[..<r.lowerBound]), place, String(dest[r.upperBound...]))
     }
@@ -78,12 +79,23 @@ enum NearbyCells {
     }
 
     static func spoken(_ row: BoardRow, cells: [NearbyCell]) -> String {
-        var parts = [row.paid ? L("Public bus %@, fare applies", row.svc) : L("Bus %@", row.svc), destText(row)]
+        var parts = [bus(row), destText(row)]
         for (j, c) in cells.enumerated() where c.hasBus {
             parts.append(j > 0 ? L("then %@", c.spoken) : c.spoken)
         }
-        return parts.filter { !$0.isEmpty }.joined(separator: Lang.zh ? "，" : ", ")
+        if !cells.contains(where: \.hasBus) { parts.append(noTime(row)) }
+        return joined(parts)
     }
+
+    static func spokenStart(_ row: BoardRow, heading: String, day: String) -> String {
+        joined([bus(row), destText(row), heading, day, row.resumes.map(campusTime) ?? ""])
+    }
+
+    static func noTime(_ row: BoardRow) -> String { row.quality == "unknown" ? L("No live times") : L("No time yet") }
+
+    private static func bus(_ row: BoardRow) -> String { row.paid ? L("Public bus %@, fare applies", row.svc) : L("Bus %@", row.svc) }
+
+    private static func joined(_ parts: [String]) -> String { parts.filter { !$0.isEmpty }.joined(separator: Lang.zh ? "，" : ", ") }
 
     static func foot(_ shown: [[NearbyCell]]) -> String? {
         shown.joined().contains(where: { $0.mark == "~" }) ? L("~ is an estimate, not a live time.") : nil

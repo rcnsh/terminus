@@ -431,9 +431,11 @@ final class BusesTests: XCTestCase {
         XCTAssertFalse(BusWords.isLive(try row(#"{"svc":"A1","quality":"live"}"#)))
     }
 
-    func testRunningFirst() throws {
+    func testRunningAndStoppedApart() throws {
         let rows = [try row(#"{"svc":"R1","running":false}"#), try row(#"{"svc":"A1","etaS":60}"#)]
-        XCTAssertEqual(BusWords.runningFirst(rows).map(\.svc), ["A1", "R1"])
+        let (running, stopped) = rows.split(at: Date())
+        XCTAssertEqual(running.map(\.svc), ["A1"])
+        XCTAssertEqual(stopped.map(\.svc), ["R1"])
     }
 
     func testEndingSoonOnlyWithinTwoHoursOnceEach() throws {

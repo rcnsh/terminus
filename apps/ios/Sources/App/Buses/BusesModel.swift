@@ -446,7 +446,7 @@ final class BusesModel {
 
     func livery(_ code: String?) -> UInt32? {
         let rows = code.map { boards[pageBoard($0)]?.rows } ?? pinFocus.flatMap { pinned[$0]?.board.filter(\.running) }
-        guard let row = rows.flatMap({ BusWords.runningFirst($0).first }) else { return nil }
+        guard let row = rows.flatMap({ $0.first(where: \.running) ?? $0.first }) else { return nil }
         return (row.color ?? color(row.svc)).flatMap(hexRGB)
     }
 

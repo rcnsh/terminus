@@ -174,9 +174,9 @@ struct Api: Sendable {
         return (try JSONDecoder().decode(DayPlan.self, from: data), data, lang)
     }
 
-    func nearby(lat: Double?, lon: Double?, acc: Double? = nil, stopped: Bool = false) async throws -> (NearbyReply, Data) {
+    func nearby(lat: Double?, lon: Double?, acc: Double? = nil) async throws -> (NearbyReply, Data) {
         let data = try await send(
-            "GET", "/api/me/nearby", query: Self.coords(lat, lon, acc) + (stopped ? [URLQueryItem(name: "stopped", value: "1")] : []))
+            "GET", "/api/me/nearby", query: Self.coords(lat, lon, acc) + [URLQueryItem(name: "stopped", value: "1")])
         return (try JSONDecoder().decode(NearbyReply.self, from: data), data)
     }
 

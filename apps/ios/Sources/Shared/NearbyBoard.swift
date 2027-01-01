@@ -23,8 +23,8 @@ enum NearbyBoard {
     static let minutesUnder: TimeInterval = 15 * 60
 
     static func buses(_ stop: NearbyStop, fetchedAt: Date, now: Date, skew: TimeInterval = 0) -> [StopBus] {
-        let running = running(stop, fetchedAt: fetchedAt, now: now)
-        return running.isEmpty ? firsts(stop, now: now, skew: skew) : running
+        stop.board.contains(where: \.running)
+            ? running(stop, fetchedAt: fetchedAt, now: now) : firsts(stop, now: now, skew: skew)
     }
 
     private static func running(_ stop: NearbyStop, fetchedAt: Date, now: Date) -> [StopBus] {
@@ -34,9 +34,11 @@ enum NearbyBoard {
                 .map { (due: $0, at: fetchedAt.addingTimeInterval(TimeInterval($0.0))) }
                 .filter { $0.at > now.addingTimeInterval(-gone) }
             guard let soonest = times.first else { return nil }
+            let ends = r.ends && soonest.due.0 == first
             return StopBus(
-                svc: r.svc, color: r.color, paid: r.paid, at: soonest.at, live: soonest.due.1, crowd: soonest.due.2, next: r.towards.first,
-                end: r.towards.count > 1 ? r.towards.last : nil, endsHere: r.endsHere, later: times.dropFirst().map(\.at), via: r.via)
+                svc: r.svc, color: r.color, paid: r.paid, at: soonest.at, live: soonest.due.1, crowd: soonest.due.2,
+                next: ends ? nil : r.towards.first, end: ends || r.towards.count < 2 ? nil : r.towards.last, endsHere: ends || r.endsHere,
+                later: times.dropFirst().map(\.at), via: ends ? [] : r.via)
         }
         .sorted { $0.at < $1.at }
     }
@@ -98,16 +100,19 @@ enum NearbyBoard {
         return rest.first { $0.stop.code == first.opposite } ?? rest.first { !buses($0).isEmpty }
     }
 
-    static func firstLabel(_ at: Date, now: Date) -> String {
+    static func firstLabels(_ at: Date, now: Date) -> [String] {
         let cal = Calendar.campus
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0
-        if days <= 0 { return L("First bus") }
-        if days == 1 { return L("First bus tomorrow") }
-        let f = DateFormatter()
-        f.locale = Lang.locale
-        f.timeZone = .campus
-        f.setLocalizedDateFormatFromTemplate("EEEE")
-        return L("First bus %@", f.string(from: at))
+        if days <= 0 { return [L("Starts today"), L("Today")] }
+        func named(_ template: String) -> String {
+            let f = DateFormatter()
+            f.locale = Lang.locale
+            f.timeZone = .campus
+            f.setLocalizedDateFormatFromTemplate(template)
+            return f.string(from: at)
+        }
+        if days == 1 { return [L("Starts tomorrow"), L("Tomorrow"), named("EEE")] }
+        return [L("Starts %@", named("EEEE")), named("EEEE"), named("EEE")]
     }
 
     static func minutesText(_ left: Int, live: Bool) -> String {

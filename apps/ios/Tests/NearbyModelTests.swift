@@ -36,6 +36,15 @@ private func model(
     #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
 }
 
+@Test func aBusThatEndsHereIsSpokenSo() throws {
+    let rows = #"[{"svc":"K","etaS":600,"quality":"live","later":[1200],"ends":true},{"svc":"D2","etaS":660,"quality":"live"}]"#
+    let said = model([try stop("A", board: rows)], at: at(60)).spoken
+    #expect(said.components(separatedBy: L("Ends here")).count == 2)
+    let ends = try #require(said.range(of: L("Ends here")))
+    let (k, d2) = (try #require(said.range(of: "K ")), try #require(said.range(of: "D2 ")))
+    #expect(k.lowerBound < ends.lowerBound && ends.upperBound < d2.lowerBound)
+}
+
 @Test func anOldBoardHasAShorterWarningForNarrowWidgets() throws {
     let stops = [try stop("A", board: running)]
     #expect(model(stops, at: at(60)).notes == [])

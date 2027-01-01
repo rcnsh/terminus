@@ -419,16 +419,31 @@ func isNewer(_ latest: String, than current: String) -> Bool {
     }
 }
 
-struct BoardRow: Decodable, Hashable {
+struct BoardRow: Decodable, Hashable, StoppableRow {
     let svc: String
     let etaS: Int?
-    let quality: String
+    var quality: String
     var color: String? = nil
     var paid: Bool? = nil
     var later: [Later]? = nil
     var eta: String? = nil
     var dest: String? = nil
     var destPlace: String? = nil
+    var ends: Bool? = nil
+    var runs: Bool? = nil
+    var resumesAt: String? = nil
+    var towards: [String]? = nil
+
+    var running: Bool {
+        get { runs ?? true }
+        set { runs = newValue }
+    }
+    var endsNow: Bool { ends == true && etaS != nil }
+
+    enum CodingKeys: String, CodingKey {
+        case svc, etaS, quality, color, paid, later, eta, dest, destPlace, ends, resumesAt, towards
+        case runs = "running"
+    }
 
     struct Later: Decodable, Hashable {
         let etaS: Int?
@@ -440,15 +455,25 @@ struct BoardRow: Decodable, Hashable {
 struct StopBoard {
     let available: Bool
     let rows: [BoardRow]
+    var starts: Starts? = nil
+    var isWaiting = false
+
+    private struct Reply: Decodable { let starts: Starts? }
 
     static func parse(_ data: Data) -> StopBoard? {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        let rows: [BoardRow] = (o["board"] as? [[String: Any]] ?? []).compactMap { r in
-            guard let svc = r["svc"] as? String, let eta = r["etaS"] as? Int else { return nil }
+        let all = o["board"] as? [[String: Any]] ?? []
+        let rows: [BoardRow] = all.compactMap { r in
+            let eta = r["etaS"] as? Int
+            let runs = r["running"] as? Bool
+            guard let svc = r["svc"] as? String, eta != nil || runs == false else { return nil }
             return BoardRow(
-                svc: svc, etaS: eta, quality: r["quality"] as? String ?? "", eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                svc: svc, etaS: eta, quality: r["quality"] as? String ?? "", eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                ends: r["ends"] as? Bool, runs: runs, resumesAt: r["resumesAt"] as? String, towards: r["towards"] as? [String])
         }
-        return StopBoard(available: o["available"] as? Bool ?? false, rows: rows)
+        return StopBoard(
+            available: o["available"] as? Bool ?? false, rows: rows, starts: (try? JSONDecoder().decode(Reply.self, from: data))?.starts,
+            isWaiting: all.contains { $0["running"] as? Bool != false && !($0["etaS"] is Int) })
     }
 }
 
@@ -460,10 +485,11 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     let stop: Stop
     var walkS: Int?
     let available: Bool
-    let board: [BoardRow]
+    var board: [BoardRow]
+    let starts: Starts?
     var id: String { stop.code }
 
-    enum CodingKeys: String, CodingKey { case stop, walkS, available, board }
+    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, starts }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -471,6 +497,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         walkS = c.lenientInt(forKey: .walkS)
         available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? true
         board = c.lenientList(BoardRow.self, forKey: .board) ?? []
+        starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
     }
 }
 
@@ -970,7 +997,7 @@ struct Api {
     }
 
     func nearby(lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NearbyReply {
-        try await request("GET", "/api/me/nearby", query: Self.coords(lat, lon, acc))
+        try await request("GET", "/api/me/nearby", query: Self.coords(lat, lon, acc) + [URLQueryItem(name: "stopped", value: "1")])
     }
 
     func anon(name: String) async throws -> NewAccount {
