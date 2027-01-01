@@ -1531,6 +1531,7 @@ struct CampusMapView: NSViewRepresentable {
 
         private func camera() {
             guard let view else { return }
+            frameCampus()
             if map.zoomSteps != zoomedSteps {
                 let to = view.zoomLevel + Double(map.zoomSteps - zoomedSteps)
                 zoomedSteps = map.zoomSteps

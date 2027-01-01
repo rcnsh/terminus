@@ -145,22 +145,23 @@ extension KeepOnMapTests {
         try await body(Shown(window: window, view: view, map: map, c: c, style: style))
     }
 
-    private func draw(_ c: CampusMapView.Coordinator, in view: MLNMapView) throws {
+    private func draw(_ c: CampusMapView.Coordinator, in view: MLNMapView, styleFirst: Bool = false) throws {
         c.view = view
         view.delegate = c
         c.cover.card = c.map.sheet == nil ? .zero : CGRect(x: 16, y: 200, width: 320, height: 172)
-        c.frameCampus()
+        if !styleFirst { c.frameCampus() }
         c.mapView(view, didFinishLoading: try #require(view.style))
+        c.resized()
     }
 
-    private func reopened(_ s: Shown) async throws -> MLNMapView {
+    private func reopened(_ s: Shown, styleFirst: Bool = false) async throws -> MLNMapView {
         let c = CampusMapView.Coordinator(map: s.map, campus: s.c.campus)
         let view = MLNMapView(frame: s.view.frame, styleURL: s.style)
         Self.kept.append(view)
         s.view.delegate = nil
         s.window.contentView = view
         for _ in 0..<50 where view.style == nil { try await Task.sleep(for: .milliseconds(100)) }
-        try draw(c, in: view)
+        try draw(c, in: view, styleFirst: styleFirst)
         Self.drawing.append(c)
         return view
     }
@@ -191,7 +192,8 @@ extension KeepOnMapTests {
         }
     }
 
-    @Test(arguments: [0, 100, 600]) func aMapOpenedAgainShowsTheStopJustAskedFor(afterMs: Int) async throws {
+    @Test(arguments: [0, 100, 600], [false, true]) func aMapOpenedAgainShowsTheStopJustAskedFor(afterMs: Int, styleFirst: Bool) async throws
+    {
         try await shown { s in
             try pick("W", s)
             let onStop = try await settled(s.view)
@@ -199,7 +201,7 @@ extension KeepOnMapTests {
             _ = try await settled(s.view)
             try pick("W", s)
             try await Task.sleep(for: .milliseconds(afterMs))
-            let view = try await reopened(s)
+            let view = try await reopened(s, styleFirst: styleFirst)
             #expect(same(try await settled(view), onStop), "\(view.centerCoordinate) \(view.zoomLevel)")
         }
     }
@@ -216,7 +218,7 @@ extension KeepOnMapTests {
         }
     }
 
-    @Test func aMapOpenedAgainStaysWhereTheRiderLeftIt() async throws {
+    @Test(arguments: [false, true]) func aMapOpenedAgainStaysWhereTheRiderLeftIt(styleFirst: Bool) async throws {
         try await shown { s in
             try pick("W", s)
             _ = try await settled(s.view)
@@ -224,7 +226,7 @@ extension KeepOnMapTests {
             s.view.zoomLevel = 16
             s.view.setCenter(.init(latitude: 1.3, longitude: 103.78), animated: false)
             let left = try await settled(s.view)
-            let view = try await reopened(s)
+            let view = try await reopened(s, styleFirst: styleFirst)
             #expect(same(try await settled(view), left))
         }
     }
