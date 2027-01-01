@@ -456,7 +456,7 @@ internal fun MapScreen(
         lifecycle.every(15_000) { map.refreshBoard() }
     }
     LaunchedEffect(Unit) { lifecycle.every(20_000) { map.locate() } }
-    BackHandler(enabled = ui.sheet != null && LocalTabInUse.current) { map.back() }
+    SheetBack(ui.sheet, map::back)
     MapLayout(
         ui,
         dark,
@@ -488,6 +488,9 @@ internal fun GivingWay(cover: MapCover, ui: MapUi, within: () -> LayoutCoordinat
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
     )
+
+@Composable
+internal fun SheetBack(sheet: MapSheet?, back: () -> Unit) = BackHandler(enabled = sheet != null && LocalTabInUse.current, onBack = back)
 
 private suspend fun Lifecycle.every(ms: Long, block: suspend () -> Unit) =
     repeatOnLifecycle(Lifecycle.State.RESUMED) {

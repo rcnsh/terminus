@@ -273,6 +273,7 @@ class TabLayersTest {
         var trail by mutableStateOf(TabTrail().to(Tab.Buses))
         val layers = TabLayers(Tab.Buses)
         val closed = mutableListOf<Tab>()
+        var sheet by mutableStateOf<MapSheet?>(MapSheet.Stop("UTOWN"))
         val nothingElse =
             object : HostDefaultProvider {
                 @Suppress("UNCHECKED_CAST") override fun <T> getHostDefault(key: HostDefaultKey<T>): T = null as T
@@ -290,7 +291,13 @@ class TabLayersTest {
                 LocalLifecycleOwner provides phone,
             ) {
                 BackHandler { trail = trail.back() }
-                layers.Each { layer -> BackHandler(enabled = LocalTabInUse.current) { closed += layer.tab } }
+                layers.Each { layer ->
+                    if (layer.tab == Tab.Map)
+                        SheetBack(sheet) {
+                            closed += layer.tab
+                            sheet = null
+                        }
+                }
             }
         }
         suspend fun settle() =
@@ -320,6 +327,10 @@ class TabLayersTest {
         settle()
         back()
         assertEquals("the map has the screen", listOf(Tab.Map), closed)
+        assertEquals(Tab.Map, trail.tab)
+        back()
+        assertEquals("its sheet is closed", listOf(Tab.Map), closed)
+        assertEquals(Tab.Buses, trail.tab)
         composition.dispose()
         recomposer.cancel()
         running.cancelAndJoin()
