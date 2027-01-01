@@ -583,7 +583,7 @@ async function placeForNearby({ timed, opening, state, mine }) {
 
 function askNearby(fix, sentAt = Date.now()) {
   const isStill = stillAsking();
-  return api(`/api/me/nearby${query(fix && !isWornOut(fix, sentAt) ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
+  return api(`/api/me/nearby${query({ ...(fix && !isWornOut(fix, sentAt) ? fixQuery(fix, sentAt) : {}), stopped: 1 })}`).catch((err) => {
     if (err.status !== 401) throw err;
     if (!isStill()) throw movedOn();
     stopTabs();

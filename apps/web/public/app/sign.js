@@ -1,7 +1,19 @@
 import { Bar, Icon, Skeleton, html, store, useStore, widthOf } from '/assets/ui.js';
 import { PIN_COUNT_KEY, inkOn, t } from '/account/dom.js';
 import { togglePin } from '/account/profile.js';
-import { NEXT, PUSHPIN, Row, colorOf, etaText as minutesText, mins, saidRow, svcVars } from '/app/board.js';
+import {
+  NEXT,
+  PUSHPIN,
+  ShortDest,
+  Starts,
+  colorOf,
+  etaText as minutesText,
+  mins,
+  saidRow,
+  splitBoard,
+  svcVars,
+  useTurns,
+} from '/app/board.js';
 import { local } from '/assets/storage.js';
 
 export const BUS =
@@ -24,16 +36,6 @@ function SignTime({ bus, first }) {
   if (!n) return html`<span class=${cls} aria-hidden="true">${words}</span>`;
   const unit = first ? words.slice(words.indexOf(n) + n.length) : '';
   return html`<span class=${cls} aria-hidden="true">${mark}${n}${unit ? html`<small>${unit}</small>` : ''}</span>`;
-}
-
-function SignDest({ b }) {
-  if (!b.dest) {
-    const end = b.towards?.at(-1);
-    return html`<span class="nb-to" aria-hidden="true">${end ? t('to {0}', end) : b.toText}</span>`;
-  }
-  const i = b.destPlace ? b.dest.indexOf(b.destPlace) : -1;
-  if (i < 0) return html`<span class="nb-to" aria-hidden="true">${b.dest}</span>`;
-  return html`<span class="nb-to" aria-hidden="true">${b.dest.slice(0, i)}<b>${b.destPlace}</b>${b.dest.slice(i + b.destPlace.length)}</span>`;
 }
 
 const SignHead = () =>
@@ -97,8 +99,9 @@ export function PinnedSkeleton() {
 export function StopSign({ s, pinned, selected = false, note = null, waiting = false, services = null, onStop, onLine }) {
   const code = s.stop.code;
   const on = pinned?.includes(code) ?? false;
-  const running = s.board.filter((b) => b.running !== false);
-  const stopped = note || !s.available ? [] : s.board.filter((b) => b.running === false);
+  const now = useTurns(s.starts);
+  const { running, stopped } = splitBoard(note ? [] : s.board, now);
+  const words = note ?? (!s.available ? t('No live data') : !running.length && !stopped.length ? t('No buses due') : null);
   return html`
     <section class="stop-sign" aria-current=${selected ? 'true' : undefined}>
       <header class="plate">
@@ -118,14 +121,14 @@ export function StopSign({ s, pinned, selected = false, note = null, waiting = f
           </button>`
         }
       </header>
-      ${(waiting || (!note && running.length > 0)) && html`<${SignHead} />`}
+      ${!waiting && words && html`<div class="detail">${words}</div>`}
+      ${(waiting || running.length > 0) && html`<${SignHead} />`}
       ${
         waiting
           ? html`<${Skeleton} said=${t('Checking…')} quiet cls="nb-rows" inner="nb-rows"><${SignRows} services=${services} /><//>`
-          : !note && running.length
-            ? running.map((b) => {
-                const Tag = b.paid ? 'div' : 'button';
-                return html`
+          : running.map((b) => {
+              const Tag = b.paid ? 'div' : 'button';
+              return html`
                 <${Tag} type=${b.paid ? undefined : 'button'} class="nearby-row" key=${`${b.svc} ${b.dest ?? b.toText}`} onClick=${b.paid ? undefined : () => onLine(b.svc, code)}>
                   <span class="sr-only">${saidRow(b)}</span>
                   <span class="svc-col" aria-hidden="true"
@@ -133,14 +136,13 @@ export function StopSign({ s, pinned, selected = false, note = null, waiting = f
                       >${b.svc}${b.paid && html`<span class="fare" role="img" aria-label=${t('Public bus, fare applies')}>$</span>`}</span
                     ></span
                   >
-                  <${SignDest} b=${b} />
+                  <${ShortDest} b=${b} />
                   ${[b, b.later?.[0], b.later?.[1]].map((bus, j) => html`<${SignTime} key=${j} bus=${bus} first=${j === 0} />`)}
                 <//>
               `;
-              })
-            : html`<div class="detail">${note ?? (s.available ? t('No buses due') : t('No times right now'))}</div>
-                ${stopped.map((r) => html`<${Row} key=${r.svc} r=${r} chevron onPick=${(svc) => onLine(svc, code)} />`)}`
+            })
       }
+      ${!waiting && html`<${Starts} starts=${s.starts} rows=${stopped} now=${now} alone=${!running.length} onPick=${(svc) => onLine(svc, code)} />`}
     </section>
   `;
 }

@@ -1,4 +1,4 @@
-import { Bar, Icon, html, widthOf } from '/assets/ui.js';
+import { Bar, Icon, html, useEffect, useId, useReducer, useState, widthOf } from '/assets/ui.js';
 import { clock, inkOn, serverNow, sgtDate, t } from '/account/dom.js';
 import { campus } from '/account/profile.js';
 
@@ -39,9 +39,17 @@ export function Big({ r }) {
 
 const minutesSaid = (s) => (Math.round(s / 60) === 1 ? t('1 minute') : t('{0} minutes', Math.round(s / 60)));
 
-export function saidRow(b) {
+export const endsHere = (r) => Boolean(r.ends) && r.etaS != null;
+
+function saidWhere(b) {
+  if (endsHere(b)) return t('Ends here');
   const end = b.towards?.at(-1);
-  const where = b.dest ? b.dest.replaceAll('\u00a0', ' ') : end ? t('to {0}', end) : b.toText;
+  return b.dest ? b.dest.replaceAll('\u00a0', ' ') : end ? t('to {0}', end) : b.toText;
+}
+
+const saidBus = (b) => (b.paid ? t('Public bus {0}, fare applies', b.svc) : t('Bus {0}', b.svc));
+
+export function saidRow(b) {
   const buses = [b, b.later?.[0], b.later?.[1]].map((bus, i) => {
     if (bus?.etaS == null) return null;
     if (bus.quality === 'live' && bus.etaS < 45) return i ? t('then {0}', t('Arriving')) : t('Arriving');
@@ -55,7 +63,9 @@ export function saidRow(b) {
         : m;
     return i ? t('then {0}', w) : w;
   });
-  return [b.paid ? t('Public bus {0}, fare applies', b.svc) : t('Bus {0}', b.svc), where, ...buses.filter(Boolean)].join(t(', '));
+  const times = buses.filter(Boolean);
+  if (!times.length) times.push(b.quality === 'unknown' ? t('No live times') : t('No time yet'));
+  return [saidBus(b), saidWhere(b), ...times].join(t(', '));
 }
 
 export const THEN_MAX = 2;
@@ -73,10 +83,19 @@ export const thenText = (r) =>
     : '');
 
 export function Dest({ r }) {
-  return r.towards.at(-1) ?? t('Ends here');
+  return (endsHere(r) ? null : r.towards.at(-1)) ?? t('Ends here');
 }
 
-const NextStop = ({ r }) => (r.towards?.length === 2 ? html`<span class="bt-next">${t('Next stop {0}', r.towards[0])}</span>` : null);
+export function ShortDest({ b }) {
+  const end = b.towards?.at(-1);
+  const words = endsHere(b) ? t('Ends here') : b.dest || (end ? t('to {0}', end) : b.toText);
+  const i = b.destPlace && !endsHere(b) ? words.indexOf(b.destPlace) : -1;
+  if (i < 0) return html`<span class="nb-to" aria-hidden="true">${words}</span>`;
+  return html`<span class="nb-to" aria-hidden="true">${words.slice(0, i)}<b>${b.destPlace}</b>${words.slice(i + b.destPlace.length)}</span>`;
+}
+
+const NextStop = ({ r }) =>
+  r.towards?.length === 2 && !endsHere(r) ? html`<span class="bt-next">${t('Next stop {0}', r.towards[0])}</span>` : null;
 
 export const LiveDot = () => html`<span class="dot bt-dot" role="img" aria-label=${t('Live')}></span>`;
 
@@ -112,21 +131,77 @@ function look(r, cls, chevron, picked) {
   };
 }
 
-function StoppedRow({ r, now, onPick, chevron, picked }) {
-  const [first, second] = stoppedWords(r.stopped, r.resumesAt, now);
-  const body = html`
-    <${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" />
-    <span class="bt-dir">${r.towards?.length ? html`<${Dest} r=${r} />` : ''}</span>
-    <span class="bt-big none">${first}</span>
-    <span class="bt-meta">${second}</span>
-  `;
-  if (r.paid) return html`<div class="bt-row stopped">${body}</div>`;
-  const l = look(r, 'bt-row stopped', chevron, picked);
-  return html`<button type="button" class=${l.cls} style=${l.style} aria-pressed=${l.pressed} onClick=${() => onPick(r.svc)}>${body}${l.chev}</button>`;
+const isStopped = (r, now) => r.running === false && !(Date.parse(r.resumesAt) <= now);
+
+export function splitBoard(board, now) {
+  const due = board.filter((r) => !isStopped(r, now));
+  return {
+    running: due.map((r) => (r.running === false ? { ...r, running: true, quality: 'scheduled' } : r)),
+    stopped: board.filter((r) => isStopped(r, now)),
+  };
 }
 
-export function Row({ r, now = serverNow(), onPick, chevron = false, picked }) {
-  if (r.running === false) return html`<${StoppedRow} r=${r} now=${now} onPick=${onPick} chevron=${chevron} picked=${picked} />`;
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
+export function useTurns(starts) {
+  const [, redraw] = useReducer((n) => n + 1, 0);
+  const now = serverNow();
+  const next = starts?.words.map((w) => Date.parse(w.from)).find((from) => from > now);
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(redraw, Math.min(next - serverNow() + 50, LONGEST_TIMER_MS));
+    return () => clearTimeout(timer);
+  }, [next]);
+  return now;
+}
+
+export const CHEVRON_DOWN = '<path d="m6 9 6 6 6-6"/>';
+
+function StartRow({ r, said, onPick, picked }) {
+  const on = picked === true;
+  const body = html`
+    <span class="sr-only">${said}</span>
+    <span class="svc-col" aria-hidden="true"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} /></span>
+    <span class="st-words"><${ShortDest} b=${r} /><span class="st-time" aria-hidden="true">${r.resumesAt && clock(r.resumesAt)}</span></span>
+  `;
+  if (r.paid) return html`<div class="st-row">${body}</div>`;
+  return html`<button type="button" class=${`st-row${on ? ' picked' : ''}`} style=${on ? svcVars(r.color ?? colorOf(r.svc)) : undefined} aria-pressed=${picked == null ? undefined : String(on)} onClick=${() => onPick(r.svc)}>${body}</button>`;
+}
+
+export function Starts({ starts, rows, now, alone, onPick, picked }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const words = starts?.words.findLast((w) => Date.parse(w.from) <= now) ?? starts?.words[0];
+  if (!rows.length || !words) return null;
+  const dayOf = (r) => words.days.find(({ until }) => !until || (r.resumesAt && Date.parse(r.resumesAt) < Date.parse(until)));
+  const shown = alone || open;
+  return html`
+    ${
+      !alone &&
+      html`<button type="button" class="st-more" aria-expanded=${String(open)} aria-controls=${open ? id : undefined} onClick=${() => setOpen(!open)}>
+        <span>${words.title}</span><${Icon} paths=${CHEVRON_DOWN} class="chev" />
+      </button>`
+    }
+    ${
+      shown &&
+      html`<div class=${alone ? 'starts' : 'starts opened'} id=${id}>
+        ${words.days.map((day) => {
+          const mine = rows.filter((r) => dayOf(r) === day);
+          return (
+            mine.length > 0 &&
+            html`<div class="st-head" aria-hidden="true" key=${day.label}><span>${starts.heading}</span><span>${day.label}</span></div>
+              ${mine.map((r) => {
+                const said = [saidBus(r), saidWhere(r), starts.heading, day.label, r.resumesAt && clock(r.resumesAt)];
+                return html`<${StartRow} key=${`${r.svc} ${r.toText}`} r=${r} said=${said.filter(Boolean).join(t(', '))} onPick=${onPick} picked=${picked === undefined ? undefined : r.svc === picked} />`;
+              })}`
+          );
+        })}
+      </div>`
+    }
+  `;
+}
+
+export function Row({ r, onPick, chevron = false, picked }) {
   const cls = `bt-row run${r.old ? ' old' : ''}`;
   const live = r.quality === 'live' && r.etaS != null;
   const body = html`

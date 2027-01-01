@@ -31,7 +31,21 @@ import {
 } from '/account/profile.js';
 import { WALKER, walkingTo } from '/account/journey.js';
 import { MAPLIBRE, PMTILES, focusOnceShown, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
-import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
+import {
+  CHEVRON_DOWN,
+  Chip,
+  Dest,
+  NEXT,
+  Row,
+  Starts,
+  WaitingRows,
+  colorOf,
+  etaText,
+  splitBoard,
+  stoppedWords,
+  svcVars,
+  useTurns,
+} from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
@@ -1234,7 +1248,7 @@ function Summary({ stop, board, svc }) {
           ? t('No live times')
           : t('No time yet')
         : (r.eta ?? etaText(r.etaS, r.quality));
-  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`${r.ends ? t('Ends here') : html`<${Dest} r=${r} />`} · ` : ''}<span class="sum-at">${when}</span></span></span>`;
+  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`<${Dest} r=${r} /> · ` : ''}<span class="sum-at">${when}</span></span></span>`;
 }
 
 function SectionBand({ text, open = true, onToggle, controls }) {
@@ -1253,7 +1267,6 @@ function CrowdMeter({ crowd }) {
 }
 
 const AHEAD_SHOWN = 4;
-const CHEVRON_DOWN = '<path d="m6 9 6 6 6-6" />';
 
 function StopStrip({ b, all, onStop }) {
   const ahead = stopsAhead(b);
@@ -1416,7 +1429,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
         if (gone) return;
         const list = data.available ? data.board : [];
         heardAt = Date.now();
-        setBoard(list.length ? { list } : { text: data.available ? t('No buses due') : t('No times right now') });
+        setBoard(list.length ? { list, starts: data.starts } : { text: data.available ? t('No buses due') : t('No times right now') });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
         setBoard({
@@ -1435,6 +1448,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
     };
   }, [code, active, pub, known]);
 
+  const now = useTurns(board?.starts);
   if (!stop) return null;
   const same = p?.places.find((x) => x.to === stop.code);
   const save = async () => {
@@ -1469,10 +1483,11 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       setSaving(false);
     }
   };
-  const rows = board?.list ?? [];
+  const { running: rows, stopped } = splitBoard(board?.list ?? [], now);
   const more = beside ? rows.length - PEEK_ROWS : 0;
+  const pick = (svc) => choose(svc === selected.get() ? null : svc);
   const folded = !beside && !open;
-  const services = new Set(board?.list ? rows.map((r) => r.svc) : stop.services).size;
+  const services = new Set(board?.list ? board.list.map((r) => r.svc) : stop.services).size;
   const followed = picked && (line || stop.services.includes(picked)) ? picked : null;
   const sub = stop.longName && stop.longName !== stop.name ? stop.longName : null;
   const onHandle = (up) => {
@@ -1524,10 +1539,11 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       }
       ${
         !folded &&
-        rows.length > 0 &&
+        board?.list &&
         html`
         <div class="sheet-board" id="sheet-board">
-          ${(all || more <= 1 ? rows : rows.slice(0, PEEK_ROWS)).map((r) => html`<${Row} key=${r.svc} r=${r} picked=${r.svc === picked} onPick=${(svc) => choose(svc === selected.get() ? null : svc)} />`)}
+          ${(all || more <= 1 ? rows : rows.slice(0, PEEK_ROWS)).map((r) => html`<${Row} key=${r.svc} r=${r} picked=${r.svc === picked} onPick=${pick} />`)}
+          <${Starts} key=${`starts ${code}`} starts=${board.starts} rows=${stopped} now=${now} alone=${!rows.length} picked=${picked} onPick=${pick} />
         </div>
         ${more > 1 && html`<button type="button" class="sheet-more" aria-expanded=${String(all)} aria-controls="sheet-board" onClick=${() => setAll(!all)}>${all ? t('Show fewer') : t('Show {0} more', more)}</button>`}
       `

@@ -29,11 +29,14 @@ import {
   Quality,
   Row,
   ServicesSkeleton,
+  Starts,
   WaitingRows,
   colorOf,
+  splitBoard,
   stoppedWords,
   svcVars,
   thenText,
+  useTurns,
 } from '/app/board.js';
 import { NoPins, PinnedSkeleton, StopSign, anyGuess } from '/app/sign.js';
 import { PULL_FRESH_MS } from '/app/timing.js';
@@ -103,6 +106,7 @@ export async function loadBoard(code) {
     keep(code, {
       stop: { ...data.stop, opposite: data.stop.opposite ?? stopOf(code)?.opposite ?? null },
       board: data.board,
+      starts: data.starts,
       available: data.available !== false,
       at: Date.now(),
       got: serverNow(),
@@ -382,6 +386,7 @@ function Board({ code }) {
   const all = useStore(boards);
   const now = useStore(tick);
   const b = all.get(code);
+  const turned = useTurns(b?.starts);
   if (b?.error && !b.board) return html`<p class="hint bt-empty">${b.error}</p>`;
   if (!b?.board) {
     return html`
@@ -392,13 +397,19 @@ function Board({ code }) {
     `;
   }
   const ending = b.board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
-  const rows = b.board.map((r) => aged(r, b.got, now));
-  const live = rows.some((r) => r.running !== false && r.quality === 'live' && r.etaS != null);
+  const split = splitBoard(b.board, turned);
+  const rows = split.running.map((r) => aged(r, b.got, now));
+  const live = rows.some((r) => r.quality === 'live' && r.etaS != null);
+  const pick = (svc) => go(lineHash(svc, code));
   return html`
+    ${!b.available && html`<p class="hint bt-empty">${t('No live data')}</p>`}
     ${
-      rows.length
-        ? html`<div class="card bt-board">${rows.map((r) => html`<${Row} key=${r.svc} r=${r} now=${now} chevron onPick=${(svc) => go(lineHash(svc, code))} />`)}</div>`
-        : html`<p class="hint bt-empty">${b.available ? t('No buses due') : t('No times right now')}</p>`
+      b.board.length
+        ? html`<div class="card bt-board">
+            ${rows.map((r) => html`<${Row} key=${r.svc} r=${r} chevron onPick=${pick} />`)}
+            <${Starts} key=${`starts ${code}`} starts=${b.starts} rows=${split.stopped} now=${turned} alone=${!rows.length} onPick=${pick} />
+          </div>`
+        : b.available && html`<p class="hint bt-empty">${t('No buses due')}</p>`
     }
     <div class="bt-foot">
       <div class="bt-ends">${ending.map((r) => html`<div key=${r.svc}><${Chip} svc=${r.svc} color=${r.color} cls="small" /> ${t('Runs until {0}', clock(r.endsAt))}</div>`)}</div>
@@ -514,6 +525,7 @@ export function withBoard(s, got, board) {
       eta: b.eta,
       quality: b.quality,
       crowd: b.crowd,
+      ends: b.ends,
       running: b.running,
       stopped: b.stopped,
       resumesAt: b.resumesAt,
@@ -521,7 +533,7 @@ export function withBoard(s, got, board) {
       laterText: null,
     };
   });
-  return { ...s, board: rows, available: board.available };
+  return { ...s, board: rows, starts: board.starts, available: board.available };
 }
 
 function signWithBoard(code) {
