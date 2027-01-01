@@ -466,6 +466,12 @@ export function components(): Record<string, unknown> {
             description:
               'Only on `/api/arrivals`: the next bus a rider can board here, for a client with room for one. The soonest by the minute shown, a shuttle before a public bus in the same minute, never one that ends here or has stopped. One without a time only when no other has one. Absent on every other row, and on all of them when nothing can be boarded.',
           },
+          ends: {
+            type: 'boolean',
+            enum: [true],
+            description:
+              'The bus in `etaS` ends its run here and can’t be boarded, and the feed has no other for this service. `towards` still says where the service goes from here. Absent otherwise.',
+          },
           later: {
             type: 'array',
             description:

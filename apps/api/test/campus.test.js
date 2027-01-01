@@ -5,11 +5,13 @@ import graphJson from './fixtures/graph.json' with { type: 'json' };
 import realGraph from '../data/stops.json' with { type: 'json' };
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import roomsJson from '../data/rooms.json' with { type: 'json' };
+import com3 from './fixtures/connectx-ShuttleService-COM3.json' with { type: 'json' };
 
 import { buildCampusMap, buildDestinations, friendlyLabel, ROUTE_COLORS, shapeFor } from '../src/map/campus.ts';
 import { boardAsOf, boardAt, indexGraph, markNext, towardsFrom } from '../src/answer/resolve.ts';
 import { serviceResumesAt, stoppedReason } from '../src/answer/hours.ts';
 import { beforeOpening, FIRST_BUS_LEAD_S } from '../src/answer/departures.ts';
+import { normalize } from '../src/feeds/fms.ts';
 import { GRAPH as REAL, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { haversineM } from '../src/geo.ts';
 import { withLang } from '../src/i18n.ts';
@@ -307,6 +309,65 @@ test('markNext: a public bus leads when it is sooner, and a shuttle in the same 
   assert.deepEqual(nextOf(row('A1', 151), row('95', 149, { paid: true })), ['95'], '3 min and 2 min');
   assert.deepEqual(nextOf(row('A1', 30, { quality: 'scheduled' }), row('95', 60, { paid: true })), ['A1'], 'both read 1 min');
   assert.deepEqual(nextOf(row('A1', 149), row('D2', 100)), ['D2'], 'two shuttles go by the second');
+});
+
+const NOON = Date.parse('2026-10-07T04:00:00Z');
+const captured = com3.ShuttleServiceResult.shuttles;
+const ENDS = Object.entries(REAL.berths).flatMap(([svc, berths]) =>
+  berths.flatMap((berth, i) => (berth.endsWith('-E') ? [{ svc, berth, stop: REAL.routes[svc][i], starts: berths[0] }] : [])),
+);
+const soon = (shuttle, mins, more = {}) => ({
+  ...shuttle,
+  _etas: shuttle._etas.map((e, i) => ({ ...e, eta_s: (mins + 10 * i) * 60 })),
+  ...more,
+});
+const boardFrom = (stop, shuttles) =>
+  markNext(
+    boardAt(
+      REAL,
+      indexGraph(REAL),
+      stop,
+      { code: stop, arrivals: normalize({ ShuttleServiceResult: { shuttles } }), fetchedAt: NOON, stale: false, available: true },
+      NOON,
+    ),
+  );
+
+test('a bus that ends at COM 3, as NUS sent it, is on the board but never the next one to board', () => {
+  const of = (berth) => captured.find((s) => s.busstopcode === berth);
+  const ending = boardFrom('COM3', [soon(of('COM3-D2-E'), 3), soon(of('COM3-D1-S'), 9)]);
+  assert.deepEqual(
+    ending.map((r) => [r.svc, r.eta, r.towards, r.ends ?? false, r.next ?? false]),
+    [
+      ['D2', '3 min', ['Opp TCOMS', 'COM 3'], true, false],
+      ['D1', '9 min', ['Opp HSSML', 'COM 3'], false, true],
+    ],
+  );
+  const alone = boardFrom('COM3', [soon(of('COM3-D2-E'), 3), soon(of('COM3-D1-E'), 9)]);
+  assert.deepEqual(
+    alone.map((r) => [r.svc, r.eta, r.ends, r.next]),
+    [
+      ['D2', '3 min', true, undefined],
+      ['D1', '9 min', true, undefined],
+    ],
+    'nothing to board, so nothing is next',
+  );
+  const whole = boardFrom('COM3', captured);
+  assert.ok(whole.length && whole.every((r) => !r.ends), 'with both berths in the answer, the one that leaves is the one shown');
+});
+
+test('everywhere a service ends, a bus that ends there is never next, and a later one that leaves is', () => {
+  assert.deepEqual(
+    ENDS.map((e) => `${e.svc} ${e.stop}`),
+    ['A1 KRB', 'A2 KRB', 'D1 COM3', 'D2 COM3', 'P KV'],
+  );
+  for (const { svc, berth, stop, starts } of ENDS) {
+    const ending = soon(captured[0], 2, { name: svc, busstopcode: berth });
+    const [only] = boardFrom(stop, [ending]).filter((r) => r.svc === svc);
+    assert.ok(only.towards.length, `${svc} goes on from ${stop}, so only the feed says this bus does not`);
+    assert.deepEqual([only.eta, only.ends, only.next], ['2 min', true, undefined], `${svc} at ${stop}`);
+    const both = boardFrom(stop, [ending, soon(captured[0], 7, { name: svc, busstopcode: starts })]).find((r) => r.svc === svc);
+    assert.deepEqual([both.eta, both.ends, both.next], ['7 min', undefined, true], `${svc} at ${stop}: the one that leaves`);
+  }
 });
 
 const sgtAt = (day, h, m = 0) => Date.UTC(2026, 9, day, h - 8, m);

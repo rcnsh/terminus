@@ -46,6 +46,8 @@ final class MapModel {
     var saysOnlyACount: Bool {
         if case .running = busStatus { !busesStale && notice == nil && !downloading && !downloadFailed } else { false }
     }
+    var saysOfBuses: Bool { busStatus != nil && selected != nil }
+    var saysAnything: Bool { busStatus != nil || busesStale || notice != nil || downloading || downloadFailed }
     var wordsFade: Bool { aside != nil && saysOnlyACount }
     var wordsMove: CGSize { saysOnlyACount ? .zero : aside ?? .zero }
     var sheet: Sheet? {

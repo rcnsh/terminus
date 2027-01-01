@@ -16,6 +16,7 @@
 "Couldn't load the times. Trying again." = "无法加载时间，正在重试。";
 "Doesn't stop here" = "不停此站";
 "Downloading the street map (about 4 MB)…" = "正在下载街道地图（约 4 MB）…";
+"Ends here" = "本站为终点站";
 "Expanded" = "已展开";
 "Favourites are full" = "收藏已满";
 "Finding %@ buses…" = "正在查找 %@ 巴士…";

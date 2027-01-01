@@ -82,9 +82,10 @@ test.beforeEach(() => setNow(NINE));
 
 const watched = [];
 const PHONE = { width: 390, height: 784 };
-const laid = { map: PHONE, sheet: 0, top: 54, count: null };
+const laid = { map: PHONE, sheet: 0, top: 54, count: null, isAway: false };
 const watchers = new Map();
 const boxOf = (el) => {
+  if (laid.isAway) return [0, 0, 0, 0];
   const { width, height } = laid.map;
   if (el.id === 'map' || el.classList.contains('map-tab')) return [0, 0, width, height];
   if (el.classList.contains('map-sheet')) return [0, height - laid.sheet, width, height];
@@ -95,7 +96,7 @@ const boxOf = (el) => {
 };
 
 function layOut() {
-  Object.assign(laid, { map: PHONE, sheet: 0, top: 54, count: null });
+  Object.assign(laid, { map: PHONE, sheet: 0, top: 54, count: null, isAway: false });
   watchers.clear();
   const at = HTMLElement.prototype;
   at.getBoundingClientRect = function () {
@@ -117,7 +118,7 @@ function layOut() {
   Object.defineProperty(at, 'offsetParent', {
     configurable: true,
     get() {
-      return this.closest('.map-tab');
+      return laid.isAway ? null : this.closest('.map-tab');
     },
   });
   globalThis.ResizeObserver = class {
@@ -687,6 +688,20 @@ test('a chosen service that ends at the stop says so', async (t) => {
   close();
 });
 
+test('a chosen service whose only bus ends here says so, and is not the next one when none is chosen', async (t) => {
+  const [D2, A1] = BOARD.board;
+  const ending = { ...D2, next: undefined, ends: true };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, board: [ending, { ...A1, next: true }] });
+  const { map, close } = await openMap();
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /^A1COM 3 · 6 min/);
+  pill().click();
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.equal(words(unfold()), 'D2Ends here · 5 minShow arrivals');
+  close();
+});
+
 const nameBox = (map, stop) => {
   const { x, y } = pxOf(map, stop);
   const half = Math.max(16, (stop.name.length * 0.66 * 14) / 2);
@@ -847,6 +862,59 @@ test('a message that is not a count never fades: it steps aside from the name', 
     pill().click();
     await drawn();
   }
+  close();
+});
+
+test('a tab switched away from leaves the message alone, and it is placed again on the way back', async (t) => {
+  t.mock.property(ANSWERS, '/api/buses', buses(0));
+  const { map, show, close } = await openMap();
+  await tapStop(map, UTOWN);
+  pill().click();
+  await drawn();
+  map.fire('movestart', byHand('mousedown'));
+  seenAt(map, UTOWN, 60, 111);
+  countIs(countAt(230));
+  map.fire('moveend');
+  await drawn();
+  const placed = 'translate(72px, 0px)';
+  assert.equal(busCount().style.transform, placed);
+  show(false);
+  laid.isAway = true;
+  for (const f of watchers.keys()) assert.doesNotThrow(f);
+  assert.doesNotThrow(() => map.fire('moveend'));
+  await drawn();
+  assert.equal(busCount().style.transform, placed, 'nothing is measured while it is out of sight');
+  laid.isAway = false;
+  laid.count = countAt(200);
+  show(true);
+  await drawn();
+  assert.equal(busCount().style.transform, 'translate(87px, 0px)');
+  close();
+});
+
+test('new words are never drawn where the last ones were moved to', async (t) => {
+  t.mock.property(ANSWERS, '/api/buses', buses(0));
+  const { map, close } = await openMap();
+  await tapStop(map, UTOWN);
+  pill().click();
+  await drawn();
+  map.fire('movestart', byHand('mousedown'));
+  seenAt(map, UTOWN, 60, 111);
+  countIs(countAt(230));
+  map.fire('moveend');
+  await drawn();
+  const seen = [];
+  const changed = new MutationObserver(async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    seen.push([busCount().textContent, busCount().style.transform]);
+  });
+  changed.observe(busCount(), { childList: true, characterData: true, subtree: true });
+  ANSWERS['/api/buses'] = { available: false, buses: [] };
+  laid.count = countAt(260);
+  await pass(5_000);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  changed.disconnect();
+  assert.deepEqual(seen[0], ['Live buses aren’t available right now.', 'translate(0px, 69px)']);
   close();
 });
 

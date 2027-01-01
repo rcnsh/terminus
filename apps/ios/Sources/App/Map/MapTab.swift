@@ -8,8 +8,7 @@ struct MapTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
-    @State private var countShown: CGFloat = 0
-    @State private var said = CGRect.zero
+    @State private var placed = MapWords.Place()
     @State private var countLine: CGFloat = 0
     @State private var wide = false
     @State private var bottom: CGFloat = 800
@@ -138,8 +137,9 @@ struct MapTab: View {
 
     private var cover: MapCover {
         let size = map.sheet == nil ? nil : SheetOnShow.shared.size
+        let said = placed.now(map)
         return MapCover(
-            top: topCover, countShown: countShown, words: said, countLine: countLine, sheet: size?.whole ?? 0, floats: wide,
+            top: topCover, countShown: said.count, words: said.box, countLine: countLine, sheet: size?.whole ?? 0, floats: wide,
             buttons: map.sheet == nil || wide,
             bars: UIEdgeInsets(top: 0, left: under.leading, bottom: under.bottom, right: under.trailing),
             settled: map.sheet == nil || size != nil)
@@ -156,18 +156,7 @@ struct MapTab: View {
                             countLine = $0
                         }
                 }
-            if map.busStatus != nil || map.busesStale || map.notice != nil || map.downloading || map.downloadFailed {
-                words
-                    .multilineTextAlignment(.center)
-                    .opacity(map.wordsFade ? 0 : 1)
-                    .offset(map.wordsMove)
-                    .onGeometryChange(for: CGRect.self) {
-                        $0.frame(in: .global)
-                    } action: {
-                        said = $0
-                    }
-                    .onDisappear { said = .zero }
-            }
+            if map.saysAnything { MapWords(map: map, placed: $placed) }
         }
         .padding(.horizontal, 8)
         .padding(.top, tabsAbove ? -12 : 8)
@@ -176,28 +165,6 @@ struct MapTab: View {
             $0.frame(in: .global).maxY
         } action: {
             topCover = $0
-        }
-    }
-
-    private var words: some View {
-        VStack(spacing: 8) {
-            if let status = map.busStatus, let svc = map.selected {
-                StatusChip(text: status.text(svc))
-                    .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        countShown = $0
-                    }
-                    .onDisappear { countShown = 0 }
-            }
-            if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
-            if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
-            if map.downloading {
-                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
-            } else if map.downloadFailed {
-                StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
-            }
         }
     }
 
@@ -407,3 +374,46 @@ private struct StatusChip: View {
         }
     }
 #endif
+
+struct MapWords: View {
+    struct Place: Equatable {
+        var box = CGRect.zero
+        var count: CGFloat = 0
+
+        @MainActor func now(_ map: MapModel) -> Place {
+            Place(box: map.saysAnything ? box : .zero, count: map.saysOfBuses ? count : 0)
+        }
+    }
+
+    let map: MapModel
+    @Binding var placed: Place
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if map.saysOfBuses, let status = map.busStatus, let svc = map.selected {
+                StatusChip(text: status.text(svc))
+                    .announcedWhen(status.text(svc), key: "\(svc)|\(status.heard)")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        placed.count = $0
+                    }
+            }
+            if map.busesStale { StatusChip(text: L("Bus positions may be out of date")) }
+            if let notice = map.notice { StatusChip(text: notice, undo: map.noticeUndo) }
+            if map.downloading {
+                StatusChip(text: L("Downloading the street map (about 4 MB)…"), busy: true)
+            } else if map.downloadFailed {
+                StatusChip(text: L("The street map hasn't downloaded yet. Routes and stops are still available."))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .opacity(map.wordsFade ? 0 : 1)
+        .offset(map.wordsMove)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            placed.box = $0
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -216,5 +217,53 @@ private let arrivals = "GET /api/arrivals"
         defer { map.choose("D2") }
         map.closeSheet()
         XCTAssertEqual(map.aim, .line("D2"))
+    }
+
+    func testATabLeftAndComeBackToKeepsWhereTheWordsAre() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let (tab, seen) = (Tabs(), Seen())
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: TwoTabs(map: map, tab: tab, seen: seen))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        map.choose("D2")
+        map.busStatus = .noneRunning
+        await FakeServer.until("the words are measured") { seen.place.box.width > 0 && seen.place.count > 0 }
+        let before = seen.place
+        tab.open = 1
+        await FakeServer.until("the map's tab is gone") { seen.left == 1 }
+        tab.open = 0
+        await FakeServer.until("the map's tab is back") { seen.came == 2 }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(seen.place, before)
+        map.busStatus = nil
+        await FakeServer.until("nothing said covers nothing") { seen.place == MapWords.Place() }
+    }
+}
+
+@MainActor @Observable private final class Tabs { var open = 0 }
+
+@MainActor private final class Seen {
+    var place = MapWords.Place()
+    var came = 0
+    var left = 0
+}
+
+private struct TwoTabs: View {
+    let map: MapModel
+    @Bindable var tab: Tabs
+    let seen: Seen
+    @State private var placed = MapWords.Place()
+
+    var body: some View {
+        TabView(selection: $tab.open) {
+            VStack { if map.saysAnything { MapWords(map: map, placed: $placed) } }
+                .onChange(of: placed.now(map), initial: true) { seen.place = placed.now(map) }
+                .onAppear { seen.came += 1 }
+                .onDisappear { seen.left += 1 }
+                .tabItem { Text(verbatim: "1") }
+                .tag(0)
+            Text(verbatim: "2").tabItem { Text(verbatim: "2") }.tag(1)
+        }
     }
 }

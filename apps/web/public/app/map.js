@@ -692,6 +692,7 @@ function giveWay() {
   const mark = openMark();
   const says = document.querySelector('.map-status');
   if (!mark || !says) return void aside.set(null);
+  if (!says.offsetParent) return;
   const { size, sheet: under, onMap } = coversOnMap();
   const { across, beside } = reach(size, under);
   const free = { left: beside, right: size.width, bottom: size.height - across };
@@ -1048,7 +1049,7 @@ function Status() {
     sized.observe(box.current);
     return () => sized.disconnect();
   }, []);
-  useEffect(giveWay, [text]);
+  useLayoutEffect(giveWay, [text]);
   const moved = by && !isCount ? { transform: `translate(${Math.round(by.x)}px, ${Math.round(by.y)}px)` } : null;
   return html`<div class=${svc ? 'map-note' : 'sr-only'}><div class=${text ? `map-status${by && isCount ? ' hides' : ''}` : ''} style=${moved} role="status" ref=${box}>${text ?? ''}</div></div>`;
 }
@@ -1223,7 +1224,7 @@ function Summary({ stop, board, svc }) {
           ? t('No live times')
           : t('No time yet')
         : (r.eta ?? etaText(r.etaS, r.quality));
-  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`<${Dest} r=${r} /> · ` : ''}<span class="sum-at">${when}</span></span></span>`;
+  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`${r.ends ? t('Ends here') : html`<${Dest} r=${r} />`} · ` : ''}<span class="sum-at">${when}</span></span></span>`;
 }
 
 function SectionBand({ text, open = true, onToggle, controls }) {

@@ -28,6 +28,16 @@ class SummaryWordsTest {
     }
 
     @Test
+    fun aServiceWhoseOnlyBusEndsHereSaysSoThoughItGoesOnFromHere() {
+        val row = BoardRow("D2", 180, "live", towards = listOf("Opp TCOMS", "COM 3"), ends = true)
+        assertEquals("Ends here · 3 min", words(row, chosen = "D2").shown)
+        assertEquals("Buses here", words(row).shown)
+        assertEquals("COM 3 · 9 min", words(row, BoardRow("D1", 540, "live", towards = listOf("COM 3"), next = true)).shown)
+        TestStrings.install("values-zh")
+        assertEquals("本站为终点站 · 3 分钟", words(row, chosen = "D2").shown)
+    }
+
+    @Test
     fun aStopWithBusesButNoneToBoardPointsAtItsList() {
         assertEquals("Buses here", words(ends).shown)
         assertEquals("Buses here", words(ends).said)

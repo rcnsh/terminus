@@ -399,6 +399,7 @@ export interface BoardRow {
   ambiguousBerth: boolean;
   paid?: true;
   next?: true;
+  ends?: true;
   later: { etaS: number; quality: Quality; eta: string }[];
   color: string | null;
   towards: string[];
@@ -572,6 +573,7 @@ export function boardAt(
       quality,
       ambiguousBerth,
       ...(pub ? { paid: true as const } : {}),
+      ...(etas[0]?.ends ? { ends: true as const } : {}),
       later,
       color: ROUTE_COLORS[svcName(svc)] ?? null,
       towards,
@@ -603,7 +605,7 @@ export function markNext(board: BoardRow[]): BoardRow[] {
     if (a.paid !== b.paid) return !a.paid;
     return (a.etaS ?? Infinity) < (b.etaS ?? Infinity);
   };
-  const boards = board.filter((r) => r.running && r.towards.length > 0);
+  const boards = board.filter((r) => r.running && r.towards.length > 0 && !r.ends);
   if (!boards.length) return board;
   const next = boards.reduce((best, r) => (sooner(r, best) ? r : best));
   return board.map((r) => (r === next ? { ...r, next: true } : r));

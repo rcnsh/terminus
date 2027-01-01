@@ -11,6 +11,7 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -26,6 +27,7 @@ import sh.rcn.terminus.MapCamera
 import sh.rcn.terminus.MapRoute
 import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.Marked
+import sh.rcn.terminus.PanLimit
 import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
 
@@ -168,7 +170,10 @@ class MapCoverTest {
             words = IntRect(300, 49, 540, 90)
         }
         val usual = cover.area(Density(1f), size)
+        fun limit() = cover.panLimit(Density(1f), 840.0, 700.0, camera.zoom)
+        assertArrayEquals(PanLimit.centre(840.0, 700.0, camera.zoom, west = 376.0, south = 432.0), limit(), 0.0)
         cover.rtl = true
+        assertArrayEquals(PanLimit.centre(840.0, 700.0, camera.zoom, south = 432.0, east = 376.0), limit(), 0.0)
         val mirrored = cover.area(Density(1f), size)
         val sheet = Cover(0.0, 188.0, 376.0, 700.0)
         assertTrue("$usual", sheet in usual.covers)

@@ -393,6 +393,11 @@ internal class MapCover {
         }
     }
 
+    fun panLimit(density: Density, width: Double, height: Double, zoom: Double): DoubleArray {
+        val (side, south) = with(density) { beside.toDp().value.toDouble() to (floatTop + sheet).toDp().value.toDouble() }
+        return if (rtl) PanLimit.centre(width, height, zoom, 0.0, south, side) else PanLimit.centre(width, height, zoom, side, south)
+    }
+
     fun shift(ui: MapUi, density: Density): IntOffset {
         val (x, y) = aside.takeUnless { ui.saysOnlyACount } ?: return IntOffset.Zero
         return with(density) { IntOffset(x.dp.roundToPx(), y.dp.roundToPx()) }
@@ -467,6 +472,16 @@ internal fun MapScreen(
 }
 
 private val FLOAT_GAP = 16.dp
+
+@Composable
+internal fun GivingWay(cover: MapCover, ui: MapUi, within: () -> LayoutCoordinates?, content: @Composable ColumnScope.() -> Unit) =
+    Column(
+        Modifier.onPlaced { at -> within()?.let { cover.words = it.localBoundingBoxOf(at).roundToIntRect() } }
+            .absoluteOffset { cover.shift(ui, this) }
+            .drawWithContent { drawWords(cover, ui) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
 
 private suspend fun Lifecycle.every(ms: Long, block: suspend () -> Unit) =
     repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -544,12 +559,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
             ) {
                 Pills(campus, ui.selected, actions.choose)
                 OneLine { cover.countLine = it }
-                Column(
-                    Modifier.onPlaced { at -> frame?.let { cover.words = it.localBoundingBoxOf(at).roundToIntRect() } }
-                        .absoluteOffset { cover.shift(ui, this) }
-                        .drawWithContent { drawWords(cover, ui) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+                GivingWay(cover, ui, { frame }) {
                     Box(Modifier.onSizeChanged { cover.countShown = it.height }) {
                         ui.busStatus?.let { BusStatusLine(it, ui.selected.orEmpty()) }
                     }
@@ -598,7 +608,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, bottomInse
                             when (val sheet = drawn.sheet) {
                                 is MapSheet.Stop ->
                                     campus.stop(sheet.code)?.let {
-                                        StopSheet(it, sheet, drawn.copy(board = aged(drawn.board)), campus, actions)
+                                        Aged(drawn) { now -> StopSheet(it, sheet, now, campus, actions) }
                                     }
                                 is MapSheet.Bus ->
                                     drawn.openBus()?.let { bus ->
@@ -868,15 +878,12 @@ private fun CampusMapView(
                         maxZoom = 19.0
                         boundingBox = box(PanLimit.EXTENT)
                     }
-                val (side, south) =
-                    with(density) { cover.beside.toDp().value.toDouble() to (cover.floatTop + cover.sheet).toDp().value.toDouble() }
-                val (west, east) = if (cover.rtl) 0.0 to side else side to 0.0
                 val min = cover.leastZoom(density, w, h)
                 val zoom = floor(max(min, view.cameraPosition.zoom) * 16) / 16
                 CameraConstraints {
                     minZoom = min
                     maxZoom = 19.0
-                    boundingBox = box(PanLimit.centre(w, h, zoom, west, south, east))
+                    boundingBox = box(cover.panLimit(density, w, h, zoom))
                 }
             }
         }
@@ -1916,6 +1923,8 @@ private fun NextBus(summary: StopSummary, ui: MapUi, campus: CampusMap) {
     }
 }
 
+@Composable internal fun Aged(ui: MapUi, content: @Composable (MapUi) -> Unit) = content(ui.copy(board = aged(ui.board)))
+
 @Composable
 private fun aged(board: Board?): Board? {
     val shown = remember(board) { mutableStateOf(board?.aged(ServerClock.now())) }
@@ -1941,7 +1950,7 @@ internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
             else -> r.eta ?: eta(r.etaS, r.quality)
         }
     val said = r?.etaS?.let { Spoken.eta(it, r.quality) } ?: time
-    val to = r?.let(::destination)
+    val to = r?.let { if (it.ends) L.s(R.string.buses_ends_here) else destination(it) }
     return SummaryWords(listOfNotNull(to, time).joinToString(" · "), listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)))
 }
 

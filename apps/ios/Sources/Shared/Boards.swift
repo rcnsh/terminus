@@ -48,10 +48,11 @@ struct BoardRow: Decodable, Hashable, Sendable {
     var dest: String?
     var destPlace: String?
     let next: Bool
+    let ends: Bool
 
     enum CodingKeys: String, CodingKey {
         case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, eta, laterText, toText, at,
-            dest, destPlace, next
+            dest, destPlace, next, ends
     }
 
     init(from d: Decoder) throws {
@@ -78,6 +79,7 @@ struct BoardRow: Decodable, Hashable, Sendable {
         dest = c.string(.dest).flatMap { $0.isEmpty ? nil : $0 }
         destPlace = c.string(.destPlace).flatMap { $0.isEmpty ? nil : $0 }
         next = c.bool(.next) ?? false
+        ends = c.bool(.ends) ?? false
     }
 
     var etaText: String? { eta ?? etaS.map { BusTimes.words($0, quality: quality) } }
