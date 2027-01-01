@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -158,13 +159,57 @@ class MapPictureTest {
                 repeat(5) { yield() }
             }
         turn()
-        pictures.drop()
-        turn()
         assertTrue("shown while the map draws", isShown && inMemory(held))
         live.value = true
         turn()
         assertFalse(isShown)
+        pictures.drop()
+        turn()
         assertFalse("let go", inMemory(held))
+        composition.dispose()
+        recomposer.cancel()
+        running.cancelAndJoin()
+    }
+
+    @Test
+    fun aPictureGivesWayToTheMapAsItIsWhenTheLimitPassesBeforeTheMapDraws() = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        lateinit var life: LifecycleRegistry
+        val phone =
+            object : LifecycleOwner {
+                override val lifecycle
+                    get() = life
+            }
+        life = LifecycleRegistry.createUnsafe(phone).apply { currentState = Lifecycle.State.RESUMED }
+        lateinit var kept: MapPicture<String>
+        val back = mutableStateOf(false)
+        var seen: String? = null
+        val composition = Composition(NoApplier(), recomposer)
+        composition.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides phone) {
+                kept = keptMapPicture(1, false, "en", keptMs = 300)
+                seen = if (back.value) kept.until(false, "the map", look) else null
+            }
+        }
+        suspend fun turn() =
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+        turn()
+        kept.keep(look, "D2 in view")
+        turn()
+        back.value = true
+        turn()
+        assertEquals("D2 in view", seen)
+        delay(400)
+        turn()
+        assertNull("the limit has passed", seen)
+        assertFalse(kept.held)
         composition.dispose()
         recomposer.cancel()
         running.cancelAndJoin()

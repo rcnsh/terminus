@@ -1,5 +1,5 @@
 import { t } from '/account/dom.js';
-import { html, useEffect, useState } from '/assets/ui.js';
+import { html, store, useEffect, useState, useStore } from '/assets/ui.js';
 
 export const MAPLIBRE = '/vendor/maplibre-gl%406.11.2/';
 export const PMTILES = '/vendor/pmtiles%404.5.0/pmtiles.mjs';
@@ -12,7 +12,18 @@ export const styleUrl = () => `/map/style.json?theme=${isDark() ? 'dark' : 'ligh
 
 const GIVE_UP_MS = 15_000;
 
-export function MapWait({ visible, isUsable = false }) {
+export const hasLines = store(false);
+export const isDrawn = store(false);
+export const hasFailed = store(false);
+
+export function MapWait({ visible }) {
+  const isWhole = useStore(isDrawn);
+  const isFailed = useStore(hasFailed);
+  return !isWhole && !isFailed && html`<${Waiting} visible=${visible} />`;
+}
+
+function Waiting({ visible }) {
+  const isUsable = useStore(hasLines);
   const [isLate, setLate] = useState(false);
   useEffect(() => {
     if (!visible) return;

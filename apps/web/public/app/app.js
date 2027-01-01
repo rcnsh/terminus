@@ -901,6 +901,7 @@ const views = {};
 let switches = 0;
 let onScreen = null;
 const scrolled = {};
+let restedAt = 0;
 
 function markTab(next) {
   document.title = t('{0} · terminus', TABBAR.find((x) => x.id === next).label());
@@ -951,6 +952,7 @@ async function showTab(event) {
   const at = event?.timeStamp ?? performance.now();
   const next = tabInAddress();
   if (next === picked.get()) return;
+  if (onScreen !== null && next !== onScreen) window.scrollTo(0, restedAt);
   const mine = ++switches;
   const replaces = onScreen !== null && document.visibilityState === 'visible';
   picked.set(next);
@@ -964,6 +966,7 @@ async function showTab(event) {
   const waitsForMap = replaces && next === 'map' && onScreen !== 'map';
   if (waitsForMap) {
     views.map.classList.add('coming');
+    views.map.inert = true;
     views.map.hidden = false;
   } else showView(next);
   if (next !== from) openTab(next, from, at);
@@ -1698,8 +1701,10 @@ function MapArea() {
   const mod = useStore(mapModule);
   const now = useStore(tab);
   if (mod?.failed) return html`<p class="hint">${t('The map needs a connection the first time.')}</p>`;
-  if (!mod) return html`<${MapWait} visible=${now === 'map'} />`;
-  return html`<${mod.MapTab} visible=${now === 'map'} onGoTo=${goToStop} onSaved=${refresh} />`;
+  return html`
+    ${mod && html`<${mod.MapTab} visible=${now === 'map'} onGoTo=${goToStop} onSaved=${refresh} />`}
+    <${MapWait} visible=${now === 'map'} />
+  `;
 }
 
 const SkeletonRows = ({ n }) => html`
@@ -1964,6 +1969,7 @@ async function start() {
   endTiming('launch_first_frame');
   if (isArriving() && opening === 'now') arrive();
   window.addEventListener('hashchange', showTab);
+  window.addEventListener('scroll', () => (restedAt = window.scrollY), { passive: true });
   if (opening === 'now') showTab();
   if (opening === 'settings') openSettings();
   const said = perTab.get(SAY_KEY);

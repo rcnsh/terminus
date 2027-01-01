@@ -39,6 +39,9 @@ internal class MapPicture<T : Any> {
     val held: Boolean
         get() = kept != null
 
+    val latest: T?
+        get() = kept?.second
+
     fun of(look: MapLook?): T? = kept?.takeIf { it.first == look }?.second
 
     fun keep(look: MapLook?, image: T?) {
@@ -57,17 +60,16 @@ internal class MapPicture<T : Any> {
 @Composable
 internal fun <T : Any> MapPicture<T>.until(live: Boolean, map: Any, look: MapLook?): T? {
     val pictured = remember(map) { look }
-    var shown by remember(map, this) { mutableStateOf(of(look)) }
-    LaunchedEffect(map, this, live) { if (live) shown = null }
-    return shown.takeIf { !live && look?.fits(pictured) == true }
+    val shown = remember(map, this) { of(look) != null }
+    return latest.takeIf { shown && !live && look?.fits(pictured) == true }
 }
 
 @Composable
-internal fun <T : Any> keptMapPicture(account: Int, dark: Boolean, locales: Any): MapPicture<T> {
+internal fun <T : Any> keptMapPicture(account: Int, dark: Boolean, locales: Any, keptMs: Long = MapPicture.KEPT_MS): MapPicture<T> {
     val picture = remember(account, dark, locales) { MapPicture<T>() }
     LaunchedEffect(picture, picture.held) {
         if (!picture.held) return@LaunchedEffect
-        delay(MapPicture.KEPT_MS)
+        delay(keptMs)
         picture.drop()
     }
     LifecycleStartEffect(picture) { onStopOrDispose { picture.drop() } }

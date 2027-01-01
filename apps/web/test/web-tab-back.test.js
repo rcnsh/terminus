@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { $, drawn, moves, openApp } from './_app.mjs';
 import { pass } from './_clock.mjs';
+import { read } from './_web.mjs';
 
-const MAP_STAND_IN = `export const firstDraw = new Promise((done) => (globalThis.mapDraws = done));
+const MAP_STAND_IN = `await globalThis.mapCode;
+export const firstDraw = new Promise((done) => (globalThis.mapDraws = done));
 export const home = () => {};
 export const MapTab = () => 'the map';`;
 registerHooks({
@@ -89,6 +91,12 @@ test('the first time, the map takes the place of the last tab once it has drawn'
   await drawn();
   assert.deepEqual([shown(), tappable(), lit(), onTab()], [['tab-now'], [], 'map', 'now']);
   assert.equal($('#tab-map').hidden, false, 'the map has its size');
+  assert.equal($('#tab-map').inert, true, 'nothing in it takes a tap');
+  assert.match(
+    read('app/app.css'),
+    /\.map-tab\.coming, \.map-tab\.coming \* \{ visibility: hidden !important; \}/,
+    'nothing in it can be drawn, whatever its own styles say',
+  );
   globalThis.mapDraws();
   await drawn();
   assert.deepEqual([shown(), tappable(), onTab()], [['tab-map'], ['tab-map'], 'map']);
@@ -107,6 +115,23 @@ test('a map that is slow to draw is shown loading', async () => {
   assert.deepEqual(shown(), ['tab-now']);
   await pass(1);
   assert.deepEqual([shown(), tappable()], [['tab-map'], ['tab-map']]);
+});
+
+test('“Loading…” stays the same one message when the map’s code arrives late', async (t) => {
+  await open();
+  let arrives;
+  globalThis.mapCode = new Promise((done) => (arrives = done));
+  t.after(() => delete globalThis.mapCode);
+  to('map');
+  await pass(720);
+  const said = () => [...document.querySelectorAll('#tab-map [role="status"]')];
+  const [first] = said();
+  assert.deepEqual([$('#tab-map').textContent, first.textContent], ['MapLoading…', 'Loading…']);
+  arrives();
+  for (let i = 0; i < 20; i++) await drawn();
+  assert.match($('#tab-map').textContent, /the map/);
+  assert.equal(said().length, 1);
+  assert.equal(said()[0], first);
 });
 
 test('another tab tapped while the map gets ready: the map never comes', async () => {
@@ -132,6 +157,7 @@ test('each tab comes back scrolled to where you left it, by tab or by Back', asy
   window.scrollTo = (_, top) => {
     y = top;
     clamp();
+    dispatchEvent(new Event('scroll'));
   };
   const visit = async (tab) => {
     to(tab);
@@ -151,4 +177,31 @@ test('each tab comes back scrolled to where you left it, by tab or by Back', asy
       await visit(tab);
       assert.equal(window.scrollY, left, `${tab}, by way of ${via}`);
     }
+});
+
+test('the page being left by Back stays where it was until the next one takes its place', async (t) => {
+  await open();
+  let y = 0;
+  const was = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  t.after(() => (was ? Object.defineProperty(window, 'scrollY', was) : delete window.scrollY));
+  Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+  window.scrollTo = (_, top) => {
+    y = top;
+    dispatchEvent(new Event('scroll'));
+  };
+  window.scrollTo(0, 40);
+  to('settings');
+  await pass(120);
+  window.scrollTo(0, 226);
+  history.replaceState(null, '', '#now');
+  y = 40;
+  dispatchEvent(new Event('hashchange'));
+  assert.equal(y, 226, 'the browser had moved it');
+  await pass(119);
+  assert.deepEqual([shown(), y], [['tab-settings'], 226]);
+  await pass(1);
+  assert.deepEqual([shown(), y], [['tab-now'], 40]);
+  to('settings');
+  await pass(120);
+  assert.equal(y, 226);
 });

@@ -29,7 +29,7 @@ import {
   withPlace,
   withoutPlace,
 } from '/account/profile.js';
-import { MAPLIBRE, MapWait, PMTILES, isDark, styleUrl } from '/app/map-files.js';
+import { MAPLIBRE, PMTILES, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
 import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
@@ -155,8 +155,6 @@ let map = null;
 let visible = false;
 
 const STREETS = 'protomaps';
-const hasLines = store(false);
-const isDrawn = store(false);
 let haveStreetsFailed = false;
 let onFirstDraw;
 export const firstDraw = new Promise((done) => (onFirstDraw = done));
@@ -1554,24 +1552,21 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
   const sheetBox = useRef(null);
   const top = useRef(null);
   const open = useStore(sheet);
-  const isWhole = useStore(isDrawn);
-  const isUsable = useStore(hasLines);
-  const [state, setState] = useState(map ? 'ready' : 'idle');
+  const isFailed = useStore(hasFailed);
 
   useEffect(() => {
     if (!on) return hide();
     if (map) return resume();
     visible = true;
-    setState('loading');
+    hasFailed.set(false);
     ensureMap(container.current)
       .then(() => {
-        setState('ready');
         if (visible) resume();
       })
       .catch((err) => {
         dropTiming('map_first_frame');
         onFirstDraw();
-        setState(err.message === 'signed out' ? 'idle' : 'failed');
+        hasFailed.set(err.message !== 'signed out');
       });
   }, [on]);
 
@@ -1583,14 +1578,13 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
 
   return html`
     <div id="map" class="map" role="region" aria-label=${t('Campus map')} ref=${container}>
-      ${state === 'failed' && html`<p class="map-empty hint">${t('The map needs a connection the first time.')}</p>`}
+      ${isFailed && html`<p class="map-empty hint">${t('The map needs a connection the first time.')}</p>`}
     </div>
     <div class="map-top" ref=${top}>
       <${Pills} />
       <${StopList} />
       <${Status} />
     </div>
-    ${!isWhole && state !== 'failed' && html`<${MapWait} visible=${on} isUsable=${isUsable} />`}
     ${open?.stop && html`<${StopSheet} code=${open.stop} open=${Boolean(open.open)} line=${Boolean(open.line)} box=${sheetBox} onGoTo=${onGoTo} onSaved=${onSaved} active=${on} />`}
     ${open?.bus && html`<${BusSheet} key=${open.bus} id=${open.bus} stops=${open.stops} all=${open.all} box=${sheetBox} />`}
   `;

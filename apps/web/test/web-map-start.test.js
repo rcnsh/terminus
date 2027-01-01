@@ -150,13 +150,14 @@ async function openMap() {
   place.install();
   Object.assign(navigator.geolocation, { watchPosition: (ok) => watched.push(ok), clearWatch() {} });
   const { MapTab } = await load('app/map.js');
+  const { MapWait } = await load('app/map-files.js');
   const { html, render } = await load('assets/ui.js');
   globalThis.fakeMap = null;
   layOut();
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
   const root = document.getElementById('root');
-  const show = (visible) => render(html`<${MapTab} visible=${visible} />`, root);
+  const show = (visible) => render(html`<${MapTab} visible=${visible} /><${MapWait} visible=${visible} />`, root);
   show(true);
   for (let i = 0; i < 200 && !(globalThis.fakeMap && place.waiting.length); i++) await drawn();
   assert.equal(place.waiting.length, 1, 'the map asks where you are');
@@ -1054,13 +1055,30 @@ test('a map still waiting after 15 seconds of being open says so, unless its rou
   close();
 });
 
-test('the real map takes the place of the last tab as soon as its streets are drawn', async () => {
+async function openMapInApp() {
   globalThis.fakeMap = null;
   const app = await openApp({ hash: '#now', place: fakePlace() });
   Object.assign(navigator.geolocation, { watchPosition: () => 1, clearWatch() {} });
   await drawn();
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
+  return app;
+}
+
+test('a map that fails says so once, with no “Loading…” beside it', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const app = await openMapInApp();
+  await app.go('map');
+  for (let i = 0; i < 200 && !document.querySelector('#map .hint'); i++) {
+    for (const x of app.asked.filter((y) => y.path === '/api/campus' && !y.done)) await x.fails();
+    await drawn();
+  }
+  const said = [...document.querySelectorAll('#tab-map .hint')].map((x) => x.textContent);
+  assert.deepEqual(said, [NO_MAP]);
+});
+
+test('the real map takes the place of the last tab as soon as its streets are drawn', async () => {
+  const app = await openMapInApp();
   const shown = () => [...document.querySelectorAll('main')].filter((x) => !x.hidden && !x.classList.contains('coming')).map((x) => x.id);
   await app.go('map');
   for (let i = 0; i < 200 && !globalThis.fakeMap; i++) {
