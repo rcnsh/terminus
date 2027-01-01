@@ -427,8 +427,9 @@ private struct Kept: KeptAnswer {
             let asked = Task { await WidgetStore.refreshPlan(force: true) }
             await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
             let kept = WidgetStore.answerAt
-            if next == "press" { WidgetStore.pressCards += 1 } else { TokenStore.save("next-token") }
-            Shared.lastAnswer = Data(try live().body.utf8)
+            let newer = Data(try live().body.utf8)
+            if next == "press" { WidgetStore.keep(try NextAnswer.decode(newer)) } else { TokenStore.save("next-token") }
+            Shared.lastAnswer = newer
             WidgetStore.answerAt = kept
             FakeServer.fail(FakeServer.next, .notConnectedToInternet)
             FakeServer.release(FakeServer.next)

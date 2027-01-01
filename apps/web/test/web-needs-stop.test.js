@@ -260,3 +260,33 @@ test('a class placed on another device meanwhile opens nothing and asks for the 
   assert.equal(app.day().length, asked + 1);
   assert.match($('.toast').textContent, /changed on another device/);
 });
+
+for (const moment of ['that failed', 'being saved', 'whose reply is then lost', 'being read back'])
+  test(`a bus choice ${moment} and the open dialog both go when the page moves to another account`, async () => {
+    const me = { ...ME };
+    const { app, pressing } = await opened({ next: CARD, me });
+    await click($('.app-card .compare button'));
+    const [bus] = document.querySelectorAll('.app-card .bus-row[aria-pressed="true"] ~ .bus-row');
+    await click(bus);
+    const step = app.asked.find((x) => x.path === '/api/me/step');
+    if (moment === 'that failed') await step.answer({ error: 'That bus has gone' }, { status: 409 });
+    if (moment === 'being read back') await step.fails();
+    const said = { 'that failed': /That bus has gone\./, 'being read back': /Checking…/ }[moment] ?? /Saving…/;
+    assert.match($('.app-card .buses').textContent, said);
+    const back = moment === 'being read back' ? app.next().at(-1) : null;
+    await pressing($('#tab-now .choose-today'));
+    assert.ok(dialog());
+    await moveTo(me, 'tag-b');
+    assert.equal(dialog(), null);
+    for (const x of app.next()) if (!x.done && x !== back) await x.answer(CARD);
+    await back?.answer(CARD);
+    if (moment === 'being saved') await step.answer(CARD);
+    if (moment === 'whose reply is then lost') await step.fails();
+    await settle(30);
+    await drawn();
+    if (!$('.app-card .buses')) await click($('.app-card .compare button'));
+    assert.ok($('.app-card .bus-row'));
+    assert.equal($('.app-card .choice-note'), null);
+    assert.doesNotMatch($('.app-card').textContent, /Saving…|Checking…/);
+    assert.equal($('.app-card .bus-row:not([aria-pressed="true"])').getAttribute('aria-disabled'), 'false');
+  });

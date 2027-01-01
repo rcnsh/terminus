@@ -11,7 +11,7 @@ import { useLang, web } from './_web.mjs';
 
 page({ url: 'https://terminus.run/app/', html: '<div id="root"></div>' });
 
-const { html, render } = await web('assets/ui.js');
+const { html, render, store } = await web('assets/ui.js');
 const { Card } = await web('account/preview.js');
 const { PIN, WALKER, spokenJourney, walkingTo } = await web('account/journey.js');
 const root = document.getElementById('root');
@@ -23,10 +23,10 @@ const drawing = () =>
 
 after(() => render(null, root));
 
-async function draw(a, now = Date.parse(a.asOf), failed = false) {
+async function draw(a, now = Date.parse(a.asOf), failed = false, picks = undefined) {
   Date.now = () => now;
-  render(null, root);
-  render(html`<${Card} a=${a} failed=${failed} onSend=${async () => {}} />`, root);
+  if (!picks) render(null, root);
+  render(html`<${Card} a=${a} failed=${failed} onSend=${async () => {}} picks=${picks} />`, root);
   await settle();
 }
 
@@ -126,6 +126,36 @@ test('the walk goes once its class is well under way, or the day is over', async
   assert.ok(button());
   await draw(HOME, midnight, true);
   assert.equal(button(), null);
+});
+
+test('a walk keeps its button, fresh or old, under a bus list that is up for a choice', async () => {
+  useLang('en');
+  const list = BUS.card.compare;
+  const { to } = list.rows.find((r) => !r.selected);
+  const one = { trip: list.trip, to, was: null, bus: to, before: [] };
+  const walk = { ...CLASS, dest: BUS.dest };
+  const offered = { ...walk, card: { ...CLASS.card, compare: list } };
+  const old = Date.parse(CLASS.card.staleAt);
+  for (const now of [Date.parse(BUS.asOf), old])
+    for (const [a, choice, said] of [
+      [walk, { ...one, state: 'saving' }, /Saving…/],
+      [walk, { ...one, state: 'checking' }, /Checking…/],
+      [offered, { ...one, state: 'failed', why: null }, /Couldn't change buses\. R2 at ~09:42 is selected\./],
+      [offered, { ...one, state: 'unsure' }, /Not confirmed yet/],
+    ]) {
+      const picks = { tried: store(null), link: store('offline'), choose: () => {}, forget: () => {} };
+      render(null, root);
+      await draw(BUS, Date.parse(BUS.asOf), false, picks);
+      root.querySelector('.compare button').click();
+      await settle();
+      picks.tried.set(choice);
+      await draw(a, now, true, picks);
+      assert.match(root.querySelector('.buses').textContent, said);
+      assert.equal(root.querySelectorAll('.walk-go').length, 1);
+      assert.equal(button().textContent, CLASS.card.onFoot.button);
+      assert.equal(root.querySelector('.widget.old') !== null, now === old);
+    }
+  render(null, root);
 });
 
 test('a trip with a bus has no walking button', async () => {

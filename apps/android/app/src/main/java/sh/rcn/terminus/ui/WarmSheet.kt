@@ -64,14 +64,16 @@ internal class WarmSheetState {
     var modal by mutableStateOf(false)
         internal set
 
-    var closing by mutableStateOf(false)
-        internal set
-
     internal var pageHasFocus = false
     internal var show: (() -> Unit)? = null
+    internal var hide: (() -> Unit)? = null
 
     fun open() {
         show?.invoke()
+    }
+
+    fun close() {
+        hide?.invoke()
     }
 }
 
@@ -104,14 +106,6 @@ internal fun <T : Any> WarmSheet(
     val colors = MaterialTheme.colorScheme
     val opening = drawer.targetValue == SheetValue.Expanded
     val visible = opening || drawer.isVisible || drawer.isAnimationRunning
-    DisposableEffect(sheet, drawer) {
-        sheet.show = { scope.launch { drawer.show() } }
-        onDispose {
-            sheet.show = null
-            sheet.modal = false
-            sheet.closing = false
-        }
-    }
     SideEffect { sheet.modal = visible }
     val close: () -> Boolean =
         remember(sheet, drawer, scope) {
@@ -119,19 +113,26 @@ internal fun <T : Any> WarmSheet(
                 if (closing != null || !sheet.modal || drawer.targetValue == SheetValue.Hidden) false
                 else {
                     closing = latest.value
-                    sheet.closing = true
                     scope.launch {
                         try {
                             drawer.hide()
                         } finally {
                             closing = null
-                            sheet.closing = false
                         }
                     }
                     true
                 }
             }
         }
+    DisposableEffect(sheet, drawer) {
+        sheet.show = { scope.launch { drawer.show() } }
+        sheet.hide = { close() }
+        onDispose {
+            sheet.show = null
+            sheet.hide = null
+            sheet.modal = false
+        }
+    }
     val pull = rememberSheetPull()
     val focus = LocalFocusManager.current
     val input = LocalInputModeManager.current

@@ -98,6 +98,7 @@ export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 let spoken = null;
 let lastSaid = '';
 let sayTimer = null;
+let keptWords = null;
 function speaker() {
   if (spoken?.isConnected) return spoken;
   spoken = Object.assign(document.createElement('div'), { className: 'sr-only' });
@@ -107,13 +108,18 @@ function speaker() {
 }
 speaker();
 
-export function announce(text, { again = false } = {}) {
+export function announce(text, { again = false, isKept = false } = {}) {
   if (!text || (!again && text === lastSaid)) return;
   lastSaid = text;
+  const said = keptWords && !isKept ? `${keptWords} ${text}` : text;
+  if (isKept) keptWords = text;
   const el = speaker();
   el.textContent = '';
   clearTimeout(sayTimer);
-  sayTimer = setTimeout(() => (el.textContent = text), 50);
+  sayTimer = setTimeout(() => {
+    el.textContent = said;
+    keptWords = null;
+  }, 50);
 }
 
 export function noteRow(button) {

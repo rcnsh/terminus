@@ -4,14 +4,9 @@ import WidgetKit
 @MainActor enum TripSync {
     private static var shown: String?
 
-    static func answered(_ answer: NextAnswer) {
-        WidgetStore.confirmed()
-        follow(answer)
-    }
-
     private static var checkedAt: Date { WidgetStore.answerAt.map { $0.addingTimeInterval(ServerClock.skew) } ?? ServerClock.now }
 
-    private static func follow(_ answer: NextAnswer) {
+    static func follow(_ answer: NextAnswer) {
         keepPlace()
         let key = shownKey(answer)
         if key != shown {
@@ -112,14 +107,14 @@ import WidgetKit
         guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true,
             OfflineDay.sgtDate(shownAt.addingTimeInterval(ServerClock.skew)) == OfflineDay.sgtDate(now)
         else { return }
-        let (press, date) = (AppModel.shared.pressed(), AppModel.shared.listDate)
+        let (press, date, asked) = (AppModel.shared.pressed(), AppModel.shared.listDate, CardOrder.next())
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }
             AppModel.shared.leaveOut(trip, on: date, press: press)
-            guard AppModel.shared.isNewestCard(from: press) else { return }
+            guard let place = AppModel.shared.takesPlan(save: asked) else { return }
             Reminders.clear()
-            AppModel.shared.showPlan(a)
+            AppModel.shared.showPlan(a, at: place, asked: asked)
         } catch {
         }
     }

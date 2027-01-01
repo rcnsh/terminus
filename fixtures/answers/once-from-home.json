@@ -246,6 +246,7 @@
           "selected": true,
           "recommended": true,
           "leaveAt": "2026-08-27T03:49:00Z",
+          "keptUntil": null,
           "late": false,
           "stale": false,
           "onward": "off at Opp HSSML · 3 min walk",
@@ -293,6 +294,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-27T03:58:45Z",
+          "keptUntil": "2026-08-27T04:03:00Z",
           "late": true,
           "stale": false,
           "onward": null,
@@ -340,6 +342,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-27T04:01:40Z",
+          "keptUntil": "2026-08-27T04:07:00Z",
           "late": true,
           "stale": false,
           "onward": "off at Opp HSSML · 3 min walk",
@@ -387,6 +390,7 @@
           "selected": false,
           "recommended": false,
           "leaveAt": "2026-08-27T04:10:45Z",
+          "keptUntil": "2026-08-27T04:15:00Z",
           "late": true,
           "stale": false,
           "onward": null,
@@ -425,6 +429,7 @@
           }
         }
       ],
+      "chosen": null,
       "choice": null,
       "reset": null,
       "backup": null

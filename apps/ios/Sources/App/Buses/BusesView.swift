@@ -71,6 +71,7 @@ struct BusesView: View {
 
 struct NoteView: View {
     let text: String?
+    var speaks = true
 
     var body: some View {
         Group {
@@ -86,7 +87,7 @@ struct NoteView: View {
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityIdentifier("buses-note")
-                    .announced(text)
+                    .announced(speaks ? text : nil)
             }
         }
         .animation(.snappy, value: text)

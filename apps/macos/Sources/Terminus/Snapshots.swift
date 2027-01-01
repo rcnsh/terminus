@@ -371,9 +371,29 @@
                 else { continue }
                 let view = Popover(model: showing(a, at: now), startShown: true).environment(\.fixedNow, now)
                 writeBoth(view, hosted: name.hasPrefix("golden-class") || name.hasPrefix("golden-walk"), to: dir, as: name)
-                if name == "golden-class", let compare = a.card?.compare?.open(at: now) {
-                    let rows = BusRows(compare: compare, now: now, busy: false) { _ in }.frame(width: 332).padding(14)
-                    writeBoth(rows, hosted: true, to: dir, as: "golden-class-buses")
+            }
+            renderChoosing(to: dir)
+        }
+
+        private static func renderChoosing(to dir: String) {
+            inBothLanguages { suffix in
+                let file = answers.appendingPathComponent(suffix.isEmpty ? "class-bus.json" : "zh/class-bus.json")
+                guard let data = try? Data(contentsOf: file), let a = try? JSONDecoder().decode(NextAnswer.self, from: data),
+                    let now = parseISODate("2026-08-27T01:25:00Z"), let compare = a.card?.compare?.open(at: now), let trip = compare.trip
+                else { return }
+                let to = compare.rows.first { !$0.selected }?.to
+                let states: [(String, BusChoice.State?, SavedTimes?)] = [
+                    ("list", nil, nil), ("offline", nil, .offline), ("saving", .saving, nil), ("failed", .failed(nil), nil),
+                    ("unsure", .unsure(since: CardOrder.next()), .offline),
+                ]
+                for (name, state, saved) in states {
+                    let choice = state.map { BusChoice(target: .plan, trip: trip, to: to, state: $0) }
+                    let view = VStack(alignment: .leading, spacing: 8) {
+                        CompareButton(compare: compare, busy: false, choice: choice, expanded: true) {}
+                        if let saved { SavedTimesNote(saved: saved, compare: compare, choice: choice) }
+                        BusRows(compare: compare, now: now, busy: choice?.isSending == true, choice: choice, saved: saved) { _ in }
+                    }
+                    writeBoth(view.frame(width: 332).padding(14), hosted: true, to: dir, as: "buses-\(name)\(suffix)")
                 }
             }
         }
