@@ -129,7 +129,14 @@ import XCTest
             FakeServer.release(line)
             await done.value
             XCTAssertEqual(setup.importer.imported != nil, works)
-            await FakeServer.until("saved") { !FakeServer.asked(save).isEmpty }
+            if !works {
+                await FakeServer.until("still in setup") { setup.leaving == nil }
+                await FakeServer.quiet()
+                XCTAssertFalse(FakeServer.asked(save).contains { $0.body?.contains("onboarding") == true }, "setup goes on")
+                XCTAssertNotNil(setup.importer.error)
+                setup.finish(by: .skip)
+            }
+            await FakeServer.until("saved") { FakeServer.asked(save).contains { $0.body?.contains("onboarding") == true } }
             await FakeServer.quiet()
             let sent = FakeServer.asked(save).compactMap { $0.body.flatMap { ProfileDoc(data: Data($0.utf8)) } }
             XCTAssertTrue(sent.contains { $0.json["seen"] as? [String] == ["onboarding"] }, "works: \(works), \(sent.map(\.json))")

@@ -211,9 +211,12 @@ extension TokenStoreTests {
             await until { FakeServer.queries("/api/me/next").count > asked }
         } else {
             #expect((setup.importer.review?.error ?? setup.importer.error) != nil)
+            FakeServer.answer(profilePath, to: tokenA, with: profile("CS2030"))
             setup.importer.cancel()
+            await until { labels(setup) == ["CS2030"] }
             #expect(await setup.leave(app))
             #expect(!app.needsSetup)
+            await until { FakeServer.queries("/api/me/next").count > asked }
         }
     }
 }
