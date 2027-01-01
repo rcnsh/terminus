@@ -82,6 +82,7 @@ data class AccountState(
     val reading: Boolean = false,
     val review: ImportReview? = null,
     val importAway: Boolean = false,
+    val importLink: String? = null,
     val importError: String? = null,
     val importErrorSeen: Boolean = false,
     val imported: Imported? = null,
@@ -128,6 +129,9 @@ data class AccountState(
 
     val savingImport: Boolean
         get() = importing && !reading
+
+    val linkShown: String
+        get() = sharedLink.takeIf { sharedNew } ?: importLink ?: sharedLink ?: profile?.share.orEmpty()
 
     val question: ImportReview?
         get() = review.takeUnless { importAway }
@@ -560,7 +564,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val settled = store.token.takeIf { current.newAccount == null }
         saver.flush()
         _state.update {
-            it.copy(importing = true, reading = true, importAway = false, imported = null, message = null, importError = null)
+            it.copy(
+                importing = true,
+                reading = true,
+                importAway = false,
+                importLink = link,
+                imported = null,
+                message = null,
+                importError = null,
+            )
         }
         run.reading =
             viewModelScope.launch(account) {
@@ -612,7 +624,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun endImport() {
         importRun = null
-        _state.update { it.copy(importing = false, reading = false, review = null, importAway = false) }
+        _state.update { it.copy(importing = false, reading = false, review = null, importAway = false, importLink = null) }
     }
 
     private fun applyImport(run: ImportRun) {

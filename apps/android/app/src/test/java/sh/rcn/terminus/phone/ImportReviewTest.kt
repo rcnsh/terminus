@@ -288,6 +288,24 @@ class ImportReviewTest {
     }
 
     @Test
+    fun aSaveThatFailsAfterThePageWasLeftKeepsItsLinkForTheForm() {
+        for (fail in listOf({ lose(APPLY) }, { answer(APPLY, 409, CHANGED) })) {
+            import("$LINK/2")
+            answer(PREVIEW, 200, adds())
+            vm.leaveImport()
+            fail()
+            assertEquals("$LINK/2", state.linkShown)
+            vm.importPageShown()
+            assertEquals("$LINK/2", state.linkShown)
+            vm.leaveImport()
+            assertEquals("once seen, leaving ends it", state.profile?.share.orEmpty(), state.linkShown)
+            open("/api/me").forEach { it.reply.complete(Reply(200, ME)) }
+            open("/api/me/profile").forEach { it.reply.complete(Reply(200, SAVED)) }
+            Net.settle()
+        }
+    }
+
+    @Test
     fun leavingThePageEndsAnOpenQuestion() {
         asks()
         vm.leaveImport()
