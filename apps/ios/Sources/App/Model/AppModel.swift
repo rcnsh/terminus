@@ -622,6 +622,11 @@ final class AppModel {
         tab = .buses
     }
 
+    func showOnMap(stop code: String) {
+        MapModel.shared.showStop(code)
+        tab = .map
+    }
+
     func removeAdded(_ a: Added) {
         setAdded(added.filter { $0.code != a.code })
         if case .code(let code, _) = target, code == a.code {

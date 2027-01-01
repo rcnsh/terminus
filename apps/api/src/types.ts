@@ -82,6 +82,7 @@ export interface Answer {
   bus?: BusLeg | null;
   altBus?: BusLeg | null;
   foot?: { s: number; why: string | null };
+  footTo?: string;
 }
 
 export interface BusLeg {
@@ -144,7 +145,7 @@ export interface MeAnswer extends Answer {
   refreshAt?: string;
   warning?: string | null;
   endWalk?: { s: number; inLeave: boolean };
-  walkTarget?: { name: string; lat: number; lon: number } | null;
+  walkTarget?: import('./answer/search-walk.ts').WalkEnd;
   beforeClass?: true;
   walkSpeedMs?: number;
   upcoming?: import('./answer/card.ts').Upcoming | null;

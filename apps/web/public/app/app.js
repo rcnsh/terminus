@@ -129,7 +129,7 @@ import {
 } from '/app/timing.js';
 import { FROM_ANOTHER_DAY, PLAN, isAdjusted, isOldOffline, keepNow, withEnds } from '/app/now.js';
 import { PullToRefresh } from '/app/pull.js';
-import { TABS, tabOf } from '/app/tabs.js';
+import { TABS, mapStopOf, tabOf } from '/app/tabs.js';
 import { local, perTab } from '/assets/storage.js';
 import { DRAWER, arriving, move } from '/assets/motion.js';
 
@@ -925,6 +925,12 @@ const askMe = () =>
     }));
 
 const tabInAddress = () => tabOf(location.hash);
+const mapStop = store(null);
+function takeMapStop() {
+  if (!location.hash.startsWith('#map/')) return;
+  mapStop.set(mapStopOf(location.hash));
+  history.replaceState(history.state, '', '#map');
+}
 
 const PASSING_MS = 120;
 const MAP_WAIT_MS = 600;
@@ -950,6 +956,7 @@ async function mapDraws() {
 
 async function showTab(event) {
   const at = event?.timeStamp ?? performance.now();
+  takeMapStop();
   const next = tabInAddress();
   if (next === picked.get()) return;
   if (onScreen !== null && next !== onScreen && leftAt !== null) window.scrollTo(0, leftAt);
@@ -1700,9 +1707,10 @@ function BusesArea() {
 function MapArea() {
   const mod = useStore(mapModule);
   const now = useStore(tab);
+  const stop = useStore(mapStop);
   if (mod?.failed) return html`<p class="hint">${t('The map needs a connection the first time.')}</p>`;
   return html`
-    ${mod && html`<${mod.MapTab} visible=${now === 'map'} onGoTo=${goToStop} onSaved=${refresh} />`}
+    ${mod && html`<${mod.MapTab} visible=${now === 'map'} stop=${stop} onShown=${() => mapStop.set(null)} onGoTo=${goToStop} onSaved=${refresh} />`}
     <${MapWait} visible=${now === 'map'} />
   `;
 }

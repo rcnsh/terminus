@@ -160,9 +160,10 @@ struct CardHead: View {
                         .foregroundStyle(inks.smallAccent).monospacedDigit()
                 }
             case .plain(let a, let old):
+                let words = a.words(old: old)
                 if !old { Lead(answer: a, now: now) }
-                if let head = a.card?.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
-                Text(a.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
+                if let head = words.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
+                Text(words.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
                 if old {
                     Text(model.oldWords).font(.footnote).foregroundStyle(inks.muted)
                 } else if let at = a.departure {
@@ -276,7 +277,7 @@ struct CardGround: View {
                     if let q = a.qualityText { Text(q).font(.caption2).foregroundStyle(Color.muted) }
                     comparison(a)
                 }
-                Directions(answer: a)
+                if a.card?.onFoot == nil || a.walkIsAhead(at: now) { Directions(answer: a) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -434,18 +435,29 @@ private struct Directions: View {
     let answer: NextAnswer
 
     var body: some View {
+        let onFoot = answer.card?.onFoot
         if let w = answer.card?.walkTo {
-            Button {
-                let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: w.lat, longitude: w.lon)))
-                item.name = w.name
-                item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
-            } label: {
-                Text(L("Directions to %@", w.name)).multilineTextAlignment(.center)
+            button(onFoot?.button ?? L("Directions to %@", w.name)) {
+                open(w.name, w.lat, w.lon, [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
             }
-            .tint(.brand)
-            .padding(.top, 4)
-            .accessibilityIdentifier("directions")
+        } else if let onFoot {
+            button(onFoot.button) { open(onFoot.stop.name, onFoot.stop.lat, onFoot.stop.lon) }
         }
+    }
+
+    private func button(_ words: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(words).multilineTextAlignment(.center)
+        }
+        .tint(.brand)
+        .padding(.top, 4)
+        .accessibilityIdentifier("directions")
+    }
+
+    private func open(_ name: String, _ lat: Double, _ lon: Double, _ options: [String: Any]? = nil) {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)))
+        item.name = name
+        item.openInMaps(launchOptions: options)
     }
 }
 

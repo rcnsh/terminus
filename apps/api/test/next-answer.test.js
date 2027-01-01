@@ -210,7 +210,7 @@ test('a place with several stops is walked to by whichever is nearest the walk',
     originCode: 'UHALL-OPP',
     endWalkByStopS: { COM3: 0, 'UHALL-OPP': 90 },
   };
-  assert.deepEqual(wholeWalk(GRAPH, input, from), { s: 0, endS: 90 });
+  assert.deepEqual(wholeWalk(GRAPH, input, from), { s: 0, endS: 90, to: 'UHALL-OPP' });
 });
 
 test('a stale answer is counted from now: its bus is no further away than it is', () => {

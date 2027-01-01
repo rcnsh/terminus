@@ -20,7 +20,8 @@
 .app-card .card-foot > :not(.report-open, .report-sheet, .updated) { flex-basis: 100%; }
 .app-card .card-foot > p { order: 1; margin: 0; }
 body.is-offline .app-card .widget { opacity: 0.6; }
-body.is-offline .app-card .widget.offline-plan { opacity: 1; }
+body.is-offline .app-card .widget:is(.offline-plan, :has(.walk-go)) { opacity: 1; }
+body.is-offline .app-card :is(.widget:has(.walk-go), .journey:has(> .walk-go)) > :not(.walk-go, :has(> .walk-go)) { opacity: 0.6; }
 
 .app-chips { display: flex; align-items: stretch; min-width: 0; margin: -4px 0 -8px; }
 .map-pills, .chips-scroll { display: flex; align-items: stretch; gap: 8px; min-width: 0; padding: 4px 2px; overflow-x: auto; scrollbar-width: none; }

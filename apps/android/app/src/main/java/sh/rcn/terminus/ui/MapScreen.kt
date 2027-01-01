@@ -2,7 +2,6 @@ package sh.rcn.terminus.ui
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -160,7 +159,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -266,6 +264,7 @@ import sh.rcn.terminus.Stopped
 import sh.rcn.terminus.VisibleArea
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
+import sh.rcn.terminus.WalkTo
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.runningFirst
@@ -1801,12 +1800,7 @@ private fun StopSheet(stop: MapStop, sheet: MapSheet.Stop, ui: MapUi, campus: Ca
         Button(onClick = { actions.goThere(stop.code, stop.name) }, modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.map_go_there))
         }
-        OutlinedIconButton(
-            onClick = {
-                val uri = "https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lon}&travelmode=walking".toUri()
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            }
-        ) {
+        OutlinedIconButton(onClick = { ctx.openWalkingOrSay(WalkTo(stop.name, stop.lat, stop.lon)) }) {
             Icon(painterResource(R.drawable.ic_walk), contentDescription = stringResource(R.string.map_walking_directions))
         }
         val saved = places.savedAs(stop.code) != null

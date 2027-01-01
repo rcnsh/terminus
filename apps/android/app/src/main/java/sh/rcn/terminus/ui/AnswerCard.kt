@@ -1,6 +1,5 @@
 package sh.rcn.terminus.ui
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +86,14 @@ internal fun AnswerCard(
     val sent = sending.value
     val busy = sent != null
     val pending = sent?.busFor(target, given)
-    val confirmed = if (old) given?.let(KeptCard::aged) else given
+    val now by
+        produceState(ServerClock.now(), old) {
+            while (old) {
+                value = ServerClock.now()
+                delay(15_000)
+            }
+        }
+    val confirmed = if (old) given?.let { KeptCard.aged(it, now) } else given
     var expired by remember(pending) { mutableStateOf(false) }
     val preview = pending?.takeIf { !old && !expired && (it.leaveAtMs ?: 0) > ServerClock.now() }
     LaunchedEffect(preview) {
@@ -298,7 +304,8 @@ internal fun Actions(
     turn: Int = 1,
     pendingStop: String? = null,
 ) {
-    val walkTo = answer.card?.walkTo
+    WalkButton(answer.card, turn)
+    val walkTo = answer.card?.takeIf { it.onFoot == null }?.walkTo
     val directions = walkTo?.name ?: pendingStop
     val all = answer.card?.actions.orEmpty()
     val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { directions != null || it.size > 1 }.orEmpty()
@@ -308,7 +315,7 @@ internal fun Actions(
         Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 enabled = walkTo != null,
-                onClick = { walkTo?.let { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, it.mapsUri())) } } },
+                onClick = { walkTo?.let(ctx::openWalkingOrSay) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.directions_to, stop), maxLines = 2, overflow = TextOverflow.Ellipsis)

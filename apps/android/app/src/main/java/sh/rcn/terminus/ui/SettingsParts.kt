@@ -313,10 +313,12 @@ internal fun Context.openWeb(url: String) {
     try {
         startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: android.content.ActivityNotFoundException) {
-        android.widget.Toast.makeText(this, sh.rcn.terminus.L.s(DeviceKind.word(R.string.no_browser)), android.widget.Toast.LENGTH_SHORT)
-            .show()
+        sayNoBrowser()
     }
 }
+
+internal fun Context.sayNoBrowser() =
+    android.widget.Toast.makeText(this, sh.rcn.terminus.L.s(DeviceKind.word(R.string.no_browser)), android.widget.Toast.LENGTH_SHORT).show()
 
 internal fun Context.openEmail(address: String) {
     try {
