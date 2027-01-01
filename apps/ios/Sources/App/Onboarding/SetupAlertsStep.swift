@@ -36,7 +36,7 @@ struct SetupAlertsStep: View {
             .background(Color.surface, in: SetupPermissionRow.card)
             .overlay(SetupPermissionRow.card.strokeBorder(Color.line))
             .arrives(2)
-            if let result = model.imported {
+            if let result = model.importer.imported {
                 VStack(alignment: .leading, spacing: 5) {
                     Label(L("Timetable saved"), systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
@@ -46,7 +46,7 @@ struct SetupAlertsStep: View {
                         SettingsHint(unplacedCount(model.unplaced.count))
                         SettingsHint(L("You can choose stops later in Settings → Timetable."))
                     }
-                    ForEach(result.notices, id: \.self) { SettingsHint($0) }
+                    ForEach(result.leftOut, id: \.self) { SettingsHint($0.said) }
                 }
                 .padding(.top, 20)
                 .padding(.horizontal, 4)

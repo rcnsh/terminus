@@ -69,6 +69,26 @@ extension TokenStoreTests {
         #expect(app.plan?.card?.choose?.lesson == lesson)
     }
 
+    @MainActor @Test func aStopStillBeingSavedForOneAccountDoesNotHoldUpTheNext() async throws {
+        let app = try await asking(unresolved("HSI1000"))
+        defer { quit(app) }
+        FakeServer.hold(profile)
+        app.place(lesson, at: "CLB")
+        await until { FakeServer.waiting(profile) == 1 }
+        app.forgetAccount()
+        #expect(app.placing == nil)
+        app.place(lesson, at: "CLB")
+        await until { FakeServer.waiting(profile) == 2 }
+        #expect(app.placing == lesson)
+        FakeServer.releaseNth(0, profile)
+        await until { FakeServer.waiting(profile) == 2 }
+        FakeServer.releaseNth(1, profile)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(FakeServer.waiting(profile) == 1 && app.placing == lesson, "the first one ending is not the second one ending")
+        FakeServer.release(profile)
+        await until { app.placing == nil }
+    }
+
     @MainActor @Test func aLessonAlreadyPlacedElsewhereSaysItChangedAndRefreshes() async throws {
         let app = try await asking(unresolved("GEA1000"))
         defer { quit(app) }

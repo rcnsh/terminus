@@ -180,6 +180,8 @@ extension FakeServer {
     static let campus = "GET /api/campus"
     static let push = "POST /api/me/push"
     static let ticket = "POST /api/me/restore-ticket"
+    static let previewImport = "POST /api/me/import/preview"
+    static let applyImport = "POST /api/me/import/apply"
 
     @MainActor static var account: [String: Reply] {
         [
@@ -192,6 +194,7 @@ extension FakeServer {
             devices: Reply(body: #"{"devices":[]}"#),
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),
+            previewImport: .previewThatAdds(),
             campus: Reply(body: campus(zh: false), zhBody: campus(zh: true)),
         ]
     }
@@ -207,6 +210,7 @@ extension FakeServer {
                     #"{"token":"\#(token)","me":{"devices":1,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
             ),
             "PUT /api/me/profile": Reply(body: profile, headers: ["etag": "\"1\""]),
+            previewImport: .previewThatAdds(),
         ]
     }
 

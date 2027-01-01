@@ -17,7 +17,6 @@ import { dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
   homeWithStop,
-  importTimetable,
   pendingText,
   pendingVenues,
   limit,
@@ -31,6 +30,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
+import { ImportReview, isBusy, newImporter } from './importing.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -178,7 +178,6 @@ export function Onboarding({
   const said = useRef(null);
   const [plans] = useState(() => (draft ? (draft.plan ??= store(planSaved())) : store(planSaved())));
   const plan = useStore(plans);
-  const importing = useRef(false);
   const { n } = step;
   const shownStep = useRef(n);
   shownStep.current = n;
@@ -198,6 +197,7 @@ export function Onboarding({
   const finish = async (button) => {
     if (ending.current) return;
     ending.current = true;
+    plan.importer.cancel();
     startTiming('onboarding_first_card');
     setStartedBy(button);
     try {
@@ -292,7 +292,6 @@ export function Onboarding({
     said,
     plan,
     changePlan: (change) => plans.set((was) => ({ ...was, ...change })),
-    importing,
     isStarting: startedBy === 'last',
     saysStarting: isSlow && startedBy === 'last',
     trouble:
@@ -414,37 +413,37 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport,
 
 function planSaved() {
   const { share } = profile.get() ?? {};
-  return { share: share ?? '', imported: share || null, notes: [], isImporting: false };
+  return { share: share ?? '', imported: share || null, notes: [], importer: newImporter() };
 }
 
 function TimetableStep({ nav }) {
   const { trips = [], manual = [] } = useStore(profile);
-  const { plan, changePlan, importing } = nav;
-  const { HowToCopy, LinkField, importNotes, importedText } = nav.pages;
-  const { share, imported, isImporting } = plan;
+  const { plan, changePlan } = nav;
+  const { HowToCopy, LinkField } = nav.pages;
+  const { share, imported, importer } = plan;
+  const { step } = useStore(importer.state);
+  const isImporting = isBusy(step);
   const [msg, setMsg] = useState(null);
   const box = useRef(null);
   const isHere = useRef(true);
+  useLayoutEffect(importer.enter, []);
   useEffect(() => () => void (isHere.current = false), []);
   const typed = share.trim();
   const isReady = imported !== null && typed === imported;
 
   const change = (text) => {
+    importer.cancel();
     changePlan({ share: text });
     setMsg(null);
   };
-  const runImport = async (link) => {
-    if (importing.current || isImporting || !link || link === imported) return;
-    if (box.current === document.activeElement) box.current.parentNode.focus();
-    importing.current = true;
-    changePlan({ isImporting: true });
+  const finishImport = async (work) => {
     setMsg(null);
     try {
-      await nav.waitForAccount();
-      const r = await importTimetable(link);
-      const notes = importNotes(r);
-      const left = pendingVenues(r.profile).length;
-      const text = [importedText(r), ...notes, left ? pendingText(left) : ''].join(' ').trim();
+      const done = await work;
+      if (!done) return;
+      const { link, notes, profile: doc } = done;
+      const left = pendingVenues(doc).length;
+      const text = [done.text, ...notes, left ? pendingText(left) : ''].join(' ').trim();
       changePlan({ share: link, imported: link, notes });
       if (!nav.isShown()) return toast(text);
       announce(text);
@@ -452,10 +451,12 @@ function TimetableStep({ nav }) {
       if (err.shown) return;
       if (isHere.current) setMsg({ text: err.message, isError: true });
       else toast(err.message, { error: true });
-    } finally {
-      importing.current = false;
-      changePlan({ isImporting: false });
     }
+  };
+  const runImport = (link) => {
+    if (!link || link === imported) return;
+    if (box.current === document.activeElement) box.current.parentNode.focus();
+    finishImport(importer.start(link, nav.waitForAccount));
   };
   const take = (link) => {
     change(link);
@@ -472,6 +473,7 @@ function TimetableStep({ nav }) {
       box=${box}
       canImport=${typed !== '' && !isReady}
       isImporting=${isImporting}
+      isSaving=${step === 'saving'}
       onText=${change}
       onLink=${take}
       onImport=${() => runImport(typed)}
@@ -484,6 +486,7 @@ function TimetableStep({ nav }) {
     <${Week} classes=${[...trips, ...manual]} pages=${nav.pages} />`
         : html`<${HowToCopy} />`
     }
+    <${ImportReview} importer=${importer} onConfirm=${() => finishImport(importer.confirm())} />
     <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} onImport=${pending && (() => runImport(typed))} />
   `;
 }

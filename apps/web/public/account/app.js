@@ -49,6 +49,7 @@ function loadParts() {
     importAgain('/account/settings.js'),
     importAgain('/account/onboarding.js'),
     importAgain('/account/settings-pages.js'),
+    importAgain('/account/importing.js'),
   ]).then(([s, o, pages]) => {
     parts.set({ Settings: s.Settings, pages, Onboarding: o.Onboarding, welcomeLeaves: o.welcomeLeaves });
   });
@@ -176,10 +177,10 @@ async function settleSetup() {
   await making?.catch(() => {});
   for (;;) {
     await settleProfile();
-    const plan = draft?.plan;
-    if (!plan?.get().isImporting) return;
+    const importing = draft?.plan?.get().importer.state;
+    if (importing?.get().step !== 'saving') return;
     await new Promise((done) => {
-      const stop = plan.subscribe((p) => p.isImporting || (stop(), done()));
+      const stop = importing.subscribe(({ step }) => step === 'saving' || (stop(), done()));
     });
   }
 }

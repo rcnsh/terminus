@@ -409,15 +409,15 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     func testAChangeAfterSwitchingDuringAnImportIsSent() async {
-        let line = "POST /api/me/import"
+        let line = FakeServer.applyImport
         await signInAsFirst()
         let settings = SettingsModel.shared
         settings.sharedLink = "https://nusmods.com/timetable/sem-1/share?A=1"
         FakeServer.hold(line)
-        settings.importTimetable("https://nusmods.com/timetable/sem-1/share?A=1")
+        Task { await settings.importer.start("https://nusmods.com/timetable/sem-1/share?A=1") }
         await FakeServer.until("importing") { FakeServer.asked(line).count == 1 }
         signInAsSecond()
-        XCTAssertFalse(settings.importing)
+        XCTAssertFalse(settings.importer.isImporting)
         XCTAssertNil(settings.sharedLink)
         await settings.refresh()
         await FakeServer.whileHeld()
@@ -426,12 +426,12 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the change is sent") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [second])
         FakeServer.hold(line)
-        settings.importTimetable("https://nusmods.com/timetable/sem-1/share?B=1")
+        Task { await settings.importer.start("https://nusmods.com/timetable/sem-1/share?B=1") }
         await FakeServer.until("the second imports") { FakeServer.asked(line).count == 1 }
-        XCTAssertTrue(settings.importing)
+        XCTAssertTrue(settings.importer.isImporting)
         FakeServer.release(line)
         await FakeServer.quiet()
-        XCTAssertFalse(settings.importing)
+        XCTAssertFalse(settings.importer.isImporting)
         XCTAssertEqual(FakeServer.asked(line).map(\.token), [second])
     }
 }

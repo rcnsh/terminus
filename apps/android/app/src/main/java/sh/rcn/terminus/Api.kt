@@ -706,7 +706,12 @@ sealed interface Target {
     data class Search(override val end: End, override val from: End?, override val arriveByMs: Long?) : Target
 }
 
-open class ApiError(val status: Int, message: String, val missingPlaces: List<String> = emptyList()) : IOException(sentence(message))
+open class ApiError(
+    val status: Int,
+    message: String,
+    val missingPlaces: List<String> = emptyList(),
+    val preview: ImportPreview? = null,
+) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -794,10 +799,15 @@ class Api(
         return Tagged(json, tag)
     }
 
-    suspend fun import(share: String): Imported {
+    private fun importPath(step: String) = "/api/me/import/$step" + if (hour12) "?h12=1" else ""
+
+    suspend fun previewImport(share: String): ImportPreview =
+        ImportPreview.parse(request("POST", importPath("preview"), JSONObject().put("share", share)))
+
+    suspend fun applyImport(share: String, review: String): Applied {
         var tag: String? = null
-        val json = request("POST", "/api/me/import", JSONObject().put("share", share)) { tag = it.getHeaderField("etag") }
-        return Imported(ImportResult.parse(json), tag)
+        val body = JSONObject().put("share", share).put("review", review)
+        return Applied.parse(request("POST", importPath("apply"), body) { tag = it.getHeaderField("etag") }, tag)
     }
 
     suspend fun campusJson(etag: String? = null): Pair<JSONObject, String?>? {
@@ -1063,7 +1073,12 @@ class Api(
         if (status !in 200..299) {
             val keys = json?.optJSONArray("missingPlaces")
             val missing = if (keys == null) emptyList() else (0 until keys.length()).mapNotNull { keys.opt(it) as? String }
-            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), missing)
+            throw ApiError(
+                status,
+                json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering),
+                missing,
+                json?.optJSONObject("preview")?.let { lenient { ImportPreview.parse(it) } },
+            )
         }
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
@@ -1323,34 +1338,6 @@ data class Campus(
                         .sortedWith(compareByDescending<Residence> { it.common }.thenBy { it.name }),
                 destinations = (0 until d.length()).map { parseDestination(d.getJSONObject(it)) },
                 colors = routes?.keys()?.asSequence()?.associateWith { parseColor(routes.getJSONObject(it).optString("color")) }.orEmpty(),
-            )
-        }
-    }
-}
-
-class Imported(val result: ImportResult, val version: String?)
-
-data class ImportResult(
-    val profile: JSONObject,
-    val classes: Int,
-    val missing: List<String>,
-    val term: String,
-    val needsReimport: Boolean = false,
-    val dropped: Int = 0,
-    val outsideNetwork: Int = 0,
-) {
-    companion object {
-        fun parse(o: JSONObject): ImportResult = parsing {
-            val profile = o.getJSONObject("profile")
-            if (!profile.has("unresolved")) profile.put("unresolved", o.optJSONArray("unresolved"))
-            ImportResult(
-                profile = profile,
-                classes = profile.optJSONArray("trips")?.length() ?: 0,
-                missing = o.optJSONArray("missing").stringList(),
-                dropped = o.optInt("dropped"),
-                outsideNetwork = o.optInt("outsideNetwork"),
-                term = o.optString("term"),
-                needsReimport = o.optBoolean("needsReimport", false),
             )
         }
     }

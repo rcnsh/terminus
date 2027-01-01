@@ -104,6 +104,7 @@ struct SettingsWindow: View {
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 460, idealHeight: 540)
         .onChange(of: pane) { old, _ in
+            setup.importer.cancel()
             setup.sendNow()
             if let old, !going { visited.append(old) }
             going = false
@@ -178,7 +179,7 @@ struct SettingsPaneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let error = setup.importError, pane == .timetable {
+            if let error = setup.importer.error, pane == .timetable {
                 Text(error).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(error)
             }
             if let message = setup.message, pane != .devices {
@@ -232,7 +233,7 @@ struct SettingsPaneView: View {
                 FeedbackPane(setup: setup)
             }
         }
-        .disabled(setup.importing)
+        .disabled(setup.importer.isSaving)
     }
 
     @ViewBuilder private var general: some View {

@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
 import { CARD, drawn, visit } from './_app.mjs';
+import { APPLY, PREVIEW, REVIEW, adds, group, replaces } from './_import.mjs';
 import { pass } from './_clock.mjs';
 import { web } from './_web.mjs';
 import { settle } from './_dom.mjs';
@@ -113,7 +114,8 @@ async function openAccount({
     puts: () => asked.filter((x) => x.method === 'PUT'),
     reads: () => asked.filter((x) => x.path === '/api/me/profile' && x.method === 'GET'),
     campus: () => of('/api/campus'),
-    imports: () => of('/api/me/import'),
+    imports: () => of(PREVIEW),
+    applies: () => of(APPLY),
     left: () => left,
     of,
     reloads: () => reloads,
@@ -801,15 +803,15 @@ const savesLand = async (s) => {
   }
 };
 const nextText = (s) => s.$('.ob-next').textContent;
-const importLands = (s, trips, more = {}) =>
+const applyLands = (s, trips, { unresolved = [] } = {}) =>
   s
-    .imports()
+    .applies()
     .at(-1)
-    .answer(
-      { profile: { ...MADE.profile, trips, share: LINK, unresolved: more.unresolved ?? [] }, term: TERM, unresolved: [], ...more },
-      200,
-      { etag: '"1"' },
-    );
+    .answer({ profile: { ...MADE.profile, trips, share: LINK, unresolved }, term: TERM, unresolved }, 200, { etag: '"1"' });
+const importLands = async (s, trips, { left = [], ...more } = {}) => {
+  await s.imports().at(-1).answer(adds(trips.length, left));
+  await applyLands(s, trips, more);
+};
 const receipt = (s) => s.$('.ob-page .ob-saved')?.textContent.replace(/\s+/g, ' ').trim() ?? null;
 async function atTimetable({ readText } = {}) {
   const s = await openAccount();
@@ -822,7 +824,7 @@ async function atTimetable({ readText } = {}) {
   return s;
 }
 
-test('an import waiting for the account says so, and does not move a step that was left', async () => {
+test('an import waiting for the account says so, and a step that is left imports nothing', async () => {
   const s = await openAccount();
   await s.tapStart();
   await toTimetable(s);
@@ -838,10 +840,44 @@ test('an import waiting for the account says so, and does not move a step that w
   assert.equal(s.heading(), 'Where do you live?');
   await landed(s);
   await savesLand(s);
-  await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
   await pass(500);
   assert.equal(s.heading(), 'Where do you live?');
-  assert.equal(s.$('.toast.show').textContent.trim(), `Imported 1 class for ${TERM}.`);
+  assert.deepEqual([s.imports().length, s.applies().length], [0, 0]);
+  await s.next();
+  assert.deepEqual([s.$('#ob-share').value, nextText(s)], [LINK, 'Import'], 'the link is still there');
+});
+
+for (const [name, leave] of [
+  ['Back', (s) => s.click(s.$('.ob-back'))],
+  ['Skip setup', (s) => s.click(s.skipLink())],
+  ['another link', (s) => typeLink(s, `${LINK}&GEA1000=TUT:1`)],
+])
+  test(`${name} while the link is being read: its answer asks nothing and saves nothing`, async () => {
+    const s = await atTimetable();
+    await typeLink(s);
+    await s.click(s.$('.ob-next'));
+    await leave(s);
+    for (const answer of [adds(), replaces()]) await s.imports()[0].answer(answer);
+    assert.deepEqual([s.applies().length, s.$('.import-review')], [0, null]);
+  });
+
+test('in setup a link that would remove classes asks first, and Back from the question saves nothing', async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(s.$('.ob-next'));
+  await s.imports()[0].answer(replaces());
+  assert.equal(s.$('.import-review h2').textContent, 'Replace imported classes?');
+  await atHistory(() => history.back());
+  assert.deepEqual([s.heading(), s.$('.import-review'), s.applies().length], ['Where do you live?', null, 0]);
+  await s.next();
+  await savesLand(s);
+  await s.click(s.$('.ob-next'));
+  await s.imports()[1].answer(replaces());
+  await s.click(s.$('.import-review .accent'));
+  assert.deepEqual(s.applies()[0].body, { share: LINK, review: REVIEW });
+  await applyLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
+  assert.deepEqual([s.$('.import-review'), nextText(s)], [null, 'Continue']);
+  assert.equal(s.$('.ob-note').textContent, '1 module not found. XX9999 has no classes in Sem 2.');
 });
 
 test('an import stays on the step and lists the classes from Monday until Continue', async () => {
@@ -897,15 +933,16 @@ test('Paste with no link copied, or refused by the browser, says what to do; wit
   assert.equal(fieldButton(await atTimetable()), null);
 });
 
-test('an import that lands after the step was left and come back to is shown there', async () => {
+test('an import already being saved when the step is left is shown there on coming back', async () => {
   const s = await atTimetable();
   await typeLink(s);
   await s.click(s.$('.ob-next'));
+  await s.imports()[0].answer(adds());
   await s.click(s.$('.ob-back'));
   await s.next();
   assert.equal(nextText(s), 'Importing…');
   await savesLand(s);
-  await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
+  await applyLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
   assert.equal(s.heading(), 'Your timetable');
   assert.deepEqual([s.$('#ob-share').value, nextText(s)], [LINK, 'Continue']);
   assert.equal(document.querySelectorAll('.ob-week li').length, 1);
@@ -951,16 +988,23 @@ test('an import with nothing placed is saved too, and says what was left out', a
       { module: 'CS2030', day: 3, arriveByMin: 540, venue: 'HYBRID_A' },
       { module: 'CS2040', day: 4, arriveByMin: 540, venue: 'HYBRID_B' },
     ],
-    dropped: 1,
-    missing: ['MA1521'],
-    outsideNetwork: 2,
+    left: [
+      group('missing', 1, '1 module not found', 'MA1521 has no classes in Sem 1'),
+      group('dropped', 1, '1 class cannot be saved', 'CS2030', [{ name: 'CS2030', when: 'Mon 10:00', where: 'LT19' }]),
+      group('needsStop', 2, '2 classes need a stop', 'CS2030 and CS2040'),
+      group('outsideNetwork', 2, '2 classes outside the shuttle network', 'Not added to your timetable'),
+    ],
   });
   assert.equal(s.heading(), 'Your timetable');
   assert.equal(nextText(s), 'Continue');
   assert.equal(s.$('.ob-left').textContent, '2 classes need a stop');
   assert.deepEqual(
     [...document.querySelectorAll('.ob-page .ob-note')].map((el) => el.textContent),
-    ['Some classes did not fit in your timetable.', 'MA1521 has no classes that semester.', 'Outside the shuttle network: 2.'],
+    [
+      '1 module not found. MA1521 has no classes in Sem 1.',
+      '1 class cannot be saved. CS2030.',
+      '2 classes outside the shuttle network. Not added to your timetable.',
+    ],
   );
 });
 
@@ -1331,19 +1375,16 @@ test('a backed-out setup waits for creation and saves before it checks a code', 
   assert.equal(checks(s).length, 1);
 });
 
-test('a code typed after a backed-out setup waits for an import tapped before the timetable was made', async () => {
-  const s = await openAccount();
-  await s.tapStart();
-  await s.next();
+test('a code typed after a backed-out setup waits for an import already being saved', async () => {
+  const s = await atTimetable();
   await typeLink(s);
   await s.click(s.$('.ob-next'));
+  await s.imports()[0].answer(adds());
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   await typeCode(s);
-  await landed(s);
-  for (const put of s.puts()) await saved(put);
-  assert.equal(s.imports().length, 1);
+  for (const put of s.puts().filter((x) => !x.done)) await saved(put);
   assert.equal(checks(s).length, 0);
-  await s.imports()[0].answer({ error: 'that link has no classes' }, 400);
+  await s.applies()[0].answer({ error: 'that link has no classes' }, 400);
   await settle(20);
   assert.equal(checks(s).length, 1, 'a failed import does not stop the pairing');
   assert.equal(joinError(s), '');

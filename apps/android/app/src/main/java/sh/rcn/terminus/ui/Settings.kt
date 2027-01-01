@@ -155,6 +155,7 @@ internal fun SettingsScreen(
     var licence by rememberSaveable { mutableStateOf("") }
     val licenceList = rememberLazyListState()
     val go: (SettingsPage?) -> Unit = {
+        if (it != SettingsPage.Timetable) account.cancelImport()
         open = it
         over = emptyList()
     }

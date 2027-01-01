@@ -29,11 +29,8 @@ final class OnboardingModel {
     private(set) var campus: Campus?
     @ObservationIgnored private var campusZh: Bool?
     var message: String?
-    private(set) var importing = false
-    private(set) var importError: String?
-    private(set) var imported: ImportResult?
     var unplaced: [Unplaced] { doc.unplaced }
-    var link = ""
+    var link = "" { didSet { if link != oldValue { importer.linkChanged(to: link) } } }
     @ObservationIgnored private let nearestStop = NearestStop()
     var locating: String? { nearestStop.text }
     private(set) var alertsOn = Shared.defaults.bool(forKey: OnboardingModel.alertsKey)
@@ -148,9 +145,12 @@ final class OnboardingModel {
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver { [weak self] in self?.stillIn == true ? self?.account : nil }
         s.keepsFailedEdits = { [weak self] in AppModel.shared.setupPaused && AppModel.shared.starting === self }
+        s.held = { [weak self] in self?.importer.isSaving ?? false }
         s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
+
+    @ObservationIgnored private(set) lazy var importer = Importer(host: self, saver: saver)
 
     @ObservationIgnored private var saysInTheApp = false
 
@@ -160,7 +160,9 @@ final class OnboardingModel {
 
     private func heard(_ event: ProfileSaver.Event) {
         switch event {
-        case .saved: (message, importError) = (nil, nil)
+        case .saved:
+            message = nil
+            importer.forgetError()
         case .failed(let error): say(L("Not saved. %@", failureMessage(error)))
         case .turnedAway(let why): say(why.said)
         case .rejected(let token): AppModel.shared.rejected(token)
@@ -220,6 +222,7 @@ final class OnboardingModel {
 
     func next() {
         guard !finishing, step + 1 < Self.steps else { return }
+        importer.cancel()
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
         forward = true
@@ -231,7 +234,8 @@ final class OnboardingModel {
     }
 
     func back() {
-        guard !finishing, !importing, canGoBack else { return }
+        guard !finishing, !importer.isSaving, canGoBack else { return }
+        importer.cancel()
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
         if step == 0 {
@@ -247,6 +251,7 @@ final class OnboardingModel {
 
     func finish(by leave: Leave = .last) {
         guard !finishing else { return }
+        importer.cancel()
         WelcomeModel.shared.pairError = nil
         leaving = leave
         Timings.drop(.getStarted, .setupQuestion)
@@ -333,7 +338,7 @@ final class OnboardingModel {
 
     @discardableResult
     func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) -> Bool {
-        guard editor == .app || (!importing && !finishing) else { return false }
+        guard editor == .app || (!importer.isSaving && !finishing) else { return false }
         saver.edit(by: editor, change)
         return true
     }
@@ -347,33 +352,10 @@ final class OnboardingModel {
         return !l.isEmpty && l != share
     }
 
-    @discardableResult
-    func importTimetable() async -> Bool {
-        let share = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !share.isEmpty, !importing, !finishing else { return false }
-        importing = true
-        imported = nil
+    func importTimetable() async {
+        guard !finishing else { return }
         message = nil
-        importError = nil
-        defer { importing = false }
-        guard await waitForAccount() else { return false }
-        await saver.flush()
-        saver.held = { true }
-        defer {
-            saver.held = { false }
-            saver.resume()
-        }
-        let session = AppModel.shared.session
-        do {
-            let (r, tag) = try await api.importTimetable(share)
-            guard AppModel.shared.session == session else { return false }
-            imported = r
-            saver.adopt(ProfileDoc(r.profile), tag: tag)
-            return true
-        } catch {
-            importError = failureMessage(error)
-            return false
-        }
+        await importer.start(link)
     }
 
     func refreshAlerts() async {
@@ -397,6 +379,28 @@ final class OnboardingModel {
         Shared.defaults.set(true, forKey: Self.alertsKey)
         UIApplication.shared.registerForRemoteNotifications()
     }
+}
+
+extension OnboardingModel: ImportHost {
+    var importSession: Int { AppModel.shared.session }
+
+    func apiForImport() async -> Api? {
+        guard await waitForAccount() else { return nil }
+        await saver.flush()
+        return stillIn ? api : nil
+    }
+
+    func importLanded(_ applied: AppliedImport) {}
+
+    func importFailed(_ error: any Error, _ api: Api) -> String? {
+        if (error as? ApiError)?.status == 401, let token = api.token {
+            AppModel.shared.rejected(token)
+            return nil
+        }
+        return failureMessage(error)
+    }
+
+    func readAfterImport() { Task { await load() } }
 }
 
 func setupClock(_ min: Int, hour12: Bool = Clock.hour12) -> String {

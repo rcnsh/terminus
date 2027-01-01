@@ -29,7 +29,9 @@ enum SettingsPage: Hashable {
 final class SettingsModel {
     static let shared = SettingsModel()
 
-    var path: [SettingsPage] = []
+    var path: [SettingsPage] = [] {
+        didSet { if !path.contains(.timetable) { importer.cancel() } }
+    }
     var split = false
 
     static let firstPage = SettingsPage.trips
@@ -61,8 +63,6 @@ final class SettingsModel {
     private(set) var undo: (() -> Void)?
     private(set) var busy = false
 
-    private(set) var importing = false
-    private(set) var imported: ImportResult?
     var sharedLink: String?
 
     var pairCode: String?
@@ -79,10 +79,12 @@ final class SettingsModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver { AppModel.shared.token }
-        s.held = { [weak self] in self?.importing ?? false }
+        s.held = { [weak self] in self?.importer.isSaving ?? false }
         s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
+
+    @ObservationIgnored private(set) lazy var importer = Importer(host: self, saver: saver)
 
     private func heard(_ event: ProfileSaver.Event) {
         let free = message == nil || kind == .progress || (kind == .failure && !saver.hasLost)
@@ -216,8 +218,7 @@ final class SettingsModel {
         path = []
         me = nil
         devices = nil
-        importing = false
-        imported = nil
+        importer.reset()
         sharedLink = nil
         choosing = nil
         pairCode = nil
@@ -289,44 +290,11 @@ final class SettingsModel {
         }
     }
 
-    func importTimetable(_ link: String) {
-        let share = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !share.isEmpty, !importing, let token = app.token else { return }
-        saver.sendNow()
-        importing = true
-        imported = nil
-        let session = app.session
-        Task {
-            await saver.flush()
-            do {
-                let (r, tag) = try await Api(token: token).importTimetable(share)
-                guard app.session == session else { return }
-                importing = false
-                imported = r
-                saver.adopt(ProfileDoc(r.profile), tag: tag)
-                sharedLink = nil
-                meShown = meAsked
-                if me != nil {
-                    me?.needsReimport = r.needsReimport
-                    me?.term = r.term
-                } else {
-                    Task { await loadMe() }
-                }
-                announce(r.summary)
-            } catch {
-                guard app.session == session else { return }
-                importing = false
-                if rejected(error, token) { return }
-                saver.resume()
-                say(failureMessage(error))
-            }
-        }
-    }
-
     func place(_ u: Unplaced, to: String) { edit { $0.resolve(u, to: to) } }
 
     var choosing: Unplaced?
-    private(set) var placing = false
+    private var placingIn: Int?
+    var placing: Bool { placingIn == app.session }
 
     func chooseStop(_ lesson: Lesson) async {
         guard let token = app.token, !placing else { return }
@@ -344,11 +312,12 @@ final class SettingsModel {
 
     func placeChosen(_ row: Unplaced, to: String) async {
         guard !placing else { return }
-        placing = true
-        defer { placing = false }
+        let session = app.session
+        placingIn = session
+        defer { if placingIn == session { placingIn = nil } }
         place(row, to: to)
         await saver.flush()
-        if profile?.unplaced.contains(row) == false { await app.timetableChanged() }
+        if session == app.session, profile?.unplaced.contains(row) == false { await app.timetableChanged() }
     }
 
     func skip(_ u: Unplaced) { edit { $0.resolve(u, to: nil) } }
@@ -520,4 +489,34 @@ final class SettingsModel {
         app.rejected(token)
         return true
     }
+}
+
+extension SettingsModel: ImportHost {
+    var importSession: Int { app.session }
+
+    func apiForImport() async -> Api? {
+        guard let token = app.token else { return nil }
+        let session = app.session
+        await saver.flush()
+        return app.session == session ? Api(token: token) : nil
+    }
+
+    func importLanded(_ applied: AppliedImport) {
+        sharedLink = nil
+        meShown = meAsked
+        if me != nil {
+            me?.needsReimport = applied.needsReimport
+            me?.term = applied.term
+        } else {
+            Task { await loadMe() }
+        }
+        announce(importer.imported?.summary)
+    }
+
+    func importFailed(_ error: any Error, _ api: Api) -> String? {
+        if let token = api.token, rejected(error, token) { return nil }
+        return failureMessage(error)
+    }
+
+    func readAfterImport() { Task { await loadProfile(quietly: true) } }
 }

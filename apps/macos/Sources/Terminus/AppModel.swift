@@ -616,15 +616,16 @@ final class AppModel {
         }
     }
 
-    private(set) var placing: Lesson?
+    private var placingIn: (session: Int, lesson: Lesson)?
+    var placing: Lesson? { placingIn?.session == session ? placingIn?.lesson : nil }
     private(set) var placeFailed: String?
 
     func place(_ lesson: Lesson, at stop: String) {
         guard placing == nil, let token = sameToken() else { return }
-        (placing, placeFailed) = (lesson, nil)
         let gen = session
+        (placingIn, placeFailed) = ((gen, lesson), nil)
         Task {
-            defer { placing = nil }
+            defer { if placingIn?.session == gen { placingIn = nil } }
             do {
                 let isPlaced = try await Api(token: token).place(lesson, at: stop)
                 guard gen == session else { return }

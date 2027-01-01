@@ -445,7 +445,6 @@ const CHANGES = [
   ['POST', '/api/me/pair-code'],
   ['POST', '/api/me/keys', { name: 'My script' }],
   ['PUT', '/api/me/profile', { gapHours: 3 }],
-  ['POST', '/api/me/import', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' }],
   ['POST', '/api/me/import/apply', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1', review: 'x' }],
   ['POST', '/api/auth/logout'],
   ['POST', '/api/auth/anon/web', {}],
@@ -614,7 +613,8 @@ test('every limit that refuses says when to try again', async () => {
     ['RL_AUTH', 'POST', '/api/pair/check', { body: { code: 'ABC123' } }],
     ['RL_AUTH', 'POST', '/api/pair', { body: { code: 'ABC123' } }],
     ['RL_AUTH', 'GET', '/api/me', { token: 'nonsense' }],
-    ['RL_AUTH', 'POST', '/api/me/import', { cookie, body: { share } }],
+    ['RL_AUTH', 'POST', '/api/me/import/preview', { cookie, body: { share } }],
+    ['RL_AUTH', 'POST', '/api/me/import/apply', { cookie, body: { share } }],
     ['RL_ANON', 'POST', '/api/auth/anon', { body: {} }],
     ['RL_PAIR', 'POST', '/api/pair/check', { body: { code: 'ABC123' } }],
     ['RL_PAIR', 'POST', '/api/pair', { body: { code: 'ABC123' } }],
@@ -685,6 +685,19 @@ const LAB = {
   ],
 };
 
+const shareOf = (link) => `https://nusmods.com/timetable/sem-1/share?${link}`;
+const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
+  const ask = async (step, body) => {
+    const res = await call(env, `/api/me/import/${step}${query}`, { method: 'POST', cookie, body });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const share = shareOf(link);
+  const { status, review, groups, ...refused } = await ask('preview', { share });
+  if (status !== 200) return { status, ...refused };
+  const count = (kind) => groups.find((g) => g.kind === kind)?.count ?? 0;
+  return { ...(await ask('apply', { share, review })), count };
+};
+
 test('import: limited per account, since each one fetches from NUSMods', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
@@ -692,11 +705,11 @@ test('import: limited per account, since each one fetches from NUSMods', async (
   const keys = [];
   const res = await call(
     { ...env, RL_AUTH: { limit: async ({ key }) => (keys.push(key), { success: !key.startsWith('import:') }) } },
-    '/api/me/import',
+    '/api/me/import/preview',
     {
       method: 'POST',
       cookie,
-      body: { share: 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1' },
+      body: { share: shareOf('CS2030=LAB:B1') },
     },
   );
   assert.equal(res.status, 429);
@@ -710,24 +723,15 @@ test('import: a NUSMods failure changes nothing and names the module', async () 
   const { env } = setup();
   const cookie = await signIn(env);
   withNusmods({ CS2030: LAB });
-  const ok = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1' },
-  });
-  assert.equal(ok.status, 200);
-  const first = await ok.json();
+  const first = await importing(env, cookie);
+  assert.equal(first.status, 200);
   assert.equal(first.profile.trips.length, 1);
   assert.equal(first.term, 'Sem 1 2026/27');
 
   withNusmods({ CS2030: LAB }, { down: ['MA1521'] });
-  const bad = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: 'https://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1&MA1521=LEC:1' },
-  });
+  const bad = await importing(env, cookie, 'CS2030=LAB:B1&MA1521=LEC:1');
   assert.equal(bad.status, 502);
-  assert.match((await bad.json()).error, /MA1521/);
+  assert.match(bad.error, /MA1521/);
   const after = await (await call(env, '/api/me/profile', { cookie })).json();
   assert.equal(after.trips.length, 1, 'the working timetable survives');
 });
@@ -737,33 +741,21 @@ test('import: nothing found is refused, not saved as an empty timetable', async 
   const cookie = await signIn(env);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [{ day: 1, arriveByMin: 600, to: 'COM3', label: 'Gym' }] } });
   withNusmods({});
-  const r = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: 'https://nusmods.com/timetable/sem-1/share?CS9999=LEC:1' },
-  });
+  const r = await importing(env, cookie, 'CS9999=LEC:1');
   assert.equal(r.status, 422);
-  assert.match((await r.json()).error, /CS9999/);
+  assert.match(r.error, /CS9999/);
 });
 
 test('import: bad module codes and oversized links are rejected up front', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
   withNusmods({});
-  const odd = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: 'https://nusmods.com/timetable/sem-1/share?..%2Fx=LEC:1' },
-  });
+  const odd = await importing(env, cookie, '..%2Fx=LEC:1');
   assert.equal(odd.status, 400);
   const many = Array.from({ length: 16 }, (_, i) => `CS${1000 + i}=LEC:1`).join('&');
-  const big = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: `https://nusmods.com/timetable/sem-1/share?${many}` },
-  });
+  const big = await importing(env, cookie, many);
   assert.equal(big.status, 400);
-  assert.match((await big.json()).error, /limit is 15/);
+  assert.match(big.error, /limit is 15/);
 });
 
 test('import: a link that is not a NUSMods share link, or has no modules, is a 400', async () => {
@@ -777,18 +769,14 @@ test('import: a link that is not a NUSMods share link, or has no modules, is a 4
     'http://nusmods.com/timetable/sem-1/share?CS2030=LAB:B1',
     `https://nusmods.com/?${'x'.repeat(2000)}`,
   ]) {
-    const r = await call(env, '/api/me/import', { method: 'POST', cookie, body: { share } });
+    const r = await call(env, '/api/me/import/preview', { method: 'POST', cookie, body: { share } });
     assert.equal(r.status, 400, share.slice(0, 60));
     assert.equal((await r.json()).error, 'not a valid NUSMods share link');
   }
-  const none = await call(env, '/api/me/import', {
-    method: 'POST',
-    cookie,
-    body: { share: 'https://nusmods.com/timetable/sem-1/share?hidden=CS2030' },
-  });
+  const none = await importing(env, cookie, 'hidden=CS2030');
   assert.equal(none.status, 400);
-  assert.equal((await none.json()).error, 'no modules found in that link');
-  assert.equal((await call(env, '/api/me/import', { method: 'POST', cookie, body: {} })).status, 400);
+  assert.equal(none.error, 'no modules found in that link');
+  assert.equal((await call(env, '/api/me/import/preview', { method: 'POST', cookie, body: {} })).status, 400);
 });
 
 test('an unexpected error is logged and answered with a bare 500', async () => {
@@ -1703,12 +1691,6 @@ const lessonAt = (venue, endTime = '1200') => ({
     },
   ],
 });
-const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
-  const body = { share: `https://nusmods.com/timetable/sem-1/share?${link}` };
-  const res = await call(env, `/api/me/import${query}`, { method: 'POST', cookie, body });
-  return { status: res.status, ...(await res.json()) };
-};
-
 test('import: a large set of unknown venues leaves room for the recognised classes', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
@@ -1723,7 +1705,7 @@ test('import: a large set of unknown venues leaves room for the recognised class
   assert.equal(result.status, 200);
   assert.equal(result.profile.trips.length, 80);
   assert.ok(result.unresolved.length > 0);
-  assert.equal(result.unresolved.length + result.dropped, 80);
+  assert.equal(result.unresolved.length + result.count('dropped'), 80);
   result.profile.trips.push(
     ...result.unresolved.map(({ module, venue, day, arriveByMin, endMin, weeks }) => ({
       weeks,
@@ -1749,7 +1731,7 @@ test('import: skip Outram rooms automatically and keep the saved timetable on an
     r.profile.trips.map((t) => t.to),
     ['UTOWN'],
   );
-  assert.deepEqual([r.outsideNetwork, r.online, r.profile.unresolved, r.unresolved], [1, 0, [], []]);
+  assert.deepEqual([r.count('outsideNetwork'), r.count('online'), r.profile.unresolved, r.unresolved], [1, 0, [], []]);
   const alone = await importing(env, cookie, 'GMS1000=LAB:B1');
   assert.equal(alone.status, 422);
   assert.match(alone.error, /shuttle network/);

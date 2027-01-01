@@ -74,7 +74,6 @@ const ROUTES = {
   '/api/me/stops': { timing: 'phases', readsEarly: 'feed', GET: { caller: 'session', readsProfile: true } },
   '/api/me/profile': { timing: 'phases', GET: { caller: 'session', readsProfile: true }, PUT: { caller: 'session', readsProfile: true } },
   '/api/me/once': { timing: 'phases', POST: { caller: 'session', readsDay: true } },
-  '/api/me/import': { timing: 'phases', POST: { caller: 'session' } },
   '/api/me/import/preview': { timing: 'phases', POST: { caller: 'session', readsProfile: true } },
   '/api/me/import/apply': { timing: 'phases', POST: { caller: 'session' } },
   '/api/me/signal': { timing: 'phases', readsEarly: 'card', POST: { caller: 'session', readsProfile: true, readsDay: true } },

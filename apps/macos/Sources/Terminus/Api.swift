@@ -582,39 +582,6 @@ struct Campus: Decodable {
     }
 }
 
-struct ImportResult {
-    let profile: [String: Any]
-    let classes: Int
-    let dropped: Int
-    let outsideNetwork: Int
-    let missing: [String]
-    let term: String
-
-    init(_ o: [String: Any]) {
-        var doc = o["profile"] as? [String: Any] ?? [:]
-        if doc["unresolved"] == nil { doc["unresolved"] = o["unresolved"] }
-        profile = doc
-        classes = (doc["trips"] as? [Any])?.count ?? 0
-        outsideNetwork = o["outsideNetwork"] as? Int ?? 0
-        dropped = o["dropped"] as? Int ?? 0
-        missing = o["missing"] as? [String] ?? []
-        term = o["term"] as? String ?? ""
-    }
-
-    var summary: String {
-        if classes == 0 { return L("Timetable saved") }
-        return classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
-    }
-
-    var notices: [String] {
-        var lines: [String] = []
-        if !missing.isEmpty { lines.append(L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))) }
-        if dropped > 0 { lines.append(L("Some classes did not fit in your timetable.")) }
-        if outsideNetwork > 0 { lines.append(L("Outside the shuttle network: %@.", "\(outsideNetwork)")) }
-        return lines
-    }
-}
-
 struct Me: Decodable {
     let devices: Int?
     let needsReimport: Bool?
@@ -918,8 +885,16 @@ struct Api {
         return try await mine.change(for: token ?? "") { change(&$0.json) }.json
     }
 
-    func importTimetable(_ share: String) async throws -> (Data, String?) {
-        try await sendTagged("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
+    func previewImport(_ share: String) async throws -> ImportPreview {
+        let asked = try JSONSerialization.data(withJSONObject: ["share": share])
+        let (data, _) = try await sendTagged("POST", "/api/me/import/preview", query: Self.h12, json: asked)
+        return try JSONDecoder().decode(ImportPreview.self, from: data)
+    }
+
+    func applyImport(_ share: String, review: String) async throws -> AppliedImport {
+        let asked = try JSONSerialization.data(withJSONObject: ["share": share, "review": review])
+        let (data, tag) = try await sendTagged("POST", "/api/me/import/apply", query: Self.h12, json: asked)
+        return try AppliedImport(data, tag: tag)
     }
 
     func campusJSON(etag: String? = nil) async throws -> (Data, String?)? {
@@ -1106,6 +1081,7 @@ struct Api {
                 message: status == 426
                     ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
                 missingPlaces: o?["missingPlaces"] as? [String] ?? [],
+                preview: ImportPreview.held(in: o),
                 retryAfter: retryAfterS(retryAfter)
             )
         }

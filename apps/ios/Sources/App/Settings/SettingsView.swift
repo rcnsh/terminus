@@ -40,6 +40,7 @@ struct SettingsView: View {
         .task { await model.refresh() }
         .onChange(of: phase) { _, p in if p == .active { Task { await model.cameBack() } } }
         .onChange(of: app.session) { _, _ in model.reset() }
+        .onChange(of: app.tab) { _, tab in if tab != .settings { model.importer.cancel() } }
         .onReceive(NotificationCenter.default.publisher(for: .settingsImportTimetable)) { n in
             guard let link = n.object as? String else { return }
             model.sharedLink = link

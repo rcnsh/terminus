@@ -13,9 +13,7 @@ final class SetupModel {
     private(set) var campus: Campus?
     @ObservationIgnored private var campusChanges = 0
     var message: String?
-    private(set) var importing = false
-    private(set) var importError: String?
-    private(set) var imported: ImportResult?
+    var importing: Bool { importer.isImporting }
     private(set) var devices: [Device]? { didSet { if let devices { deviceCount = settingsCounted(devices) } } }
     private(set) var deviceCount: Int?
     var sharesTimetable: Bool { (deviceCount ?? 1) > 1 }
@@ -57,9 +55,12 @@ final class SetupModel {
     @ObservationIgnored private let wire: ProfileWire
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver(wire: wire) { [weak self] in self?.accountToken() }
+        s.held = { [weak self] in self?.importer.isSaving ?? false }
         s.tell = { [weak self] in self?.heard($0) }
         return s
     }()
+
+    @ObservationIgnored private(set) lazy var importer = Importer(host: self, saver: saver)
 
     private func accountToken() -> String? {
         guard owner == session() else { return nil }
@@ -121,8 +122,7 @@ final class SetupModel {
         stateTask?.cancel()
         said = nil
         message = nil
-        importError = nil
-        imported = nil
+        importer.reset()
         devices = nil
         deviceCount = nil
         leaving = nil
@@ -137,7 +137,7 @@ final class SetupModel {
         let s = session()
         if owner != s { reset() }
         message = nil
-        importError = nil
+        importer.forgetError()
         if let new, let base = new.profile {
             owner = s
             saver.loaded(ProfileDoc(base), tag: new.version)
@@ -265,7 +265,7 @@ final class SetupModel {
 
     @discardableResult
     func removePlace(_ key: String) -> RemovedPlace? {
-        importing ? nil : saver.removePlace(key)
+        importer.isSaving ? nil : saver.removePlace(key)
     }
 
     func restorePlace(_ r: RemovedPlace) {
@@ -306,7 +306,7 @@ final class SetupModel {
     var saving: Bool { saver.saving }
 
     private func edit(as kind: ProfileSaver.Change = .whole, _ change: @escaping ProfileDoc.Change) {
-        if !importing { saver.edit(as: kind, change) }
+        if !importer.isSaving { saver.edit(as: kind, change) }
     }
 
     private func heard(_ event: ProfileSaver.Event) {
@@ -314,7 +314,7 @@ final class SetupModel {
         case .slow: saySaving()
         case .saved(let saved, let before):
             message = nil
-            importError = nil
+            importer.forgetError()
             onSaved(saved.unplaced != before?.unplaced)
         case .settled:
             slow?.cancel()
@@ -440,36 +440,9 @@ final class SetupModel {
         }
     }
 
-    func importTimetable(_ link: String) async {
-        let share = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !share.isEmpty, !importing else { return }
-        importing = true
-        imported = nil
-        message = nil
-        importError = nil
-        defer { importing = false }
-        guard owner == session() else { return }
-        await flush()
-        guard let (api, s) = mine() else { return }
-        do {
-            let (data, tag) = try await api.importTimetable(share)
-            let r = ImportResult(try object(data))
-            guard current(s) else { return }
-            imported = r
-            saver.adopt(ProfileDoc(r.profile), tag: tag)
-            meShown = meAsked
-            let meAsk = askForMe()
-            let who = try? await api.me()
-            guard current(s) else { return }
-            show(who, asked: meAsk)
-        } catch {
-            guard current(s), !refused(error, api.token) else { return }
-            importError = failureMessage(error)
-        }
-    }
-
     func finish(with app: AppModel) async {
         let mine = session()
+        importer.cancel()
         sendNow()
         var notSaved = saveState?.failure
         if saving {
@@ -625,6 +598,31 @@ final class SetupModel {
     }
 }
 
+extension SetupModel: ImportHost {
+    var importSession: Int { session() }
+
+    func apiForImport() async -> Api? {
+        message = nil
+        guard owner == session() else { return nil }
+        await flush()
+        return mine()?.api
+    }
+
+    func importLanded(_ applied: AppliedImport) async {
+        let s = session()
+        meShown = meAsked
+        let asked = askForMe()
+        guard let (api, _) = mine() else { return }
+        let who = try? await api.me()
+        guard current(s) else { return }
+        show(who, asked: asked)
+    }
+
+    func importFailed(_ error: any Error, _ api: Api) -> String? { refused(error, api.token) ? nil : failureMessage(error) }
+
+    func readAfterImport() { Task { await load() } }
+}
+
 struct SetupView: View {
     @Bindable var app: AppModel
     @State private var setup: SetupModel
@@ -647,7 +645,7 @@ struct SetupView: View {
     private func advance() {
         guard !setup.importing else { return }
         if pending {
-            Task { await setup.importTimetable(link) }
+            Task { await setup.importer.start(link) }
         } else if step + 1 >= steps {
             finish()
         } else {
@@ -688,16 +686,16 @@ struct SetupView: View {
                             case 1: TimetableStep(setup: setup, link: $link, advance: advance)
                             default:
                                 PermissionsStep(app: app)
-                                if let result = setup.imported {
+                                if let result = setup.importer.imported {
                                     Label(L("Timetable saved"), systemImage: "checkmark.circle.fill").foregroundStyle(Color.good)
                                     if !setup.unplaced.isEmpty {
                                         Hint(unplacedCount(setup.unplaced.count))
                                         Hint(L("You can choose stops later in Settings → Timetable."))
                                     }
-                                    ForEach(result.notices, id: \.self) { Hint($0) }
+                                    ForEach(result.leftOut, id: \.self) { Hint($0.said) }
                                 }
                             }
-                            if step == 1, let e = setup.importError {
+                            if step == 1, let e = setup.importer.error {
                                 Text(e).font(.callout).foregroundStyle(Color.bad).announced(e)
                                 if pending { Button(L("I'll do this later")) { step += 1 }.buttonStyle(.link) }
                             }
@@ -708,14 +706,14 @@ struct SetupView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 4)
-                        .disabled(setup.importing)
+                        .disabled(setup.importer.isSaving)
                     }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
 
             HStack {
-                if step > 0 { Button(L("Back")) { step -= 1 }.disabled(setup.importing) }
+                if step > 0 { Button(L("Back")) { step -= 1 }.disabled(setup.importer.isSaving) }
                 Spacer()
                 let label = pending ? (setup.importing ? L("Importing…") : L("Import")) : step + 1 >= steps ? L("Done") : L("Continue")
                 Button(label, action: advance)
@@ -731,7 +729,12 @@ struct SetupView: View {
             step = 0
             link = ""
         }
-        .onChange(of: step) { setup.sendNow() }
+        .onChange(of: step) {
+            setup.importer.cancel()
+            setup.sendNow()
+        }
+        .onChange(of: link) { _, l in setup.importer.linkChanged(to: l) }
+        .importReview(setup.importer)
     }
 
     private func finish() {
@@ -920,6 +923,7 @@ struct TimetableStep: View {
         if setup.importedClasses > 0 {
             Hint(setup.importedClasses == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(setup.importedClasses)"))
         }
+        ForEach(setup.importer.imported?.leftOut ?? [], id: \.self) { Hint($0.said) }
     }
 }
 

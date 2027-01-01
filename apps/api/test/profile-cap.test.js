@@ -49,6 +49,13 @@ function filledTo(size, base = {}) {
   return profile;
 }
 
+async function importTimetable(w, as) {
+  const preview = await w.call('POST', '/api/me/import/preview', { ...as, body: { share: SHARE } });
+  if (preview.status !== 200) return preview;
+  const { review } = await preview.json();
+  return w.call('POST', '/api/me/import/apply', { ...as, body: { share: SHARE, review } });
+}
+
 function world() {
   const feed = makeFetch();
   installGlobals(async (input, init) =>
@@ -127,10 +134,10 @@ test('POST /api/me/once: a trip that fits is added, one that takes the profile a
   assert.equal(Buffer.byteLength(w.stored(id).json), CAP);
 });
 
-test('POST /api/me/import: a timetable that fits is imported, one that takes the profile a byte over is refused', async () => {
+test('importing: a timetable that fits is imported, one that takes the profile a byte over is refused', async () => {
   const w = world();
   const { id, as } = await w.start();
-  const read = () => w.call('POST', '/api/me/import', { ...as, body: { share: SHARE } });
+  const read = () => importTimetable(w, as);
   assert.equal((await read()).status, 200);
   const { trips, share, term } = JSON.parse(w.stored(id).json);
   assert.equal(trips.length, 1);
@@ -147,7 +154,7 @@ test('POST /api/me/import: a timetable that fits is imported, one that takes the
 test('a timetable of 100 imported classes, as NUSMods has them, is saved whole', async () => {
   const w = world();
   const { id, as } = await w.start();
-  await w.call('POST', '/api/me/import', { ...as, body: { share: SHARE } });
+  await importTimetable(w, as);
   const { trips, term } = JSON.parse(w.stored(id).json);
   const weeks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
   const week = Array.from({ length: PROFILE_LIMITS.trips }, (_, i) => ({ ...trips[0], day: 1 + (i % 5), weeks }));

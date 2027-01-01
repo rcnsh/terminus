@@ -153,19 +153,19 @@ class SetupPauseTest {
         }
 
     @Test
-    fun anImportStartedBeforeAccountCreationFinishesComesBeforeTheCard() =
+    fun anImportBeingSavedWhenSetupIsSkippedComesBeforeTheCard() =
         phone(null) {
             val main = MainViewModel(app)
             try {
                 val making = startSetup(main::accountMade)
                 vm.import("https://example.com")
                 answer(making, 200, MADE)
-                val importing = asked("/api/me/import")
+                answer(asked(PREVIEW), 200, adds())
+                val importing = asked(APPLY)
                 vm.finishSetup(Leaving.SKIP, main::afterSetup)
                 Net.settle()
                 assertTrue(Net.open().none { it.path == "/api/me/next" || it.path == "/api/me/day" })
-                val imported = """{"profile":{},"term":"Semester 1","missing":[],"unresolved":[]}"""
-                importing.reply.complete(Reply(200, imported, headers = mapOf("etag" to "v2")))
+                importing.reply.complete(Reply(200, applied(), headers = mapOf("etag" to "v2")))
                 Net.settle()
                 val saving = asked("/api/me/profile")
                 assertEquals("PUT", saving.requestMethod)
@@ -175,6 +175,29 @@ class SetupPauseTest {
                 close(main)
             }
         }
+
+    @Test
+    fun leavingSetupWhileALinkIsReadImportsNothing() {
+        for (leave in listOf<Phone.() -> Unit>({ vm.pauseSetup() }, { vm.finishSetup(Leaving.SKIP) {} })) phone(null) {
+            val making = startSetup()
+            vm.import("https://example.com")
+            answer(making, 200, MADE)
+            val reading = asked(PREVIEW)
+            leave()
+            Net.settle()
+            answer(reading, 200, adds())
+            assertTrue(Net.conns.none { it.path == APPLY })
+            assertNull(state.review)
+            assertFalse(state.importing)
+        }
+        phone(null) {
+            val making = startSetup()
+            vm.import("https://example.com")
+            vm.pauseSetup()
+            answer(making, 200, MADE)
+            assertTrue("not even read, once it was left", Net.conns.none { it.path == PREVIEW })
+        }
+    }
 
     @Test
     fun pausingBeforeTheProfileLoadsKeepsTheOtherWindowsAnswers() =

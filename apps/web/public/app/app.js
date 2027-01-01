@@ -1055,6 +1055,7 @@ async function openSettings() {
     const [mod, pages] = await Promise.all([
       importAgain('/account/settings.js'),
       importAgain('/account/settings-pages.js'),
+      importAgain('/account/importing.js'),
       isHeld ? null : loadProfile(),
       loadCampus(),
     ]);

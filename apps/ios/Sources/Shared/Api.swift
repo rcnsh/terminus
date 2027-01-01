@@ -227,18 +227,15 @@ struct Api: Sendable {
         try JSONSerialization.jsonObject(with: await send("GET", "/api/me/profile")) as? [String: Any] ?? [:]
     }
 
-    func tagged(_ method: String, _ path: String, json: Data? = nil, ifMatch: String? = nil) async throws -> (Data, String?) {
+    func tagged(
+        _ method: String, _ path: String, query: [URLQueryItem] = [], json: Data? = nil, ifMatch: String? = nil
+    ) async throws -> (Data, String?) {
         let tag = Mutex<String?>(nil)
-        let data = try await send(method, path, json: json, ifMatch: ifMatch) { http in
+        let data = try await send(method, path, query: query, json: json, ifMatch: ifMatch) { http in
             let t = http.value(forHTTPHeaderField: "etag")
             tag.withLock { $0 = t }
         }
         return (data, tag.withLock { $0 })
-    }
-
-    func importTimetable(_ share: String) async throws -> (result: ImportResult, tag: String?) {
-        let (data, tag) = try await tagged("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
-        return (ImportResult(try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]), tag)
     }
 
     func pairCode() async throws -> String {
@@ -390,7 +387,8 @@ struct Api: Sendable {
                 status: status,
                 message: status == 426
                     ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
-                missingPlaces: o?["missingPlaces"] as? [String] ?? []
+                missingPlaces: o?["missingPlaces"] as? [String] ?? [],
+                preview: ImportPreview.held(in: o)
             )
         }
         if token != nil, Outdated.gated(method, path) { Outdated.served() }
