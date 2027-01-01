@@ -17,7 +17,6 @@ import {
   restDay,
   PROFILE_LIMITS,
   previousTrip,
-  type NextTrip,
   nextTripFor,
   planChangesAt,
   shortcuts,
@@ -65,7 +64,7 @@ import {
 } from './trip.ts';
 import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
-import { changedByMoreThan, judgeTrip } from './judge.ts';
+import { judgeTrip } from './judge.ts';
 import { latestArrival, stepsPastLeave } from './step.ts';
 import { m } from '../i18n.ts';
 import { feedDownSince } from '../ops/monitor.ts';
@@ -705,11 +704,6 @@ function homePlan(plan: Plan | undefined, stops: string[], nowMs: number): Plan 
   return plan;
 }
 
-function lostWalk(plan: Plan, c: TimetableClass, profile: Profile): boolean {
-  if (plan.walkAllS === undefined || !c.home) return false;
-  return plan.walkTo === undefined || !profile.home?.stops.includes(plan.walkTo);
-}
-
 export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: At, nowMs: number) {
   const state = dayState(day);
   const reopened: string[] = [];
@@ -726,7 +720,8 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     const plan = state.plans?.[key];
     const earlierOrigin = plan?.originMin !== undefined && plan.originMin < last;
     const changedWalk = plan?.homeWalkMin !== undefined && plan.homeWalkMin !== profile.homeWalkMin;
-    if (state.plans && plan && (earlierOrigin || changedWalk || lostWalk(plan, c, profile))) {
+    const lostEnd = c.home && plan?.walkAllS !== undefined && !profile.home?.stops.some((stop) => stop === plan.walkTo);
+    if (state.plans && (earlierOrigin || changedWalk || lostEnd)) {
       const { [key]: _old, ...plans } = state.plans;
       state.plans = plans;
     } else if (plan) {
@@ -771,59 +766,39 @@ function boardingWalk(profile: Profile, { lat, lon }: At, bus: Plan, stored?: Pl
   return { walkByPaceS: times(near?.footM ?? footM(lat, lon, stop)) };
 }
 
-function walkSeconds(profile: Profile, dest: Dest, at: At, nowMs: number, walkTo: string): number | null {
-  const { input } = tripInput(nowMs, profile, dest, at);
-  const walk = wholeWalk(input.publicBuses ? GRAPH_PUBLIC : GRAPH, { ...input, to: walkTo, toAlso: [] }, null);
-  return walk && walk.s + walk.endS;
-}
-
 function walkTimes(profile: Profile, dest: Dest, at: At, nowMs: number, seconds: number, walkTo: string) {
-  return byPace((walkPace) =>
-    walkPace === profile.walkPace ? seconds : (walkSeconds({ ...profile, walkPace }, dest, at, nowMs, walkTo) ?? seconds),
-  );
-}
-
-const sameTimes = (old: Plan, times: Record<Pace, number>, toleranceS = 0) =>
-  PACES.every((p) => !changedByMoreThan(old.walkByPaceS?.[p] ?? null, times[p], toleranceS));
-
-function walkFromHome(profile: Profile, trip: NextTrip, at: At, nowMs: number, old: Plan): Plan | null {
-  const walkTo = old.walkTo ?? trip.to;
-  const seconds = walkSeconds(profile, trip, at, nowMs, walkTo);
-  if (seconds === null) return null;
-  const walkByPaceS = walkTimes(profile, trip, at, nowMs, seconds, walkTo);
-  if (sameTimes(old, walkByPaceS, WALK.boardBufferS)) return old;
-  return {
-    ...old,
-    ...homeStart(profile),
-    walkAllS: seconds,
-    walkByPaceS,
-    walkTo,
-    originMin: sgt(nowMs).minutes,
-    arrive: walkLeave(seconds, classStartMs(trip.trip, nowMs), nowMs).arrive,
-  };
-}
-
-function homeStart(profile: Profile) {
-  const stopCode = profile.home?.stops[0] ?? '';
-  return { stopCode, stop: shortStop(indexGraph(GRAPH).byCode.get(stopCode)?.name ?? stopCode), homeWalkMin: profile.homeWalkMin };
+  return byPace((walkPace) => {
+    if (walkPace === profile.walkPace) return seconds;
+    const { input } = tripInput(nowMs, { ...profile, walkPace }, dest, at);
+    const walk = wholeWalk(input.publicBuses ? GRAPH_PUBLIC : GRAPH, { ...input, to: walkTo, toAlso: [] }, null);
+    return walk ? walk.s + walk.endS : seconds;
+  });
 }
 
 function changedWalk(profile: Profile, dest: Dest, at: At, nowMs: number, answer: MeAnswer, old?: Plan): Plan | undefined {
   if (!answer.foot || !answer.walkTarget) return;
   const seconds = answer.foot.s;
   const walkTo = answer.walkTarget.stop.code;
-  const start = atHome(at.lat, at.lon, profile.home?.stops ?? [])
-    ? homeStart(profile)
-    : { stopCode: answer.stop.code, stop: answer.stop.name, homeWalkMin: undefined };
+  const homeHere = atHome(at.lat, at.lon, profile.home?.stops ?? []);
+  const stopCode = homeHere ? (profile.home?.stops[0] ?? answer.stop.code) : answer.stop.code;
+  const homeWalkMin = homeHere ? profile.homeWalkMin : undefined;
+  const homeName = homeHere && indexGraph(GRAPH).byCode.get(stopCode)?.name;
   const walkByPaceS = walkTimes(profile, dest, at, nowMs, seconds, walkTo);
-  if (old?.stopCode === start.stopCode && old.walkTo === walkTo && old.homeWalkMin === start.homeWalkMin && sameTimes(old, walkByPaceS))
+  if (
+    old?.stopCode === stopCode &&
+    old.walkTo === walkTo &&
+    old.homeWalkMin === homeWalkMin &&
+    PACES.every((p) => old.walkByPaceS?.[p] === walkByPaceS[p])
+  )
     return;
   return {
     located: true,
     walkAllS: seconds,
     walkByPaceS,
     walkTo,
-    ...start,
+    homeWalkMin,
+    stopCode,
+    stop: homeName ? shortStop(homeName) : answer.stop.name,
     board: null,
     arrive: answer.leave?.arrive ?? null,
     svc: '',
@@ -1137,11 +1112,12 @@ function arrivalUpdate(
     else if (next) {
       const key = classKey(next.trip);
       const old = state.plans?.[key];
-      const walk = inResidence && old?.homeWalkMin !== undefined ? walkFromHome(profile, next, ask.at, nowMs, old) : null;
-      const sameOrigin = inResidence ? walk !== null && walk === old : old?.located && old.walkS === 0 && old.stopCode === answer.stop.code;
+      const sameOrigin = inResidence
+        ? old?.homeWalkMin !== undefined && old.stopCode === profile.home.stops[0]
+        : old?.located && old.walkS === 0 && old.stopCode === answer.stop.code;
       if (!sameOrigin && (!inResidence || !homeAfter(prev, state) || old?.located)) {
         (update.plans ??= {})[key] = inResidence
-          ? walk
+          ? null
           : {
               located: true,
               stopCode: answer.stop.code,
