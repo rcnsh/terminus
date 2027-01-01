@@ -284,3 +284,157 @@ test('the next class shown is the next one, with or without a stop', async () =>
   assert.deepEqual(card.upcoming, { when: 'Tomorrow · Thu', title: 'GEA1000 at 11:00', where: 'Needs a stop', off: null });
   assert.equal(detail, 'Next: GEA1000, tomorrow 11:00');
 });
+
+const ONLINE = { kind: 'online', module: 'CS1010S', day: 4, arriveByMin: 840, endMin: 960, weeks: [3, 4, 5] };
+const TBA = { kind: 'venueTba', module: 'MA2001', day: 4, arriveByMin: 540, endMin: 660, weeks: [3, 4, 5] };
+const ON_CAMPUS = '?lat=1.303876&lon=103.774621&acc=10';
+
+test('a day with only an online class and one without a venue: no campus trips, both listed by time, no feed asked', async () => {
+  const s = await student({ listOnly: [ONLINE, TBA] }, at(THU, '10:30'));
+  const a = await s.next();
+  assert.deepEqual([a.label, a.card.glance, a.card.choose], ['No campus trips today', 'No trips', undefined]);
+  assert.deepEqual([a.dest, a.leave ?? null, a.card.remindAt, a.card.journey, a.card.actions], [null, null, null, null, []]);
+  const { items, note, dayEnd } = await s.day();
+  assert.deepEqual([note, dayEnd], [null, '2026-08-27T10:00:00Z']);
+  assert.deepEqual(items, [
+    {
+      kind: 'lesson',
+      reason: 'venueTba',
+      key: 'lesson:4:540:660:MA2001:venueTba',
+      label: 'MA2001',
+      title: 'MA2001',
+      line: 'Venue TBA',
+      status: 'later',
+      startsAt: '2026-08-27T01:00:00Z',
+      endsAt: '2026-08-27T03:00:00Z',
+      removable: false,
+      choose: null,
+    },
+    {
+      kind: 'lesson',
+      reason: 'online',
+      key: 'lesson:4:840:960:CS1010S:online',
+      label: 'CS1010S',
+      title: 'CS1010S',
+      line: 'Online',
+      status: 'later',
+      startsAt: '2026-08-27T06:00:00Z',
+      endsAt: '2026-08-27T08:00:00Z',
+      removable: false,
+      choose: null,
+    },
+  ]);
+  assert.deepEqual(
+    (await s.day('', 'zh-CN')).items.map((i) => i.line),
+    ['地点待定', '线上'],
+  );
+  assert.equal((await s.next('', 'zh-CN')).label, '今天没有校园行程');
+  s.to(at(THU, '11:00'));
+  assert.deepEqual(
+    (await s.day()).items.map((i) => [i.status, i.line]),
+    [
+      ['done', 'Venue TBA'],
+      ['later', 'Online'],
+    ],
+  );
+  assert.equal(s.calls(), 0);
+});
+
+test('a class with nowhere to travel to is listed only in its teaching weeks, and not in a break, on a holiday or after the term', async () => {
+  for (const lesson of [ONLINE, TBA]) {
+    const listed = async (more, now) => (await (await student({ trips: [], listOnly: [{ ...lesson, ...more }] }, now)).day()).items.length;
+    const weekly = { weeks: undefined };
+    assert.equal(await listed({}, at(THU, '10:30')), 1);
+    assert.equal(await listed(weekly, at(THU, '10:30')), 1);
+    assert.equal(await listed({}, at('2026-08-20', '10:30')), 0, 'week 2');
+    assert.equal(await listed({}, at(TUE, '10:30')), 0, 'another day');
+    assert.equal(await listed(weekly, at('2026-09-24', '10:30')), 0, 'recess week');
+    assert.equal(await listed(weekly, at('2026-11-19', '10:30')), 0, 'reading week');
+    assert.equal(await listed(weekly, at('2026-12-10', '10:30')), 0, 'vacation');
+    assert.equal(await listed({ ...weekly, day: 1 }, at('2026-11-09', '10:30')), 0, 'Deepavali, observed');
+    assert.equal(await listed({ ...weekly, day: 1 }, at('2026-11-02', '10:30')), 1, 'the Monday before');
+  }
+});
+
+const CAMPUS = [thursday(600), thursday(840, 'COM3')];
+for (const [where, lesson] of [
+  ['before the first class', { arriveByMin: 480, endMin: 540 }],
+  ['between two classes', { arriveByMin: 720, endMin: 780 }],
+  ['at the same time as a class', { arriveByMin: 840, endMin: 900 }],
+  ['after the last class', { arriveByMin: 960, endMin: 1080 }],
+])
+  for (const base of [ONLINE, TBA])
+    test(`${base.kind}, ${where}: every trip, origin, time, reminder, trip home and feed call is as without it`, async () => {
+      const walk = async (listOnly) => {
+        const s = await student({ trips: CAMPUS, listOnly }, at(THU, '07:30'));
+        const seen = [];
+        for (const time of ['07:30', '08:30', '09:20', '11:00', '12:30', '13:25', '15:00', '17:30', '18:30', '21:00']) {
+          s.to(at(THU, time));
+          for (const query of ['', ON_CAMPUS, `?place=_home`]) seen.push([time, query, await s.next(query)]);
+          const { items } = await s.day();
+          seen.push([time, items.filter((i) => i.kind === 'class')]);
+          assert.equal(items.filter((i) => i.kind === 'lesson').length, listOnly.length, time);
+        }
+        return { seen, calls: s.calls() };
+      };
+      const [with_, without] = [await walk([{ ...base, ...lesson }]), await walk([])];
+      assert.deepEqual(with_, without);
+      assert.ok(without.calls > 0);
+    });
+
+test('a class at the same time as an online one comes first, and both are shown', async () => {
+  const s = await student({ trips: CAMPUS, listOnly: [ONLINE] }, at(THU, '08:30'));
+  assert.deepEqual(rows(await s.day()), [
+    ['class', 'CS2030 @ UTOWN', 'next'],
+    ['class', 'CS2030 @ COM3', 'later'],
+    ['lesson', 'CS1010S', 'later'],
+  ]);
+});
+
+test('with an online class still to come in the evening the day is not done, until it ends', async () => {
+  const evening = { ...ONLINE, arriveByMin: 1140, endMin: 1260 };
+  const plain = await (await student({}, at(THU, '18:30'))).next(ON_CAMPUS);
+  const s = await student({ listOnly: [evening] }, at(THU, '00:30'));
+  assert.equal((await s.next()).label, 'No campus trips today');
+  s.to(at(THU, '18:30'));
+  const a = await s.next();
+  assert.deepEqual([a.mode, a.label, a.refreshAt], ['free', 'No campus trips today', '2026-08-27T13:00:00Z']);
+  assert.equal((await s.day()).dayEnd, '2026-08-27T13:00:00Z');
+  const home = await s.next(ON_CAMPUS);
+  assert.deepEqual([home.dest.why, home], ['home', plain], 'the way home is the same');
+  s.to(at(THU, '21:00'));
+  assert.equal((await s.next()).label, 'Done for today');
+  const after = await student({ trips: [thursday(600)], listOnly: [evening] }, at(THU, '18:30'));
+  assert.equal((await after.next()).label, 'No more campus trips today');
+  const before = await student({ trips: [thursday(600)], listOnly: [evening] }, at(THU, '05:00'));
+  assert.equal((await before.next()).label, 'Day starts 06:00');
+});
+
+test('a timetable with nothing but online classes is a timetable', async () => {
+  const s = await student({ trips: [], listOnly: [ONLINE] }, at(TUE, '10:30'));
+  const a = await s.next();
+  assert.deepEqual([a.label, a.detail, a.card.glance], ['No campus trips today', 'No campus trips coming up', 'No trips']);
+  assert.equal(a.card.upcoming, null);
+  s.to(at(THU, '10:30'));
+  assert.equal((await s.next()).label, 'No campus trips today');
+  s.to(at('2026-12-28', '10:30'));
+  const share = 'https://nusmods.com/timetable/sem-1/share?CS1010S=TUT:1';
+  const over = await student({ trips: [], listOnly: [ONLINE], share }, at('2026-12-28', '10:30'));
+  assert.match((await over.next()).detail, /^Your timetable is for Sem 1 2026\/27/);
+});
+
+test('taking a trip off, or the whole day on campus, leaves online classes listed, and undo brings the trip back', async () => {
+  const s = await student({ trips: [thursday(840)], listOnly: [ONLINE, TBA], unresolved: [SEMINAR] }, at(THU, '08:30'));
+  const titles = async () => (await s.day()).items.map((i) => i.title);
+  const whole = ['MA2001', 'GEA1000', 'CS2030 @ UTOWN', 'CS1010S'];
+  assert.deepEqual(await titles(), whole);
+  await s.signal({ kind: 'skipped', trip: '4:840:UTOWN' });
+  assert.deepEqual(await titles(), ['MA2001', 'GEA1000', 'CS1010S']);
+  await s.signal({ kind: 'reset', trip: '4:840:UTOWN' });
+  assert.deepEqual(await titles(), whole);
+  await s.signal({ kind: 'away' });
+  assert.deepEqual(await titles(), ['MA2001', 'CS1010S']);
+  assert.equal((await s.next()).label, 'Not on campus today');
+  await s.signal({ kind: 'back' });
+  assert.deepEqual(await titles(), whole);
+});

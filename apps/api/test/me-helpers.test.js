@@ -73,3 +73,12 @@ test('a request body past the limit is refused while it is read', async () => {
   const small = new Request('https://x/', { method: 'POST', body: '{"a":1}' });
   assert.equal(await readCapped(small, 4000), '{"a":1}');
 });
+
+test('online classes survive a repair of the rest of the profile, and damaged ones are left out', () => {
+  const listOnly = [{ kind: 'online', module: 'CS1010S', day: 2, arriveByMin: 840, endMin: 960, weeks: [1, 3] }];
+  const trips = [{ day: 1, arriveByMin: 600, to: 'GONE', label: 'CS1010S @ GONE', venue: '' }];
+  const repaired = salvageProfile({ trips, listOnly }, ok);
+  assert.deepEqual([repaired.trips, repaired.listOnly], [[], listOnly]);
+  assert.deepEqual(salvageProfile({ trips, listOnly: [{ ...listOnly[0], day: 9 }] }, ok).listOnly, []);
+  assert.deepEqual(salvageProfile({ trips }, ok).listOnly, []);
+});

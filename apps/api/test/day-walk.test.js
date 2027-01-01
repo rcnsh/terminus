@@ -67,6 +67,17 @@ function shown({ mode, dest, label, detail, arrived, refreshAt, card }, trip) {
   return { label, refreshAt: Date.parse(refreshAt), plan: JSON.stringify([mode, dest, trip.key, arrived, card.choose, words]) };
 }
 
+const LISTED = {
+  'online before the day starts': [[300, 345]],
+  'online at midday': [[660, 780]],
+  'online over the end of the day': [[1050, 1170]],
+  'online in the evening, twice': [
+    [1140, 1200],
+    [1260, 1440],
+  ],
+};
+const listOnlyFor = (times) => times.map(([arriveByMin, endMin]) => ({ kind: 'online', module: 'CS1010S', day: 4, arriveByMin, endMin }));
+
 const days = [];
 for (const [when, unresolved] of Object.entries(LESSONS))
   for (const [around, tripsFor] of Object.entries(AROUND))
@@ -77,6 +88,19 @@ for (const [when, unresolved] of Object.entries(LESSONS))
         const profile = { ...DEFAULT_PROFILE, home, unresolved, manual };
         days.push({ name: `${when}, ${around}, ${where}${marked}`, here, rider: { userId: 'u', profile, day: dayFor(manual) } });
       }
+
+const listedDays = [];
+for (const [when, times] of Object.entries(LISTED))
+  for (const [around, tripsFor] of Object.entries(AROUND))
+    for (const [where, { home, here }] of Object.entries(RIDERS).slice(0, 3))
+      for (const [marked, dayFor] of Object.entries(DAYS)) {
+        if (marked && around !== 'trips before and after') continue;
+        const listOnly = listOnlyFor(times);
+        const manual = tripsFor(listOnly);
+        const profile = { ...DEFAULT_PROFILE, home, listOnly, manual };
+        listedDays.push({ name: `${when}, ${around}, ${where}${marked}`, here, rider: { userId: 'u', profile, day: dayFor(manual) } });
+      }
+days.push(...listedDays);
 
 test('whenever a plan changes only because time passed, every earlier answer said to ask again by then', async () => {
   const late = [];
@@ -96,4 +120,32 @@ test('whenever a plan changes only because time passed, every earlier answer sai
     }
   }
   assert.deepEqual(late, []);
+});
+
+test('an online class changes no trip, way home, origin or wake, and only keeps a day without trips from being called done', async () => {
+  const env = { TRIPS: {}, VAPID_PRIVATE_KEY: 'x' };
+  const wrong = [];
+  let kept = 0;
+  for (const { name, here, rider } of listedDays) {
+    const ask = { at: here, place: null, to: null, h12: false };
+    const plain = { ...rider, profile: { ...rider.profile, listOnly: [] } };
+    const last = Math.max(...rider.profile.listOnly.map((u) => u.endMin));
+    for (let minute = 0; minute < 1440; minute += 15) {
+      const [with_, without] = [
+        await nextFor(env, ctx, deps, rider, ask, at(minute)),
+        await nextFor(env, ctx, deps, plain, ask, at(minute)),
+      ];
+      if (with_.wakeAt !== without.wakeAt || with_.trip.key !== without.trip.key) wrong.push(`${name}: ${clock(at(minute))} wake or trip`);
+      assert.deepEqual(with_.update, without.update, name);
+      const isEmpty = without.body.mode === 'free' && without.body.label === 'No timetable yet';
+      if (without.body.mode === 'rest' && with_.body.mode === 'free' && minute < last) kept++;
+      else if (!isEmpty && JSON.stringify(with_.body) !== JSON.stringify(without.body)) {
+        const [a, b] = [with_.body, without.body];
+        const isOnlyEmptyText = !plain.profile.manual.length && a.mode === b.mode && a.label === b.label;
+        if (!isOnlyEmptyText) wrong.push(`${name}: ${clock(at(minute))} "${b.label}" to "${a.label}"`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(kept > 0);
 });

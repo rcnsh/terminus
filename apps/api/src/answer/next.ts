@@ -24,9 +24,10 @@ import {
   restDetail,
   restLabel,
   timingFor,
+  lessonTimes,
+  listOnlyEndsMin,
   unplacedKey,
   unplacedLeft,
-  unplacedTimes,
   upcomingClass,
   MORNING_LEAD_MIN,
 } from '../timetable/profile.ts';
@@ -235,7 +236,7 @@ function freeAnswer(
   const hadClasses = classesOn(profile, nowMs).length > 0;
   const noneScheduled = !profile.trips.length && !profile.manual.length && !profile.usual.length && !profile.once.length;
   const pending = noneScheduled && nextClass(profile, nowMs, skipped) !== null;
-  const empty = noneScheduled && !profile.unresolved.length;
+  const empty = noneScheduled && !profile.unresolved.length && !profile.listOnly.length;
   const label = away ? m().notOnCampus : empty ? m().noTimetableYet : hadClasses ? m().noMoreTripsToday : m().noTripsToday;
   const detail = pending ? m().chooseStopsHint : empty ? m().addTimetableHint : restDetail(profile, nowMs, h12, skipped);
   const coming = empty ? null : upcoming(profile, nowMs, h12, skipped);
@@ -833,7 +834,7 @@ export async function planned(
       (key === HOME_TRIP || key === 'home:evening' ? (day?.steps?.[HOME_TRIP] ?? day?.steps?.['home:evening']) : day?.steps?.[key]) ?? null,
   });
 
-  const needsStop = (u: Unresolved) => idle(needsStopAnswer(u, nowMs, places), unplacedTimes(u).endMin);
+  const needsStop = (u: Unresolved) => idle(needsStopAnswer(u, nowMs, places), lessonTimes(u).endMin);
 
   const placeKey = ask.place;
   const toRaw = ask.to;
@@ -873,6 +874,11 @@ export async function planned(
   const unplaced = unplacedLeft(profile, nowMs);
   const lesson = plan || state.away ? undefined : unplaced[0];
   const skipped = state.away ? new Set([...state.skipped, ...unplaced.map(unplacedKey)]) : state.skipped;
+  const free = (lessonMovesMin?: number): Planned => ({
+    answer: freeAnswer(profile, nowMs, places, h12, skipped, state.away),
+    trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) },
+    lessonMovesMin,
+  });
   if (isResting(profile, nowMs)) {
     const { minutes } = sgt(nowMs);
     const soonMin = lesson && lesson.arriveByMin - MORNING_LEAD_MIN;
@@ -890,6 +896,8 @@ export async function planned(
       };
     }
     if (lesson) return needsStop(lesson);
+    const listedUntil = plan ? null : listOnlyEndsMin(profile, nowMs);
+    if (listedUntil !== null) return free(listedUntil);
     const coming = state.away ? undefined : unplaced.find((u) => u.arriveByMin > minutes);
     return idle(restAnswer(profile, nowMs, places, h12, skipped), coming?.arriveByMin);
   }
@@ -907,8 +915,7 @@ export async function planned(
   if (!plan) {
     if (lesson) return needsStop(lesson);
     if (homeHere && previousTrip(profile, nowMs, state)) return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
-    const free = freeAnswer(profile, nowMs, places, h12, skipped, state.away);
-    return { answer: free, trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) } };
+    return free();
   }
   if (homeHere && plan.trip.home) {
     const key = classKey(plan.trip);

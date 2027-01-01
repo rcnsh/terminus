@@ -358,7 +358,7 @@ async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: t
     throw err;
   }
   if (r.failed.length) return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
-  if (r.trips.length || r.unresolved.length) return r;
+  if (r.trips.length || r.unresolved.length || r.listOnly.length) return r;
   const term = termName(r.term);
   const why = r.refused.length
     ? m().linkUnreadableWeeks(listed(r.refused.map((u) => u.module)))
@@ -366,9 +366,7 @@ async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: t
       ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
       : r.outsideNetwork
         ? m().linkOutsideNetwork
-        : r.online
-          ? m().linkAllOnline
-          : m().linkNoClasses(term);
+        : m().linkNoClasses(term);
   return json({ error: m().nothingImported(why), missing: r.missing }, 422);
 }
 

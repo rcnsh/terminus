@@ -1,6 +1,15 @@
 import type { Graph } from '../types.ts';
 import { loadProfileJson } from './accounts.ts';
-import { CLOCK_PREFS, DEFAULT_PROFILE, PROFILE_LIMITS, type Profile, nameOr, parseProfile, venueChoices } from '../timetable/profile.ts';
+import {
+  CLOCK_PREFS,
+  DEFAULT_PROFILE,
+  PROFILE_LIMITS,
+  type Profile,
+  listOnlyRows,
+  nameOr,
+  parseProfile,
+  venueChoices,
+} from '../timetable/profile.ts';
 import { wellFormed } from '../text.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { landmark } from '../answer/landmarks.ts';
@@ -59,6 +68,7 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
     trips: (p.trips ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     manual: (p.manual ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     unresolved: venueChoices(p.unresolved) ?? [],
+    listOnly: listOnlyRows(p.listOnly) ?? [],
     places,
     usual: (Array.isArray(p.usual) ? p.usual : []).filter(
       (u) => placeKeys.has(u.place) && Number.isInteger(u.day) && u.day >= 0 && u.day <= 6 && minute(u.atMin),
