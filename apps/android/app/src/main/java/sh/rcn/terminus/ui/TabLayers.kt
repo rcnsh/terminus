@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -61,7 +62,7 @@ internal class TabLayers(first: Tab, private val waits: (Tab) -> Boolean = { it 
             show(stack.filter { it === back || it.alpha > 0f })
             return
         }
-        val whole = if (picked.ready) picked else stack.first()
+        val whole = front
         whole.alpha = 1f
         picked = unseen.firstOrNull { it.tab == tab }?.also { it.alpha = 0f } ?: TabLayer(tab, ready = !waits(tab), alpha = 0f)
         show(listOf(whole, picked))
@@ -72,7 +73,10 @@ internal class TabLayers(first: Tab, private val waits: (Tab) -> Boolean = { it 
         stack = next
     }
 
-    fun inUse(layer: TabLayer) = layer === picked && layer.ready
+    val front: TabLayer
+        get() = if (picked.ready) picked else stack.first()
+
+    fun inUse(layer: TabLayer) = layer === picked && layer === front
 
     suspend fun play(still: Boolean) {
         val to = picked
@@ -102,9 +106,22 @@ private const val BARELY = 0.004f
 
 internal val LocalTabDrawn = staticCompositionLocalOf<() -> Unit> { {} }
 
+internal val LocalTabInUse = compositionLocalOf { true }
+
+internal val LocalTabInFront = compositionLocalOf { true }
+
 @Composable
 internal fun TabLayers.Each(content: @Composable (TabLayer) -> Unit) {
-    for (layer in unseen + stack) key(layer.tab) { content(layer) }
+    for (layer in unseen + stack) key(layer.tab) {
+        CompositionLocalProvider(
+            LocalFadedIn provides layer.visible,
+            LocalTabInUse provides inUse(layer),
+            LocalTabInFront provides (layer === front),
+            LocalTabDrawn provides layer::drawn,
+        ) {
+            content(layer)
+        }
+    }
 }
 
 @Composable
@@ -121,13 +138,7 @@ internal fun TabLayered(tab: Tab, still: Boolean, content: @Composable (Tab) -> 
                     .background(page)
                     .inert(!layers.inUse(layer))
             ) {
-                CompositionLocalProvider(
-                    LocalFadedIn provides layer.visible,
-                    LocalTabCurrent provides (layer === layers.picked),
-                    LocalTabDrawn provides layer::drawn,
-                ) {
-                    content(layer.tab)
-                }
+                content(layer.tab)
             }
         }
     }

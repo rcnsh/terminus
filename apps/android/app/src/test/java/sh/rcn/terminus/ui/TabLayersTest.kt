@@ -1,18 +1,32 @@
 package sh.rcn.terminus.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.HostDefaultKey
+import androidx.compose.runtime.HostDefaultProvider
+import androidx.compose.runtime.LocalHostDefaultProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -224,6 +238,92 @@ class TabLayersTest {
             assertSame(map, layers.picked)
             assertTrue("a tab the app opens on is ready", layers.inUse(map))
         }
+
+    @Test
+    fun whileTheMapGetsReadyTheScreenStillSeenIsInFrontAndNoneIsInUse() =
+        Screen(Tab.Buses).run {
+            val buses = layers.picked
+            tap(Tab.Map)
+            frames(160)
+            assertSame(buses, layers.front)
+            assertEquals(listOf(false, false), layers.stack.map(layers::inUse))
+            mapDraws()
+            assertSame(layers.picked, layers.front)
+            assertTrue(layers.inUse(layers.picked))
+        }
+
+    @Test
+    fun aMapThatNeverDrawsTakesOverAtTheLimit() =
+        Screen().run {
+            tap(Tab.Map)
+            delay(TabLayers.READY_WAIT_MS - 200)
+            frames(32)
+            assertEquals(listOf(Tab.Now to 1f, Tab.Map to 0f), look)
+            delay(400)
+            frames(200)
+            assertEquals(listOf(Tab.Map to 1f), look)
+            assertTrue(layers.inUse(layers.picked))
+        }
+
+    @Test
+    fun backWhileTheMapGetsReadyLeavesItsSheetAloneAndReturnsToTheScreenStillSeen() = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        var trail by mutableStateOf(TabTrail().to(Tab.Buses))
+        val layers = TabLayers(Tab.Buses)
+        val closed = mutableListOf<Tab>()
+        val nothingElse =
+            object : HostDefaultProvider {
+                @Suppress("UNCHECKED_CAST") override fun <T> getHostDefault(key: HostDefaultKey<T>): T = null as T
+            }
+        val phone =
+            object : OnBackPressedDispatcherOwner {
+                override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+                override val onBackPressedDispatcher = OnBackPressedDispatcher {}
+            }
+        val composition = Composition(NoApplier(), recomposer)
+        composition.setContent {
+            CompositionLocalProvider(
+                LocalHostDefaultProvider provides nothingElse,
+                LocalOnBackPressedDispatcherOwner provides phone,
+                LocalLifecycleOwner provides phone,
+            ) {
+                BackHandler { trail = trail.back() }
+                layers.Each { layer -> BackHandler(enabled = LocalTabInUse.current) { closed += layer.tab } }
+            }
+        }
+        suspend fun settle() =
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+        suspend fun goTo(tab: Tab) {
+            trail = trail.to(tab)
+            layers.pick(tab)
+            settle()
+        }
+        suspend fun back() {
+            phone.onBackPressedDispatcher.onBackPressed()
+            settle()
+        }
+        settle()
+        goTo(Tab.Map)
+        back()
+        assertEquals("nothing unseen is closed", emptyList<Tab>(), closed)
+        assertEquals("the tab still seen", Tab.Buses, trail.tab)
+        goTo(Tab.Buses)
+        goTo(Tab.Map)
+        layers.picked.drawn()
+        settle()
+        back()
+        assertEquals("the map has the screen", listOf(Tab.Map), closed)
+        composition.dispose()
+        recomposer.cancel()
+        running.cancelAndJoin()
+    }
 
     private class NoApplier : AbstractApplier<Any>(Any()) {
         override fun insertTopDown(index: Int, instance: Any) {}

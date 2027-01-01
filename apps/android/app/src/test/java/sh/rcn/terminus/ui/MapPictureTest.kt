@@ -8,6 +8,12 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -17,6 +23,7 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -213,6 +220,164 @@ class MapPictureTest {
         composition.dispose()
         recomposer.cancel()
         running.cancelAndJoin()
+    }
+
+    private val streets = """{"sources": {"protomaps": {"url": "pmtiles://file:///campus.pmtiles"}}}"""
+    private val plain = """{"sources": {}}"""
+
+    private class OpenMap(val frames: MutableSharedFlow<MapFrame>, val style: MutableState<String>, val inUse: MutableState<Boolean>) {
+        val pictures = MapPicture<String>()
+        var ready = 0
+        var seen: String? = null
+        var hasDrawn = false
+        lateinit var turn: suspend () -> Unit
+
+        suspend fun draws(style: String, whole: Boolean = true, draws: Long = 9) {
+            frames.emit(MapFrame(style, draws, whole))
+            turn()
+        }
+
+        suspend fun leaves() {
+            inUse.value = false
+            turn()
+        }
+    }
+
+    private fun onMap(style: String, kept: String? = null, then: suspend OpenMap.() -> Unit): Unit = runBlocking {
+        val clock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + clock)
+        val running = launch(clock, CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
+        val map = OpenMap(MutableSharedFlow(), mutableStateOf(style), mutableStateOf(true))
+        val look = { ui.copy(style = map.style.value).look(window) }
+        kept?.let { map.pictures.keep(look(), it) }
+        val composition = Composition(NoApplier(), recomposer)
+        composition.setContent {
+            CompositionLocalProvider(LocalTabInUse provides map.inUse.value, LocalTabDrawn provides { map.ready++ }) {
+                map.seen = map.pictures.whileDrawing("the map", look(), map.frames, still = { true }, take = { "as left" })
+                map.hasDrawn = map.frames.hasDrawn("the map")
+            }
+        }
+        map.turn = {
+            repeat(5) {
+                Snapshot.sendApplyNotifications()
+                repeat(5) { yield() }
+                clock.sendFrame(it * 16_000_000L)
+                repeat(5) { yield() }
+            }
+        }
+        map.turn()
+        map.then()
+        composition.dispose()
+        recomposer.cancel()
+        running.cancelAndJoin()
+    }
+
+    @Test
+    fun aMapWithoutStreetsIsNotReadyAndLeavesNoPicture() =
+        onMap(plain) {
+            draws(plain)
+            assertEquals("the last tab stays until the limit", 0, ready)
+            leaves()
+            assertFalse(pictures.held)
+        }
+
+    @Test
+    fun aMapSaysItIsLoadingUntilItsLinesAreDrawn() =
+        onMap(plain) {
+            draws(plain, draws = 1)
+            assertFalse("only its background", hasDrawn)
+            draws(plain)
+            assertTrue(hasDrawn)
+        }
+
+    @Test
+    fun aMapIsReadyOnceItsStreetsAreDrawnAndLeavesAPicture() =
+        onMap(streets) {
+            draws(streets, whole = false)
+            assertEquals(0, ready)
+            draws(streets)
+            assertEquals(1, ready)
+            assertFalse(pictures.held)
+            leaves()
+            assertEquals("as left", pictures.latest)
+        }
+
+    @Test
+    fun streetsThatArriveLaterMakeTheMapReady() =
+        onMap(plain) {
+            draws(plain)
+            style.value = streets
+            turn()
+            draws(plain)
+            assertEquals("a frame of the map before them", 0, ready)
+            draws(streets)
+            assertEquals(1, ready)
+            leaves()
+            assertTrue(pictures.held)
+        }
+
+    @Test
+    fun aChangeOfThemeOrLanguageLeavesNoPictureUntilTheMapHasDrawnInIt() {
+        val dark = "$streets "
+        onMap(streets) {
+            draws(streets)
+            style.value = dark
+            turn()
+            leaves()
+            assertFalse(pictures.held)
+        }
+        onMap(streets) {
+            draws(streets)
+            style.value = dark
+            turn()
+            draws(dark)
+            leaves()
+            assertTrue(pictures.held)
+        }
+    }
+
+    @Test
+    fun aKeptPictureIsShownAtOnceAndGoesWhenTheStreetsAreDrawn() =
+        onMap(streets, kept = "D2 in view") {
+            assertEquals(1 to "D2 in view", ready to seen)
+            draws(streets, whole = false)
+            assertEquals("D2 in view", seen)
+            draws(streets)
+            assertNull(seen)
+            assertFalse(pictures.held)
+        }
+
+    private fun touch(type: PointerEventType, pressed: Boolean, was: Boolean) =
+        PointerEvent(
+                listOf(
+                    PointerInputChange(
+                        id = PointerId(1),
+                        uptimeMillis = 16,
+                        position = Offset(40f, 40f),
+                        pressed = pressed,
+                        previousUptimeMillis = 0,
+                        previousPosition = Offset(20f, 20f),
+                        previousPressed = was,
+                        isInitiallyConsumed = false,
+                    )
+                )
+            )
+            .also { assertEquals(type, it.type) }
+
+    @Test
+    fun thePictureTakesEveryTouchOnTheMapUnderIt() {
+        val node = TouchesTaken()
+        for (event in
+            listOf(
+                touch(PointerEventType.Press, pressed = true, was = false),
+                touch(PointerEventType.Move, pressed = true, was = true),
+                touch(PointerEventType.Release, pressed = false, was = true),
+            )) {
+            node.onPointerEvent(event, PointerEventPass.Initial, window)
+            assertFalse("the controls over it have it first", event.changes.any { it.isConsumed })
+            node.onPointerEvent(event, PointerEventPass.Main, window)
+            assertTrue("${event.type}", event.changes.all { it.isConsumed })
+        }
     }
 
     @Test

@@ -922,7 +922,7 @@ internal object StatusSky {
 internal fun NightStatusBar(night: Boolean, sky: Color) {
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
-    if (view.isInEditMode || !LocalTabCurrent.current) return
+    if (view.isInEditMode || !LocalTabInFront.current) return
     DisposableEffect(night, dark, sky) {
         val me = Any()
         statusOwner = me

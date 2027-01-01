@@ -1,6 +1,7 @@
 package sh.rcn.terminus.phone
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,23 @@ class MapStopTest {
         map.openStop("UTOWN")
         assertNull(map.state.value.board)
         assertEquals(MapSheet.Stop("UTOWN"), map.state.value.sheet)
+    }
+
+    @Test
+    fun aMapThatFailedHasNotFailedAgainWhileItIsAskedForAgain() = map { map ->
+        fun offline() {
+            while (Net.open().isNotEmpty()) {
+                Net.open().first().disconnect()
+                Net.settle()
+            }
+        }
+        repeat(2) {
+            map.open(dark = false, zh = false)
+            Net.settle()
+            assertFalse("asked for, not answered", map.state.value.failed)
+            offline()
+            assertTrue(map.state.value.failed)
+        }
     }
 
     private val MapViewModel.ui

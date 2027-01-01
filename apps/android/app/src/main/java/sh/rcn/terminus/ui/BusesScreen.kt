@@ -188,7 +188,7 @@ internal fun BusesScreen(
     var query by key(state.homeId) { rememberSaveable { mutableStateOf("") } }
     LaunchedEffect(Unit) { if (state.onPageFrom(previousTab)) query = "" }
     val wide = windowWidth() == Width.Wide
-    val nearbyActive = state.section == BusSection.Nearby && query.isBlank() && (wide || state.stack.isEmpty()) && LocalTabCurrent.current
+    val nearbyActive = state.section == BusSection.Nearby && query.isBlank() && (wide || state.stack.isEmpty()) && LocalTabInUse.current
     val location = rememberNearbyLocation(main, nearbyActive)
     val open = (state.stack.lastOrNull() as? BusRoute.Stop)?.code?.takeIf { wide }
     SideEffect { vm.openStop = open }
@@ -244,7 +244,7 @@ internal fun BusesScreen(
             }
         }
     }
-    BackHandler(enabled = query.isNotEmpty() && LocalTabCurrent.current) {
+    BackHandler(enabled = query.isNotEmpty() && LocalTabInUse.current) {
         query = ""
         focus.clearFocus()
     }
@@ -316,7 +316,7 @@ private fun Home(
         onQuery("")
         focus.clearFocus()
     }
-    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty() && LocalTabCurrent.current, onBack = clear)
+    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty() && LocalTabInUse.current, onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
     val near = state.section == BusSection.Nearby
     val services = state.section == BusSection.Services
