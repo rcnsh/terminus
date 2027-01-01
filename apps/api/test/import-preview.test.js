@@ -918,11 +918,12 @@ test('an online class with teaching weeks the profile cannot hold is reported, a
   assert.match((await w.preview('FE5214=TUT:1')).error, /teaching weeks NUSMods gives for FE5214 cannot be read/);
 });
 
+const many = (n, venue, day) =>
+  Array.from({ length: n }, (_, i) =>
+    row('Workshop', day, String(800 + Math.floor(i / 12) * 100 + (i % 12) * 5).padStart(4, '0'), venue, { weeks: [1] }),
+  );
+
 test('online classes count towards the 100, after every trip and every class that needs a stop', async () => {
-  const many = (n, venue, day) =>
-    Array.from({ length: n }, (_, i) =>
-      row('Workshop', day, String(800 + Math.floor(i / 12) * 100 + (i % 12) * 5).padStart(4, '0'), venue, { weeks: [1] }),
-    );
   const w = await world();
   w.modules.BIG1000 = mod(many(120, 'E-Learn_A', 'Friday'));
   const all = await w.preview('BIG1000=WS:1');
@@ -937,6 +938,45 @@ test('online classes count towards the 100, after every trip and every class tha
   assert.ok(group(p, 'dropped').classes.every((c) => c.where === 'Online'));
   const { profile } = await mixed.import('BIG1000=WS:1');
   assert.deepEqual([profile.trips.length, profile.unresolved.length, profile.listOnly.length], [50, 40, 10]);
+});
+
+test('no online class is saved while a class that needs a stop is left out', async () => {
+  const w = await world();
+  w.modules.BIG1000 = mod([...many(90, 'LT19', 'Tuesday'), ...many(20, 'E-Hybrid_A', 'Friday'), ...many(30, 'E-Learn_A', 'Monday')]);
+  const p = await w.preview('BIG1000=WS:1');
+  assert.deepEqual([kinds(p), inLink(p)], [['dropped 40', 'added 90', 'needsStop 10'], 140]);
+  const { profile } = await w.import('BIG1000=WS:1');
+  assert.deepEqual([profile.trips.length, profile.unresolved.length, profile.listOnly.length], [90, 10, 0]);
+});
+
+test('an online and a TBA lesson at the same time are each compared with themselves', async () => {
+  const w = await world();
+  const tba = (weeks) => row('Seminar-Style Module Class', 'Tuesday', '1400', 'TBA', { weeks });
+  w.modules.FE5214 = mod([tba([1, 3]), online('Tuesday', { weeks: [2, 4] })]);
+  await w.import('FE5214=SEM:1,TUT:1');
+  w.modules.FE5214 = mod([online('Tuesday', { weeks: [2, 4, 6] }), tba([1, 3, 5])]);
+  const p = await w.preview('FE5214=TUT:1,SEM:1');
+  assert.deepEqual(
+    [kinds(p), classesIn(p, 'online'), classesIn(p, 'venueTba')],
+    [
+      ['online 1', 'venueTba 1'],
+      ['FE5214 | Tue 14:00–16:00 | Online | In different weeks'],
+      ['FE5214 | Tue 14:00–16:00 | Venue TBA | In different weeks'],
+    ],
+  );
+});
+
+test('a TBA class that goes online and no longer fits is shown as removed as well as left out', async () => {
+  const w = await world();
+  w.modules.BIG1000 = mod([...many(99, 'LT19', 'Tuesday'), seminar('Friday', 'TBA')]);
+  await w.import('BIG1000=WS:1,SEM:1');
+  w.modules.BIG1000 = mod([...many(100, 'LT19', 'Tuesday'), seminar('Friday', 'E-Learn_A')]);
+  const p = await w.preview('BIG1000=WS:1,SEM:1');
+  assert.deepEqual(kinds(p), ['dropped 1', 'removed 1', 'added 1', 'kept 99']);
+  assert.deepEqual(
+    [classesIn(p, 'dropped'), classesIn(p, 'removed')],
+    [['BIG1000 | Fri 10:00–12:00 | Online'], ['BIG1000 | Fri 10:00–12:00 | Venue TBA']],
+  );
 });
 
 test('when the profile is nearly full, online classes give way and the trips are still saved', async () => {

@@ -824,8 +824,10 @@ export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: 
 
 export function restLabel(profile: Profile, nowMs: number, h12 = false): string {
   const r = restSide(profile, nowMs);
-  if (r?.side === 'before' && classesOn(profile, nowMs).length) return m().dayStarts(clockMin(r.startMin, h12));
-  return m().doneForToday;
+  const hasClasses = classesOn(profile, nowMs).length > 0;
+  if (r?.side === 'before' && hasClasses) return m().dayStarts(clockMin(r.startMin, h12));
+  if (listOnlyEndsMin(profile, nowMs) === null) return m().doneForToday;
+  return hasClasses ? m().noMoreTripsToday : m().noTripsToday;
 }
 
 const LOOKAHEAD_DAYS = 120;

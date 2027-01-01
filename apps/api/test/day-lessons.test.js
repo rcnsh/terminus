@@ -395,19 +395,23 @@ test('with an online class still to come in the evening the day is not done, unt
   const evening = { ...ONLINE, arriveByMin: 1140, endMin: 1260 };
   const plain = await (await student({}, at(THU, '18:30'))).next(ON_CAMPUS);
   const s = await student({ listOnly: [evening] }, at(THU, '00:30'));
-  assert.equal((await s.next()).label, 'No campus trips today');
+  const words = ({ mode, label, card }) => [mode, label, card.glance, card.line];
+  const none = ['rest', 'No campus trips today', 'No trips', 'No campus trips today · Next: CS1010S @ COM3, Monday 10:00'];
+  assert.deepEqual(words(await s.next()), none);
   s.to(at(THU, '18:30'));
   const a = await s.next();
-  assert.deepEqual([a.mode, a.label, a.refreshAt], ['free', 'No campus trips today', '2026-08-27T13:00:00Z']);
+  assert.deepEqual([words(a), a.refreshAt], [none, '2026-08-27T13:00:00Z']);
   assert.equal((await s.day()).dayEnd, '2026-08-27T13:00:00Z');
   const home = await s.next(ON_CAMPUS);
   assert.deepEqual([home.dest.why, home], ['home', plain], 'the way home is the same');
   s.to(at(THU, '21:00'));
-  assert.equal((await s.next()).label, 'Done for today');
+  assert.deepEqual(words(await s.next()).slice(0, 3), ['rest', 'Done for today', 'Done today']);
   const after = await student({ trips: [thursday(600)], listOnly: [evening] }, at(THU, '18:30'));
-  assert.equal((await after.next()).label, 'No more campus trips today');
+  const later = await after.next();
+  assert.deepEqual(words(later).slice(0, 3), ['rest', 'No more campus trips today', 'No trips']);
+  assert.equal(later.card.upcoming.title, 'CS2030 at 10:00');
   const before = await student({ trips: [thursday(600)], listOnly: [evening] }, at(THU, '05:00'));
-  assert.equal((await before.next()).label, 'Day starts 06:00');
+  assert.deepEqual(words(await before.next()).slice(0, 3), ['rest', 'Day starts 06:00', 'From 06:00']);
 });
 
 test('a timetable with nothing but online classes is a timetable', async () => {

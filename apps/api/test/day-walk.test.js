@@ -122,7 +122,10 @@ test('whenever a plan changes only because time passed, every earlier answer sai
   assert.deepEqual(late, []);
 });
 
-test('an online class changes no trip, way home, origin or wake, and only keeps a day without trips from being called done', async () => {
+const WORDS_AND_TIMES = ['label', 'detail', 'refreshAt', 'title', 'line', 'glance', 'staleAt', 'nextChangeAt'];
+const withoutWords = (body) => JSON.parse(JSON.stringify(body, (key, value) => (WORDS_AND_TIMES.includes(key) ? undefined : value)));
+
+test('an online class changes no trip, way home, origin, mode or wake, and only keeps a day from being called done', async () => {
   const env = { TRIPS: {}, VAPID_PRIVATE_KEY: 'x' };
   const wrong = [];
   let kept = 0;
@@ -138,8 +141,13 @@ test('an online class changes no trip, way home, origin or wake, and only keeps 
       if (with_.wakeAt !== without.wakeAt || with_.trip.key !== without.trip.key) wrong.push(`${name}: ${clock(at(minute))} wake or trip`);
       assert.deepEqual(with_.update, without.update, name);
       const isEmpty = without.body.mode === 'free' && without.body.label === 'No timetable yet';
-      if (without.body.mode === 'rest' && with_.body.mode === 'free' && minute < last) kept++;
-      else if (!isEmpty && JSON.stringify(with_.body) !== JSON.stringify(without.body)) {
+      const isListedAhead = without.body.label === 'Done for today' && minute < last;
+      if (isListedAhead) {
+        assert.match(with_.body.label, /^No (more )?campus trips today$/, name);
+        assert.deepEqual(withoutWords(with_.body), withoutWords(without.body), name);
+        if (rider.profile.manual.length) assert.equal(with_.body.detail, without.body.detail, name);
+        kept++;
+      } else if (!isEmpty && JSON.stringify(with_.body) !== JSON.stringify(without.body)) {
         const [a, b] = [with_.body, without.body];
         const isOnlyEmptyText = !plain.profile.manual.length && a.mode === b.mode && a.label === b.label;
         if (!isOnlyEmptyText) wrong.push(`${name}: ${clock(at(minute))} "${b.label}" to "${a.label}"`);

@@ -748,7 +748,7 @@ function phaseFields(
   let glance = timedAt(a) ? `${a.label.split(' · ')[0]} ${short(a.departsAt!, roughly(a))}` : (walk ?? a.label.replace(' · ', ' '));
   if (card.kind === 'rest') {
     const from = slotOf(a.label, m().dayStarts);
-    glance = from ? m().fromGlance(compact(from)) : m().doneToday;
+    glance = from ? m().fromGlance(compact(from)) : a.label === m().doneForToday ? m().doneToday : m().noTrips;
   }
   if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noTrips;
   if (a.needsStop) {

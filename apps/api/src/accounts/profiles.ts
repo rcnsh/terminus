@@ -45,6 +45,11 @@ export function pinnable(graph: Graph): (code: string) => boolean {
   return (c) => idx.byCode.has(c) || pub.byCode.has(c);
 }
 
+function readable<T>(rows: unknown, read: (rows: unknown) => T[] | null): T[] {
+  const good = (Array.isArray(rows) ? rows : []).filter((row) => read([row]));
+  return read(good.slice(0, PROFILE_LIMITS.trips)) ?? [];
+}
+
 export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnable: (code: string) => boolean = ok): Profile {
   const minute = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 24 * 60;
   const hours = minute(p.dayStartMin) && minute(p.dayEndMin) && p.dayStartMin < p.dayEndMin;
@@ -67,8 +72,8 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
     home: homeStops.length ? { stops: homeStops, residence: homeResidence(homeStops, p.home?.residence) } : null,
     trips: (p.trips ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     manual: (p.manual ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
-    unresolved: venueChoices(p.unresolved) ?? [],
-    listOnly: listOnlyRows(p.listOnly) ?? [],
+    unresolved: readable(p.unresolved, venueChoices),
+    listOnly: readable(p.listOnly, listOnlyRows),
     places,
     usual: (Array.isArray(p.usual) ? p.usual : []).filter(
       (u) => placeKeys.has(u.place) && Number.isInteger(u.day) && u.day >= 0 && u.day <= 6 && minute(u.atMin),

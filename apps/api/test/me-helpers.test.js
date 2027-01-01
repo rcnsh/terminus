@@ -79,6 +79,15 @@ test('online classes survive a repair of the rest of the profile, and damaged on
   const trips = [{ day: 1, arriveByMin: 600, to: 'GONE', label: 'CS1010S @ GONE', venue: '' }];
   const repaired = salvageProfile({ trips, listOnly }, ok);
   assert.deepEqual([repaired.trips, repaired.listOnly], [[], listOnly]);
-  assert.deepEqual(salvageProfile({ trips, listOnly: [{ ...listOnly[0], day: 9 }] }, ok).listOnly, []);
+  const damaged = [null, { ...listOnly[0], day: 9 }, { ...listOnly[0], kind: 'hologram' }];
+  assert.deepEqual(salvageProfile({ trips, listOnly: [...damaged, ...listOnly] }, ok).listOnly, listOnly);
+  assert.deepEqual(salvageProfile({ trips, listOnly: damaged }, ok).listOnly, []);
+  assert.deepEqual(salvageProfile({ trips, listOnly: 'x' }, ok).listOnly, []);
   assert.deepEqual(salvageProfile({ trips }, ok).listOnly, []);
+});
+
+test('one damaged class that needs a stop does not take the others with it in a repair', () => {
+  const seminar = { module: 'CS1010S', venue: 'E-Hybrid_B', day: 2, arriveByMin: 840, endMin: 960, weeks: [1, 3], skipped: true };
+  const repaired = salvageProfile({ trips: [], unresolved: [{ ...seminar, day: 9 }, seminar] }, ok);
+  assert.deepEqual(repaired.unresolved, [seminar]);
 });
