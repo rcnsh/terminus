@@ -123,6 +123,14 @@ function refuse(input, message) {
   input.reportValidity();
 }
 
+function showAboveBar(first, last) {
+  const bar = document.querySelector('.peek, .tabbar')?.getBoundingClientRect().top;
+  const edge = bar > 0 ? bar : window.innerHeight;
+  const { top } = first.getBoundingClientRect();
+  const { bottom } = last.getBoundingClientRect();
+  if (top <= -1 || bottom >= edge + 1) window.scrollBy(0, Math.max((top + bottom - edge) / 2, bottom - edge));
+}
+
 function Field({ id, label, sub, children }) {
   return html`
     <div class="field">
@@ -831,6 +839,7 @@ function AddClass() {
   const isTooSoon = Boolean(start && end) && toMin(end) <= toMin(start);
   const isTooLate = end === null && Boolean(start) && nextEnd === null;
   const endBox = useRef(null);
+  const note = useRef(null);
   const nameBox = useRef(null);
   const form = useRef(null);
   useEffect(() => {
@@ -842,7 +851,10 @@ function AddClass() {
     if (!to) return refuse(where.current.input, t('Pick a stop, building or room from the list'));
     const a = toMin(start);
     const b = toMin(end);
-    if (isTooSoon) return endBox.current.focus();
+    if (isTooSoon) {
+      endBox.current.focus({ preventScroll: true });
+      return showAboveBar(endBox.current.parentElement, note.current);
+    }
     if (!label.trim()) return refuse(nameBox.current, t('Enter a name'));
     edit((x) => x.manual.push({ day: Number(day), arriveByMin: a, ...(b ? { endMin: b } : {}), to, label: label.trim(), venue: '' }));
     setStart('');
@@ -874,7 +886,7 @@ function AddClass() {
             ) => setEnd(e.currentTarget.value)} />`
           }
         </div>
-        <p class=${isTooSoon ? 'wide form-error' : isTooLate ? 'wide hint' : 'sr-only'} id="class-end-error" role="status">${
+        <p class=${isTooSoon ? 'wide form-error' : isTooLate ? 'wide hint' : 'sr-only'} id="class-end-error" role="status" ref=${note}>${
           isTooSoon ? t('It has to end after it starts.') : isTooLate ? t("There's no later time that day.") : ''
         }</p>
         <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} ref=${nameBox} value=${label} onInput=${(

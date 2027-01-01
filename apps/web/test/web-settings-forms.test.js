@@ -769,6 +769,38 @@ test('Add goes to an end that is too early without a bubble, and every other ref
   assert.deepEqual(profile.get().manual, []);
 });
 
+for (const [name, bar, [top, bottom], moved] of [
+  ['under the widget bar', { cls: 'peek', top: 290 }, [200, 400], 155],
+  ['under the tab bar', { cls: 'tabbar', top: 500 }, [301, 501], 151],
+  ['above the window', { cls: 'peek', top: 290 }, [-300, -100], -345],
+  ['taller than the space above the bar', { cls: 'peek', top: 90 }, [0, 200], 110],
+  ['just above the bar', { cls: 'peek', top: 290 }, [90, 290], null],
+  ['cut by less than a pixel', { cls: 'peek', top: 290 }, [-0.4, 290.4], null],
+  ['beside the tabs of a wide window', { cls: 'tabbar', top: 0 }, [200, 400], null],
+  ['below a wide window', { cls: 'peek', top: 0 }, [400, 600], 216],
+  ['below a window with no bar', null, [400, 600], 216],
+])
+  test(`Add brings an early end and the words about it into view, and moves nothing when they are (${name})`, async () => {
+    const form = await addForm('12:00');
+    await click(form.ends());
+    await form.type('start', '14:00');
+    form.end().parentElement.getBoundingClientRect = () => ({ top });
+    form.note().getBoundingClientRect = () => ({ bottom });
+    const moves = [];
+    form.end().focus = (options) => moves.push(options);
+    const el = bar && Object.assign(document.createElement('div'), { className: bar.cls, getBoundingClientRect: () => ({ top: bar.top }) });
+    if (el) root.before(el);
+    const { scrollBy, innerHeight } = window;
+    Object.assign(window, { innerHeight: 568, scrollBy: (_, y) => moves.push(y) });
+    try {
+      await form.add();
+      assert.deepEqual(moves, [{ preventScroll: true }, ...(moved === null ? [] : [moved])]);
+    } finally {
+      Object.assign(window, { innerHeight, scrollBy });
+      el?.replaceWith();
+    }
+  });
+
 test('a class at the last minute of the day can have no end, and the form says why', async () => {
   const form = await addForm();
   assert.deepEqual([form.ends().disabled, form.note().textContent], [true, '']);
