@@ -52,7 +52,12 @@ internal fun FoldChevron(open: Boolean) {
 
 @Composable
 internal fun NusmodsImport(profile: ProfileDoc, state: AccountState, account: AccountViewModel) {
-    var link by rememberSaveable(state.sharedLink) { mutableStateOf(state.sharedLink ?: profile.share.orEmpty()) }
+    var shared by rememberSaveable { mutableStateOf(state.sharedLink) }
+    var link by rememberSaveable { mutableStateOf(state.sharedLink ?: profile.share.orEmpty()) }
+    if (shared != state.sharedLink) {
+        shared = state.sharedLink
+        link = state.sharedLink ?: profile.share.orEmpty()
+    }
     var changing by rememberSaveable { mutableStateOf(false) }
     val result = state.imported
     var seen by remember { mutableStateOf(result) }
