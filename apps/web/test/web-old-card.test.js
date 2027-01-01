@@ -85,7 +85,7 @@ const held = () => document.querySelectorAll('#tab-now .widget.old .sk-card .pt'
 
 for (const [name, title, points] of [
   ['class-bus', 'R2 · 09:06', 3],
-  ['class-walk', 'Walk · 3 min', 2],
+  ['class-walk', 'Next class · CS2030 @ COM1', 2],
   ['change-class', 'R2 · 09:06', 4],
   ['riding', 'On the R2', 3],
   ['assumed-riding', 'On the D2', 3],

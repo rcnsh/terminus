@@ -627,6 +627,7 @@ export interface NextTrip {
   fromVenue: string | null;
   fromWalkS?: number;
   walkAllS?: number;
+  walkTo?: string;
 }
 
 export const LATE_GRACE_MIN = 15;
@@ -678,7 +679,7 @@ export function classOrigin(profile: Profile, prev: TimetableClass | undefined, 
   const plan = state.plans?.[classKey(trip)];
   if (plan?.walkAllS !== undefined) {
     const walkAllS = plan.walkByPaceS?.[profile.walkPace] ?? plan.walkAllS;
-    return { from: plan.stopCode ?? null, fromVenue: null, walkAllS };
+    return { from: plan.stopCode ?? null, fromVenue: null, walkAllS, walkTo: plan.walkTo };
   }
   const atHomeStop = !fromRoom && plan?.walkS === 0 && homeAfter(prev, state);
   const homeDestination = trip.place && profile.home?.stops.includes(trip.to);

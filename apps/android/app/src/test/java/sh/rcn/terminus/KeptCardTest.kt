@@ -47,10 +47,11 @@ class KeptCardTest {
         val answers = names.filter { json(it).has("mode") }.map { it to NextAnswer.parse(json(it)) }
         assertTrue(answers.any { it.second.card?.ride != null } && answers.any { it.second.arrived } && answers.any { it.second.isFree })
         for ((name, answer) in answers) {
-            val aged = KeptCard.aged(answer)
+            val aged = KeptCard.aged(answer, KeptCard.oldFrom(answer, at(answer.asOf)))
             val card = aged.card!!
-            assertEquals(name, answer.title, aged.title)
-            assertEquals(name, answer.card!!.heading, card.heading)
+            val walks = answer.card!!.onFoot != null
+            assertEquals(name, if (walks) answer.card.heading else answer.title, aged.title)
+            assertEquals(name, answer.card.heading.takeUnless { walks }, card.heading)
             assertEquals(name, answer.card.actions, card.actions)
             assertEquals(name, "", aged.detail)
             assertNull(name, card.compare)
@@ -68,6 +69,34 @@ class KeptCardTest {
                 )
             assertEquals(name, emptyList<Any>(), current.filterNotNull())
         }
+    }
+
+    @Test
+    fun anOldCardKeepsTheWalkAndLeadsWithWhereItGoes() {
+        for (name in listOf("after-last-bus", "zh/after-last-bus", "walk-no-position", "class-walk")) {
+            val answer = NextAnswer.parse(json(name))
+            val aged = KeptCard.aged(answer, answer.card!!.staleAtMs!!)
+            assertEquals(name, answer.card.onFoot, aged.card!!.onFoot)
+            assertEquals(name, answer.card.walkTo, aged.card.walkTo)
+            assertEquals(name, answer.card.heading, aged.title)
+            assertNull(name, aged.card.heading)
+        }
+        assertEquals("Heading home", KeptCard.aged(NextAnswer.parse(json("after-last-bus")), 0).title)
+    }
+
+    @Test
+    fun theWalkGoesOnceItsClassIsWellUnderWayOrTheDayIsOver() {
+        val lesson = NextAnswer.parse(json("class-walk"))
+        val over = lesson.classAtMs!! + OfflineDay.CLASS_GRACE_MS
+        assertNotNull(KeptCard.aged(lesson, over - 1).card!!.onFoot)
+        val gone = KeptCard.aged(lesson, over).card!!
+        assertNull(gone.onFoot)
+        assertNull("nor the button for a bus stop", gone.walkTo)
+        val home = NextAnswer.parse(json("after-last-bus"))
+        val midnight = at("2026-08-27T16:00:00Z")
+        assertNotNull(KeptCard.aged(home, midnight - 1).card!!.onFoot)
+        assertNull(KeptCard.aged(home, midnight).card!!.onFoot)
+        assertEquals("a bus keeps its stop", classBus.card!!.walkTo, KeptCard.aged(classBus, staleAt).card!!.walkTo)
     }
 
     @Test

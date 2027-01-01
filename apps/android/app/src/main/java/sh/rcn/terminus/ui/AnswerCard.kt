@@ -1,6 +1,5 @@
 package sh.rcn.terminus.ui
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +79,14 @@ internal fun AnswerCard(
     onChooseStop: (Lesson) -> Unit = {},
     coming: NextAnswer? = null,
 ) {
-    val answer = if (old) given?.let(KeptCard::aged) else given
+    val now by
+        produceState(ServerClock.now(), old) {
+            while (old) {
+                value = ServerClock.now()
+                delay(15_000)
+            }
+        }
+    val answer = if (old) given?.let { KeptCard.aged(it, now) } else given
     val aged = if (old) stringResource(if (failed) R.string.a11y_old else R.string.updating_times) else null
     Box {
         Spoken.announcement(answer.takeIf { !old })?.let { said ->
@@ -251,7 +257,8 @@ internal fun Actions(
     busy: Boolean,
     turn: Int = 1,
 ) {
-    val walkTo = answer.card?.walkTo
+    WalkButton(answer.card, turn)
+    val walkTo = answer.card?.takeIf { it.onFoot == null }?.walkTo
     val all = answer.card?.actions.orEmpty()
     val skips = all.filter { it.id == "skipped" || it.id == "away" }.takeIf { walkTo != null || it.size > 1 }.orEmpty()
     val actions = all - skips.toSet()
@@ -259,7 +266,7 @@ internal fun Actions(
         val ctx = LocalContext.current
         Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, to.mapsUri())) } },
+                onClick = { ctx.openWalkingOrSay(to) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.directions_to, to.name), maxLines = 2, overflow = TextOverflow.Ellipsis)

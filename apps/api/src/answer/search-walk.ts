@@ -2,11 +2,25 @@ import type { Dest } from './next.ts';
 import type { Stop } from '../types.ts';
 import { WALK } from '../config.ts';
 import { MAX_VENUE_WALK_S, type Profile } from '../timetable/profile.ts';
-import { venueAt, venueBuilding, venueStops } from '../timetable/nusmods.ts';
+import { venueAt, venueBuilding, venueName, venueStops } from '../timetable/nusmods.ts';
 import { landmark, landmarkAt } from './landmarks.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { footM, stopFootM } from './walk.ts';
+import { shortStop } from './format.ts';
+
+export interface StopPoint {
+  code: string;
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+export interface WalkEnd {
+  name: string;
+  stop: StopPoint;
+  at: { lat: number; lon: number } | null;
+}
 
 function endpoint(code: string, venue?: string | null) {
   const room = venue ? venueStops(venue) : null;
@@ -47,6 +61,21 @@ function distance(from: End, to: End, speed: number) {
   return first + stopFootM(from.stop, to.stop) + last;
 }
 
+export function walkEnd(to: string, typedVenue: string | null | undefined, stopCode = to): WalkEnd | undefined {
+  const venue = typedVenue && venueStops(typedVenue) ? typedVenue : null;
+  const place = landmark(to);
+  const end = endpoint(venue || place ? to : stopCode, venue);
+  if (!end) return undefined;
+  const { at } = end;
+  const { code, lat, lon } = end.stop;
+  const stop = { code, name: shortStop(end.stop.name), lat, lon };
+  return {
+    name: venue ? venueName(venue) : (place?.name ?? stop.name),
+    stop,
+    at: at && { lat: at.lat, lon: at.lon },
+  };
+}
+
 export function searchWalk(dest: Dest, speed: number, profile: Profile) {
   if (!dest.from) return null;
   const from = endpoint(dest.from, dest.fromVenue);
@@ -62,6 +91,5 @@ export function searchWalk(dest: Dest, speed: number, profile: Profile) {
   const s = (walkS || (from.walks && to.walks ? 60 : 0)) + (dest.fromHome ? profile.homeWalkMin * 60 : 0);
   if (!s) return null;
   const name = dest.venue || dest.label;
-  const target = to.at ? { name, lat: to.at.lat, lon: to.at.lon } : null;
-  return { s, stop: from.stop, name, target };
+  return { s, stop: from.stop, name };
 }

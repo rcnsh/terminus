@@ -154,7 +154,7 @@ export async function dayPlan(
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
     const fromHome = status === 'next' && homeHere;
-    const { from, fromVenue, fromWalkS, walkAllS } = fromHome
+    const { from, fromVenue, fromWalkS, walkAllS, walkTo } = fromHome
       ? { from: homeStop, fromVenue: null, fromWalkS: undefined }
       : classOrigin(profile, prev, state, c);
     const item: DayTrip = {
@@ -173,7 +173,7 @@ export async function dayPlan(
       venue: c.venue || undefined,
       removable: !done && (!state.done.has(key) || day?.trips[key]?.provisional === true),
     };
-    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue, fromWalkS, walkAllS };
+    const dest: Dest = { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue, fromWalkS, walkAllS, walkTo };
     const plan = status === 'next' ? state.plans?.[key] : undefined;
     const step = day?.steps?.[key] ? { trip: key, target: day.steps[key] } : undefined;
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);

@@ -5,9 +5,11 @@ import androidx.annotation.StringRes
 object JourneyText {
     fun leaveIn(answer: NextAnswer, journey: Journey, now: Long): String {
         if (answer.card?.phase == "waiting") return answer.leaveHeadline(now) ?: L.s(R.string.leave_now)
-        val left = secondsToLeave(answer, journey, now) ?: return L.s(R.string.leave_now)
+        val left = secondsToLeave(answer, journey, now) ?: return leaveNow(answer)
         return countdown(left, R.string.leave_in_min, R.string.leave_in_min_s, R.string.leave_in_s)
     }
+
+    fun leaveNow(answer: NextAnswer): String = answer.card?.onFoot?.headline ?: L.s(R.string.leave_now)
 
     fun leaveTime(answer: NextAnswer, journey: Journey, now: Long): String? {
         val left = secondsToLeave(answer, journey, now) ?: return null

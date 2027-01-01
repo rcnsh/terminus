@@ -33,6 +33,12 @@ private func card(_ chosen: Int?, at board: String? = nil, trip: String? = nil, 
     return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
 }
 
+private func fixture(_ name: String) throws -> NextAnswer {
+    var dir = URL(fileURLWithPath: #filePath)
+    for _ in 0..<5 { dir.deleteLastPathComponent() }
+    return try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: dir.appendingPathComponent("fixtures/answers/\(name).json")))
+}
+
 private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswer {
     try JSONDecoder().decode(NextAnswer.self, from: Data(card(chosen, at: board).utf8))
 }
@@ -76,8 +82,10 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
 @Test func aCardWithNoListOrForAnotherTripEndsAChoiceMadeForItsDestination() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let (early, now, late) = (CardOrder.next(), CardOrder.next(), CardOrder.next())
-    for over in [try card(nil, isBare: true), try card(nil, trip: "another"), try card(0, trip: "another")] {
-        let over = try JSONDecoder().decode(NextAnswer.self, from: Data(over.utf8))
+    let walk = try fixture("class-walk")
+    #expect(walk.card?.onFoot != nil)
+    let others = [try card(nil, isBare: true), try card(nil, trip: "another"), try card(0, trip: "another")]
+    for over in try others.map({ try JSONDecoder().decode(NextAnswer.self, from: Data($0.utf8)) }) + [walk] {
         var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
         #expect(choice.judged(by: over) == nil)
         #expect(choice.heard(over, on: .plan, asked: late) == choice, "it is still being saved")

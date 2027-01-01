@@ -58,13 +58,27 @@
     "phase": "idle",
     "phaseText": null,
     "glance": "Walk 27 min",
-    "line": "No bus · walk 27 min · Services ended",
+    "line": "Walk 27 min · Services ended for the night",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T15:25:00Z",
     "ride": null,
     "gone": false,
-    "walkTo": null,
+    "walkTo": {
+      "name": "PGP",
+      "lat": 1.291765,
+      "lon": 103.780419
+    },
+    "onFoot": {
+      "headline": "Walk 27 min",
+      "button": "Walking directions to PGP",
+      "stop": {
+        "code": "PGP",
+        "name": "PGP",
+        "lat": 1.291765,
+        "lon": 103.780419
+      }
+    },
     "notice": null,
     "h12": false,
     "journey": {
@@ -103,7 +117,7 @@
     "upcoming": null,
     "step": null,
     "compare": null,
-    "title": "No bus · walk 27 min",
+    "title": "Walk 27 min",
     "heading": "Heading home",
     "remindAt": null
   },

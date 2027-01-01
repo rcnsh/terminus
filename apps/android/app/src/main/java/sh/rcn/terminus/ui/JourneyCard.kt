@@ -77,6 +77,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
         answer.journeyStatus(),
         answer.card?.crowd?.takeUnless { answer.isClassPlan },
         lead,
+        saysWalk = answer.card?.onFoot?.headline != null,
     )
 }
 
@@ -112,11 +113,12 @@ private fun Steps(
     status: Int?,
     crowd: String?,
     lead: @Composable () -> Unit,
+    saysWalk: Boolean,
 ) {
     SkyHead(lead = lead) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(journey.text.title, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        LeaveHead(headline, time, late)
+        LeaveHead(headline, time, late, saysWalk)
         JourneyTiming(timing, late, status, crowd)
     }
     SkyGround(roadFor(journey, now, live))
@@ -309,7 +311,7 @@ private fun RoadLine(journey: Journey, now: Long, live: Boolean) {
 }
 
 @Composable
-private fun LeaveHead(text: String, time: String?, late: Boolean) {
+private fun LeaveHead(text: String, time: String?, late: Boolean, saysWalk: Boolean) {
     val c = MaterialTheme.colorScheme
     val accent = c.primary
     val head = buildAnnotatedString {
@@ -318,7 +320,7 @@ private fun LeaveHead(text: String, time: String?, late: Boolean) {
         when {
             late -> {}
             at >= 0 -> addStyle(SpanStyle(color = accent), at, at + time!!.length)
-            time == null -> addStyle(SpanStyle(color = accent), 0, text.length)
+            time == null && !saysWalk -> addStyle(SpanStyle(color = accent), 0, text.length)
         }
     }
     Text(

@@ -147,10 +147,11 @@ struct PlainCard: View {
 
     var body: some View {
         let a = answer
+        let words = a.words(old: old)
         if !old { CardLead(answer: a, now: now).arrives(3) }
-        if let head = a.card?.heading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
+        if let head = words.heading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
         VStack(alignment: .leading, spacing: 4) {
-            Text(a.title)
+            Text(words.title)
                 .font(.system(size: 30 * scale, weight: .bold))
                 .foregroundStyle(old ? inks.muted : inks.ink)
                 .arrives(4)
@@ -314,6 +315,7 @@ struct NowGround: View {
                 CardActions(answer: a).arrives(2)
             case .journey(let a, let j):
                 JourneyGround(answer: a, journey: j, now: now).arrives(0)
+                WalkButton(answer: a).arrives(1)
                 comparison(a).arrives(1)
                 CardActions(answer: a).arrives(2)
             case .classPlan(let a):
@@ -322,6 +324,7 @@ struct NowGround: View {
             case .plain(let a, let old):
                 if !old { comparison(a).arrives(1) }
                 if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a).arrives(0) }
+                if a.walkIsAhead(at: now) { WalkButton(answer: a).arrives(1) }
                 CardActions(answer: a).arrives(2)
             }
         }
@@ -381,7 +384,7 @@ struct CardActions: View {
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }
-        let walkTo = answer.card?.walkTo
+        let walkTo = answer.card?.onFoot == nil ? answer.card?.walkTo : nil
         VStack(alignment: .leading, spacing: 8) {
             if let w = walkTo {
                 HStack(spacing: 8) {

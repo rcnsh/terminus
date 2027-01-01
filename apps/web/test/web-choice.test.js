@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import CLASS_WALK from '../../../fixtures/answers/class-walk.json' with { type: 'json' };
 import { $, CARD, DAY, NINE, cardText, drawn, openApp, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
 import { pass } from './_clock.mjs';
@@ -699,6 +700,7 @@ test('a refresh without a list keeps the one a choice is being sent from, and a 
 
 const BARE = withList(undefined);
 const ANOTHER = withList({ ...LIST, trip: 'another' });
+const WALK = { ...CLASS_WALK, dest: CARD.dest };
 for (const [ending, lands, said] of [
   ['failed', (app) => app.next().at(-1).answer(CARD), NOT_CHANGED],
   ['was not confirmed', (app) => app.next().at(-1).fails(), UNSURE],
@@ -706,6 +708,7 @@ for (const [ending, lands, said] of [
   for (const [what, card, buttons] of [
     ['without a list', BARE, 0],
     ['for another trip', ANOTHER, 1],
+    ['that is all walking', WALK, 0],
   ])
     test(`a card ${what} ends a choice that ${ending}, and its list goes`, async () => {
       const app = await comparing();

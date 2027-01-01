@@ -86,6 +86,16 @@
       "lat": 1.294431,
       "lon": 103.775217
     },
+    "onFoot": {
+      "headline": null,
+      "button": "Walking directions to COM 3",
+      "stop": {
+        "code": "COM3",
+        "name": "COM 3",
+        "lat": 1.294431,
+        "lon": 103.775217
+      }
+    },
     "notice": null,
     "h12": false,
     "journey": {
@@ -124,7 +134,7 @@
     "upcoming": null,
     "step": null,
     "compare": null,
-    "title": "No bus · walk 15 min",
+    "title": "Walk 15 min",
     "heading": "Next class · CS2030 @ COM1",
     "remindAt": null
   },

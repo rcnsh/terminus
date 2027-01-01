@@ -138,9 +138,15 @@ export function venueLabel(venue: string): string {
     const building = venue.trim().split('-')[0];
     return VENUE_CODES.get(building.toUpperCase()) ?? building;
   }
-  const room = ROOM_CODES.get(code);
-  const name = (room && ROOMS.rooms[room].name) || VENUE_CODES.get(code) || code;
+  const name = venueName(code);
   return name.length <= ROOM_LABEL_MAX ? name : `${cutText(name, ROOM_LABEL_MAX - 1).trimEnd()}…`;
+}
+
+export function venueName(venue: string): string {
+  const code = venue.trim().toUpperCase();
+  if (venueBuilding(code)) return code;
+  const room = ROOM_CODES.get(code);
+  return (room && ROOMS.rooms[room].name) || VENUE_CODES.get(code) || code;
 }
 
 export function venueAt(venue: string): { lat: number; lon: number } | null {

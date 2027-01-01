@@ -9,6 +9,7 @@ import { indexGraph } from './resolve.ts';
 import { targetStops } from './landmarks.ts';
 import { busToCatch, isoSeconds as iso, mins, named, shortStop } from './format.ts';
 import { routeColor } from '../map/campus.ts';
+import type { StopPoint } from './search-walk.ts';
 import { WALK } from '../config.ts';
 import { m } from '../i18n.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -140,6 +141,12 @@ export interface Upcoming {
   off: string | null;
 }
 
+export interface OnFoot {
+  headline: string | null;
+  button: string;
+  stop: StopPoint;
+}
+
 export interface Card {
   kind: CardKind;
   tripId: string | null;
@@ -169,6 +176,7 @@ export interface Card {
   ride: (Ride & { estimated: boolean }) | null;
   gone: boolean;
   walkTo: { name: string; lat: number; lon: number } | null;
+  onFoot?: OnFoot;
   notice: string | null;
   h12: boolean;
   journey: Journey | null;
@@ -213,7 +221,7 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
   return marks.length ? Math.min(...marks) : null;
 }
 
-type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
+type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo' | 'onFoot';
 type BaseCard = Omit<
   Card,
   | PhaseKeys
@@ -248,7 +256,7 @@ export function cardFor(
   return {
     ...card,
     tripId: trip.key === null ? null : tripIdOf(trip.day ?? sgtDate(nowMs), trip.key),
-    ...phaseFields(a, card, h12, trip, nowMs),
+    ...phaseFields(a, card, journey, h12, trip, nowMs),
     notice,
     h12,
     journey,
@@ -258,7 +266,7 @@ export function cardFor(
     ...(a.needsStop ? { choose: a.needsStop.choose } : {}),
     step: stepOf(a, card.kind, trip),
     compare,
-    title: titleOf(a, h12),
+    title: walkWords(journey) ?? titleOf(a, h12),
     heading: headingOf(a, h12),
     remindAt: remindAtOf(a, card.kind, trip, nowMs),
   };
@@ -550,13 +558,13 @@ function footJourney(
   const arrive = clockAt(thereMs, h12);
   return worded(a, card, h12, phase, {
     leave: fromMs > nowMs ? clockAt(fromMs, h12) : null,
-    walk: mins(Math.max(a.walkTarget !== undefined ? 45 : 0, (thereMs - fromMs) / 1000)),
+    walk: mins(Math.max(45, (thereMs - fromMs) / 1000)),
     bus: null,
     boardAt: null,
     ride: null,
     off: null,
     to: dest.label,
-    toStop: a.walkTarget !== undefined ? dest.label : (stopName(targetStops(dest.to).to) ?? dest.label),
+    toStop: a.walkTarget?.name ?? dest.label,
     arrive,
     walkEnd: null,
     arriveStop: arrive,
@@ -652,13 +660,28 @@ const stopName = (code: string | null | undefined) => {
   return s ? shortStop(s.name) : null;
 };
 
-function walkToOf(a: MeAnswer, kind: CardKind, phase: Phase): Card['walkTo'] {
+const walkWords = (j: Journey | null): string | null => (j?.walk && !j.bus ? m().walkHeadline(j.walk) : null);
+
+const PAST_THE_WALK: ReadonlySet<Phase> = new Set(['riding', 'waiting', 'arrived']);
+
+function onFootOf(a: MeAnswer, journey: Journey | null, phase: Phase): OnFoot | undefined {
+  const headline = walkWords(journey);
+  const end = a.walkTarget;
+  if (!headline || !end || PAST_THE_WALK.has(phase)) return undefined;
+  return {
+    headline: a.leave ? null : headline,
+    button: end.at ? m().walkDirections(end.name) : m().stopNear(end.name),
+    stop: end.stop,
+  };
+}
+
+function walkToOf(a: MeAnswer, kind: CardKind, phase: Phase, onFoot: boolean): Card['walkTo'] {
   if (kind === 'rest' || kind === 'free' || kind === 'setup' || kind === 'arrived') return null;
-  if (phase === 'riding' || phase === 'waiting' || phase === 'arrived') return null;
-  if (a.walkTarget !== undefined) return a.walkTarget;
+  if (PAST_THE_WALK.has(phase)) return null;
+  if (onFoot) return a.walkTarget?.at ? { name: a.walkTarget.name, ...a.walkTarget.at } : null;
   const l = a.leave ?? null;
   const bus = !l && a.bus?.walkS ? a.bus : null;
-  const code = l?.svc ? (l.stopCode ?? a.stop.code) : l ? (a.dest?.to ? targetStops(a.dest.to).to : null) : (bus?.stopCode ?? null);
+  const code = l?.svc ? (l.stopCode ?? a.stop.code) : (bus?.stopCode ?? null);
   const s = code ? indexGraph(GRAPH).byCode.get(code) : undefined;
   if (!s) return null;
   return { name: l?.svc && l.stop ? l.stop : shortStop(s.name), lat: s.lat, lon: s.lon };
@@ -694,7 +717,14 @@ function markFare({ label, bus }: MeAnswer): string {
   return bus?.paid && label.startsWith(`${bus.svc} `) ? named({ svc: bus.svc, paid: true }) + label.slice(bus.svc.length) : label;
 }
 
-function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, nowMs: number): Pick<Card, PhaseKeys> {
+function phaseFields(
+  a: MeAnswer,
+  card: BaseCard,
+  journey: Journey | null,
+  h12: boolean,
+  trip: TripView,
+  nowMs: number,
+): Pick<Card, PhaseKeys> {
   const at = (t: string) => clockAt(Date.parse(t), h12);
   const short = (t: string, rough: boolean) => shortClock(Date.parse(t), h12, rough);
   const phase = trip.phase;
@@ -706,10 +736,10 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
 
   const goneAt = trip.gone && phase === 'heading' && trip.key && l ? (trip.plan?.board ?? null) : null;
   const label = markFare(a);
-  let line = a.detail ? `${label} · ${a.detail.split(' · ')[0]}` : label;
-  let glance = timedAt(a)
-    ? `${a.label.split(' · ')[0]} ${short(a.departsAt!, roughly(a))}`
-    : (a.quality === 'ended' && a.foot && a.walkTarget === undefined ? m().walkLabel(mins(a.foot.s)) : a.label).replace(' · ', ' ');
+  const walk = walkWords(journey);
+  const onFoot = onFootOf(a, journey, phase);
+  let line = walk ? [walk, a.foot?.why].filter(Boolean).join(' · ') : a.detail ? `${label} · ${a.detail.split(' · ')[0]}` : label;
+  let glance = timedAt(a) ? `${a.label.split(' · ')[0]} ${short(a.departsAt!, roughly(a))}` : (walk ?? a.label.replace(' · ', ' '));
   if (card.kind === 'rest') {
     const from = slotOf(a.label, m().dayStarts);
     glance = from ? m().fromGlance(compact(from)) : m().doneToday;
@@ -783,6 +813,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     nextChangeAt: next === undefined ? null : iso(next),
     ride: onBus ? rideWithChange(onBus, h12, roughly(a)) : null,
     gone: goneAt !== null,
-    walkTo: walkToOf(a, card.kind, phase),
+    walkTo: walkToOf(a, card.kind, phase, walk !== null),
+    ...(onFoot ? { onFoot } : {}),
   };
 }

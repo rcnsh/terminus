@@ -67,13 +67,27 @@
     "phase": "idle",
     "phaseText": null,
     "glance": "步行 13 分钟",
-    "line": "步行 · 13 分钟 · 步行去 KR MRT",
+    "line": "步行 13 分钟 · 搭 D2 要 16 分钟",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T01:15:00Z",
     "ride": null,
     "gone": false,
-    "walkTo": null,
+    "walkTo": {
+      "name": "KR MRT",
+      "lat": 1.29482,
+      "lon": 103.784413
+    },
+    "onFoot": {
+      "headline": "步行 13 分钟",
+      "button": "到 KR MRT 的步行路线",
+      "stop": {
+        "code": "KR-MRT",
+        "name": "KR MRT",
+        "lat": 1.29482,
+        "lon": 103.784413
+      }
+    },
     "notice": null,
     "h12": false,
     "journey": {
@@ -112,7 +126,7 @@
     "upcoming": null,
     "step": null,
     "compare": null,
-    "title": "步行 · 13 分钟",
+    "title": "步行 13 分钟",
     "heading": "去 KR MRT",
     "remindAt": null
   },

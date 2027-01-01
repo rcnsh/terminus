@@ -1,9 +1,9 @@
 import { Icon, announce, focusSoon, html, store, useEffect, useId, useInterval, useRef, useState, useStore } from '../assets/ui.js';
 import { api, holdAccount, hour12, sentences, serverNow, t } from './dom.js';
 import { isSending, rowOf } from './choice.js';
-import { fromEarlierDay, goesOldAt, isStale, midnightAfter } from './freshness.js';
+import { fromEarlierDay, goesOldAt, isStale, midnightAfter, walkOverAt } from './freshness.js';
 import { toast } from './profile.js';
-import { Badge, Journey, JourneySkeleton, StepSkeleton, named, spokenJourney, startsAt, walkText } from './journey.js';
+import { Badge, Journey, JourneySkeleton, PIN, StepSkeleton, WalkButton, named, spokenJourney, startsAt, walkText } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -276,8 +276,6 @@ const UpcomingCard = ({ u }) => html`
   </div>
 `;
 
-const PIN = '<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
-
 function DayDone({ a, night, sky, onPlace, onChooseStop, children }) {
   const places = onPlace ? (a.places ?? []) : [];
   const u = a.card?.upcoming ?? null;
@@ -316,14 +314,15 @@ const Chips = ({ a }) => html`
   <div class="chips">${[t('Timetable'), t('Nearby'), ...(a.places ?? []).slice(0, 2).map((p) => p.label)].map((x) => html`<span>${x}</span>`)}</div>
 `;
 
-const OldCard = ({ a, sky, failed, j = a.card?.journey, children }) => html`
+const OldCard = ({ a, sky, failed, j = a.card?.journey, onFoot = a.card?.onFoot, to = onFoot && a.card.heading, children }) => html`
   <div class="widget old">
     <${InSky} sky=${sky}>
-      <div class="where">${(a.arrived ? null : a.card?.heading) ?? '\u00a0'}</div>
-      <h2 class="big">${a.card?.title ?? a.label}</h2>
+      <div class="where">${(a.arrived || to ? null : a.card?.heading) ?? '\u00a0'}</div>
+      <h2 class="big">${to || (a.card?.title ?? a.label)}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
     ${!failed && html`<${JourneySkeleton} j=${j} sky=${sky} print=${Boolean(a.card?.estimate)} steps=${!j} />`}
+    ${onFoot && serverNow() < walkOverAt(a) && html`<${WalkButton} onFoot=${onFoot} to=${a.card.walkTo} />`}
     ${children}
   </div>
 `;
@@ -452,6 +451,7 @@ export function Card({
   const choice = useStore(picks.tried);
   const cut = useStore(picks.link);
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
+  useRedrawAt(a.card?.onFoot ? walkOverAt(a) : null);
   const [show, expand] = useState(null);
   const last = useRef(null);
   const offer = offerOf(a);

@@ -70,6 +70,7 @@ struct AnswerDetail: View {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
+                if !old || a.walkIsAhead(at: now) { WalkButton(answer: a) }
                 if let compare = offered?.compare ?? held {
                     let key = compare.trip ?? a.comparisonKey
                     let expanded = comparing == key

@@ -1,5 +1,6 @@
 package sh.rcn.terminus.phone
 
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,13 @@ class BusChoiceTest {
         }
 
     private fun bare() = card(null).apply { getJSONObject("card").remove("compare") }
+
+    private fun walk(): JSONObject {
+        val onFoot = JSONObject(File("../../../fixtures/answers/class-walk.json").readText()).getJSONObject("card")
+        return bare().apply {
+            for (key in listOf("onFoot", "walkTo")) getJSONObject("card").put(key, onFoot.getJSONObject(key))
+        }
+    }
 
     private fun FakeConn.gets(reply: Reply) {
         this.reply.complete(reply)
@@ -442,7 +450,7 @@ class BusChoiceTest {
 
     @Test
     fun aCardWithoutItsBusesEndsAChoice() {
-        for (over in listOf(bare(), card(null, trip = "another"))) {
+        for (over in listOf(bare(), card(null, trip = "another"), walk())) {
             for (ending in listOf("refused", "failed", "unsure", "checking", "saving")) {
                 val step = taps(rows.first())
                 if (ending == "refused") step.gets(Reply(409, """{"error":"That bus has gone"}"""))

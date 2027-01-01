@@ -1,6 +1,6 @@
 import { sgtDate } from '../account/dom.js';
+import { CLASS_GRACE_MS } from '../account/freshness.js';
 
-export const CLASS_GRACE_MS = 15 * 60_000;
 export const HOME_FOR_MS = 60 * 60_000;
 
 export function offlineNext(day, nowMs) {

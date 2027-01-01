@@ -140,6 +140,7 @@ data class Card(
     val ride: Ride? = null,
     val gone: Boolean = false,
     val walkTo: WalkTo? = null,
+    val onFoot: OnFoot? = null,
     val notice: String? = null,
     val journey: Journey? = null,
     val upcoming: Upcoming? = null,
@@ -185,6 +186,7 @@ data class Card(
                 ride = o.optJSONObject("ride")?.let { lenient { Ride.parse(it) } },
                 gone = o.optBoolean("gone", false),
                 walkTo = o.optJSONObject("walkTo")?.let { lenient { WalkTo.parse(it) } },
+                onFoot = o.optJSONObject("onFoot")?.let { lenient { OnFoot.parse(it) } },
                 journey = o.optJSONObject("journey")?.let { lenient { Journey.parse(it) } },
                 upcoming = o.optJSONObject("upcoming")?.let { lenient { Upcoming.parse(it) } },
                 title = o.optStringOrNull("title"),
@@ -399,6 +401,17 @@ data class JourneyBus(val svc: String, val color: Long, val stop: String, val bo
     }
 }
 
+data class OnFoot(val headline: String?, val button: String, val stop: String) {
+    companion object {
+        fun parse(o: JSONObject): OnFoot? =
+            OnFoot(
+                o.optStringOrNull("headline"),
+                o.optStringOrNull("button") ?: return null,
+                o.optJSONObject("stop")?.optStringOrNull("code") ?: return null,
+            )
+    }
+}
+
 data class WalkTo(val name: String, val lat: Double, val lon: Double) {
     companion object {
         fun parse(o: JSONObject): WalkTo? {
@@ -408,7 +421,10 @@ data class WalkTo(val name: String, val lat: Double, val lon: Double) {
         }
     }
 
-    fun mapsUri(): android.net.Uri = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking".toUri()
+    val mapsUrl: String
+        get() = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking"
+
+    fun mapsUri(): android.net.Uri = mapsUrl.toUri()
 }
 
 data class Compare(val trip: String?, val rows: List<BusRow>, val chosen: StepTarget?, val choice: String?, val reset: String?) {
