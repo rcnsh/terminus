@@ -543,7 +543,7 @@ final class SettingsRowTests: XCTestCase {
     }
 
     @MainActor func testADeviceTagAndAClassStopGoUnderTheNameOnlyWhenTheyDoNotFitBesideIt() {
-        let tagged = SettingsDeviceName(name: "iPhone 18 Pro", tag: "This phone")
+        let tagged = SettingsDeviceName(name: "iPhone 18 Pro", tag: "Mine")
         let alone = SettingsDeviceName(name: "iPhone 18 Pro", tag: nil)
         XCTAssertEqual(height(tagged, .large), height(alone, .large))
         XCTAssertGreaterThan(height(tagged, .accessibility5), height(alone, .accessibility5))
