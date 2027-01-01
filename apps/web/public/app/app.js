@@ -1151,18 +1151,22 @@ async function unsubscribe(account) {
   );
 }
 
+const pushBlocked = { on: false, text: t('Allow notifications for this site in your browser settings.'), button: false };
 let pushTurn = 0;
+
+function recheckPush() {
+  if (!pushable || !me.get()) return;
+  const { on, button } = push.get();
+  const perm = Notification.permission;
+  if (on ? perm !== 'granted' : (perm === 'denied') === button) setupPush();
+}
 
 async function setupPush() {
   if (!pushable || (iPhone && !standalone)) return;
   const turn = ++pushTurn;
   const perm = Notification.permission;
-  if (perm === 'denied')
-    return push.set({
-      on: false,
-      text: t('Allow notifications for this site in your browser settings.'),
-      button: false,
-    });
+  if (perm === 'denied') return push.set(pushBlocked);
+  if (!push.get().button) push.set({ on: false, text: reminder, button: true });
   let on = false;
   if (perm === 'granted') {
     const account = accountNow();
@@ -1189,11 +1193,7 @@ async function togglePush() {
       await subscribe(account);
       push.set({ on: true, text: reminder, button: true });
     } else {
-      push.set({
-        on: false,
-        text: t('Allow notifications for this site in your browser settings.'),
-        button: true,
-      });
+      push.set(Notification.permission === 'denied' ? pushBlocked : { on: false, text: reminder, button: true });
     }
   } catch (err) {
     if (!isAccountNow(account)) return;
@@ -1216,12 +1216,18 @@ const CLOSE = '<path d="M6 6l12 12M18 6 6 18"/>';
 function Notify() {
   const s = useStore(push);
   const [busy, setBusy] = useState(false);
+  const wasBlocked = useRef(!s.button);
+  useEffect(() => recheckPush(), []);
+  useEffect(() => {
+    if (wasBlocked.current && s.button && Notification.permission === 'granted') toast(t('Notifications allowed'));
+    wasBlocked.current = !s.button;
+  }, [s.button]);
   return html`
     <div class="trips">
       <section class="trips-group">
         <div class="card settings-list">
           <div class="field">
-            <label for="notify-on">${t('Departure reminders')}<span class="field-sub">${s.text}</span></label>
+            <label for="notify-on">${t('Departure reminders')}<span class="field-sub" aria-live="polite">${s.text}</span></label>
             ${
               s.button &&
               html`<div class="field-control">
@@ -2036,6 +2042,12 @@ async function start() {
   if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && recheckPush());
+  if (pushable)
+    navigator.permissions?.query({ name: 'notifications' }).then(
+      (s) => s.addEventListener?.('change', recheckPush),
+      () => {},
+    );
   setInterval(current.tick, REFRESH_MS);
   document.addEventListener('visibilitychange', current.cameBack);
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);

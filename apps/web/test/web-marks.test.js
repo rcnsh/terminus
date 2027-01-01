@@ -740,7 +740,9 @@ async function openTagged({
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
   const getCurrentPosition = (_, fail) => at('place').then(() => fail({ code: 3 }));
   Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
-  Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: 'granted' }) }, configurable: true });
+  let permissionChanged;
+  const permissionStatus = { state: 'granted', addEventListener: (_, listener) => (permissionChanged = listener) };
+  Object.defineProperty(navigator, 'permissions', { value: { query: async () => permissionStatus }, configurable: true });
   globalThis.PushManager = window.PushManager = class {};
   globalThis.Notification = window.Notification = {
     permission: browser.permission,
@@ -787,6 +789,15 @@ async function openTagged({
     allow: (url) => refused.delete(url),
     failsToSayWho: () => void (failures = 1),
     failuresLeft: () => failures,
+    changesTo: async (permission, { told = false } = {}) => {
+      Notification.permission = browser.permission = permission;
+      if (told) permissionChanged();
+      else document.dispatchEvent(new window.Event('visibilitychange'));
+      await shown();
+    },
+    answersPrompt: (permission) => {
+      Notification.requestPermission = async () => (Notification.permission = browser.permission = permission);
+    },
     release: async (step) => {
       held.get(step).done();
       held.delete(step);
@@ -818,6 +829,60 @@ async function openTagged({
 const reminders = () => document.querySelector('#notify-on');
 const remindersSay = () => document.querySelector('label[for="notify-on"] .field-sub').textContent;
 const REMINDER = '5 min before you leave';
+const BLOCKED = 'Allow notifications for this site in your browser settings.';
+const switchShows = () => ({ true: 'on', false: 'off' })[reminders()?.checked] ?? 'none';
+const toastSays = () => document.querySelector('.toast.show')?.textContent.trim() ?? '';
+
+for (const told of [false, true])
+  test(`allowing a blocked site clears the warning ${told ? 'as the browser says so' : 'on coming back'}, and turns nothing on`, async () => {
+    const W = await openTagged();
+    await W.changesTo('denied', { told });
+    assert.deepEqual([switchShows(), remindersSay()], ['none', BLOCKED]);
+    await W.changesTo('granted', { told });
+    assert.deepEqual([switchShows(), remindersSay(), toastSays()], ['off', REMINDER, 'Notifications allowed']);
+    assert.deepEqual(W.writes, []);
+    W.close();
+  });
+
+test('a browser that would ask again says nothing was allowed', async () => {
+  const W = await openTagged();
+  await W.changesTo('denied');
+  assert.equal(remindersSay(), BLOCKED);
+  await W.changesTo('default');
+  assert.deepEqual([switchShows(), remindersSay()], ['off', REMINDER]);
+  assert.notEqual(toastSays(), 'Notifications allowed');
+  W.close();
+});
+
+test('reminders that were on say so when the site is blocked', async () => {
+  const W = await openTagged({ isOn: true });
+  assert.equal(reminders().checked, true);
+  await W.changesTo('denied');
+  assert.deepEqual([switchShows(), remindersSay()], ['none', BLOCKED]);
+  W.close();
+});
+
+for (const [answer, says] of [
+  ['default', REMINDER],
+  ['denied', BLOCKED],
+])
+  test(`a prompt answered ${answer} ${answer === 'denied' ? 'sends the rider to browser settings' : 'can be asked again'}`, async () => {
+    const W = await openTagged();
+    W.answersPrompt(answer);
+    reminders().click();
+    await W.shown();
+    assert.deepEqual([switchShows(), remindersSay()], [answer === 'denied' ? 'none' : 'off', says]);
+    W.close();
+  });
+
+test('coming back with nothing changed asks for nothing', async () => {
+  const W = await openTagged({ isOn: true });
+  const before = W.writes.length;
+  await W.changesTo('granted');
+  assert.equal(W.writes.length, before);
+  assert.equal(reminders().checked, true);
+  W.close();
+});
 
 for (const step of ['permission', 'ready', 'key', 'find', 'make'])
   test(`reminders being turned on stop when the page becomes another account: ${step}`, async () => {
