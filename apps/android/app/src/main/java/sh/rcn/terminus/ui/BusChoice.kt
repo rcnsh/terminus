@@ -39,23 +39,22 @@ data class BusChoice(
     val lost: Boolean
         get() = !sending
 
-    fun isShown(on: NextAnswer?): Boolean {
-        val list = on?.card?.compare ?: return false
-        return list.trip == trip && StepTarget.same(list.chosen, to)
-    }
+    val pending: Boolean
+        get() = state !is State.Failed
+
+    private fun listIn(answer: NextAnswer?) = answer?.card?.compare?.takeIf { it.trip == trip }
+
+    fun isShown(on: NextAnswer?) = listIn(on)?.let { StepTarget.same(it.chosen, to) } == true
+
+    fun lostOver(shown: NextAnswer?, state: State): BusChoice? = copy(state = state).takeIf { listIn(shown) != null }
 
     fun isStillSent(now: BusChoice?) = now?.press == press && now.sending
 
-    fun judged(answer: NextAnswer): BusChoice? {
-        val list = answer.card?.compare
-        val settled = if (list == null) to == null else list.trip != trip || StepTarget.same(list.chosen, to)
-        return if (settled) null else copy(state = State.Failed())
-    }
+    fun judged(answer: NextAnswer) = if (isShown(answer)) null else lostOver(answer, State.Failed())
 
     fun heard(on: Target, asked: Int, answer: NextAnswer): BusChoice? {
         if (state == State.Saving || on != target) return this
-        val list = answer.card?.compare
-        if (list == null || list.trip != trip) return if (state is State.Unsure && asked > state.since) null else this
+        val list = listIn(answer) ?: return takeIf { state is State.Checking && asked <= state.since }
         if (StepTarget.same(list.chosen, to)) return null
         return when (state) {
             State.Saving -> this

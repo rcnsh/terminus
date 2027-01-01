@@ -380,8 +380,8 @@ function ChoiceNote({ choice, rows, isOutside = false }) {
   return html`<p class="choice-note" ref=${note}>${text}</p>`;
 }
 
-function SavedTimes({ link, isUnsure, rows }) {
-  const text = isUnsure ? t("Can't change buses.") : withSelected(t("Can't change buses."), rows);
+function SavedTimes({ link, isPending, rows }) {
+  const text = isPending ? t("Can't change buses.") : withSelected(t("Can't change buses."), rows);
   const title = link === 'offline' ? t('Offline · saved times') : t('Saved times');
   useEffect(() => announce(`${title}. ${text}`), [title]);
   return html`<div class="saved-times"><strong>${title}</strong><span>${text}</span></div>`;
@@ -400,7 +400,7 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   const walk = stop && same((r) => walkText(r.journey));
   return html`
     <div class="buses" role="group" aria-label=${t('Compare buses')}>
-      ${link && html`<${SavedTimes} link=${link} isUnsure=${choice?.state === 'unsure'} rows=${rows} />`}
+      ${link && html`<${SavedTimes} link=${link} isPending=${Boolean(choice) && choice.state !== 'failed'} rows=${rows} />`}
       ${!tried && !isReset && note}
       ${walk && html`<p class="detail">${walk}</p>`}
       <div class="bus-heads" aria-hidden="true"><span>${t('Leave')}</span><span>${stop}</span><span>${t('Arrive')}</span></div>
@@ -422,10 +422,20 @@ function Buses({ list, rows, choice, busy, link, onChoose }) {
   `;
 }
 
+const openAt = (list, at) => list.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > at);
+
 function offerOf(a) {
   const list = a.card?.compare;
-  const rows = list?.rows.filter((r) => r.selected || Date.parse(r.leaveAt) > serverNow()) ?? [];
-  return rows.length > 1 || list?.reset ? { list, rows, to: a.dest?.label } : null;
+  const at = serverNow();
+  const rows = list ? openAt(list, at) : [];
+  return rows.length > 1 || list?.reset ? { list, rows, at, to: a.dest?.label } : null;
+}
+
+function heldOffer(a, choice, last) {
+  const list = a.card?.compare;
+  if (!choice || !last) return null;
+  if (list?.trip === choice.trip) return { list, rows: openAt(list, last.at) };
+  return isSending(choice) && last.list.trip === choice.trip && last.to === a.dest?.label ? last : null;
 }
 
 export function Card({
@@ -446,8 +456,7 @@ export function Card({
   const last = useRef(null);
   const offer = offerOf(a);
   if (offer) last.current = offer;
-  const held = choice && last.current?.list.trip === choice.trip && last.current.to === a.dest?.label ? last.current : null;
-  const { list, rows } = offer ?? held ?? { list: null, rows: [] };
+  const { list, rows } = offer ?? heldOffer(a, choice, last.current) ?? { list: null, rows: [] };
   const trip = list?.trip ?? a.dest?.label;
   const open = show === trip;
   useRedrawAt(Math.min(...rows.map((r) => Date.parse(r.leaveAt)).filter((at) => at > serverNow())));

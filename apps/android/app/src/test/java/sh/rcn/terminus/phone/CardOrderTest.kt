@@ -23,7 +23,7 @@ class CardOrderTest {
 
     private fun List<String>.has(word: String) = any { word in it }
 
-    private class Read(val shown: String?, val said: String, val open: Boolean, val bus: Int?) {
+    private class Read(val shown: String?, val said: String, val open: Boolean, val bus: Int?, val hasBus: Boolean, val namesIt: Boolean) {
         val line
             get() = "$shown, $said, ${if (open) "open" else "shut"}"
     }
@@ -37,13 +37,15 @@ class CardOrderTest {
             for (i in 0 until rows.length()) rows.getJSONObject(i).put("selected", i == at)
             list.put("chosen", rows.getJSONObject(at).getJSONObject("to"))
         }
-        list.put("trip", if ((name == "there") == (home == Target.Plan)) "place:gym" else "4:600:UTOWN")
+        list.put("trip", if (how == "moved") "another" else if ((name == "there") == (home == Target.Plan)) "place:gym" else "4:600:UTOWN")
+        if (how == "bare") json.getJSONObject("card").remove("compare")
         json.getJSONObject("dest").put("label", name)
         return json
     }
 
     private fun read(p: RealPhone, others: List<StepTarget?>): Read {
         val s = p.vm.state.value
+        val list = s.answer?.card?.compare
         val choice = p.vm.choice.value?.takeIf { it.target == s.target }
         val said =
             when (val state = choice?.state) {
@@ -55,12 +57,20 @@ class CardOrderTest {
             }
         val shown = s.answer?.destLabel?.takeIf { it != "before" } ?: if (s.error == null) "checking" else "nothing"
         val open =
-            s.answer?.destLabel == shown &&
+            list != null &&
+                s.answer?.destLabel == shown &&
                 !p.vm.sending.value &&
                 s.error == null &&
                 SavedTimes.of(p.vm.link.value, s.answer, choice, s.target) == null
-        val bus = s.answer?.card?.compare?.rows?.firstOrNull { it.selected }?.to
-        return Read(shown, said, open, others.indexOf(bus).takeIf { bus != null && it >= 0 })
+        val bus = list?.rows?.firstOrNull { it.selected }?.to
+        return Read(
+            shown,
+            said,
+            open,
+            others.indexOf(bus).takeIf { bus != null && it >= 0 },
+            hasBus = list != null && list.trip != "another",
+            namesIt = choice?.lost != true || list?.trip == choice.trip,
+        )
     }
 
     private fun wrong(order: List<String>, home: Target = Target.Plan): List<String> {
@@ -107,12 +117,13 @@ class CardOrderTest {
             if (last.line != "first, saved, open") return listOf("starts as ${last.line}")
             fun reads(event: String) {
                 val now = read(p, others)
+                if (!now.namesIt) faults += "NAMES ANOTHER BUS after $event"
                 if (now.shown !in asked || last.shown !in asked || "there" in listOf(now.shown, last.shown)) {
                     last = now
                     return
                 }
                 if (now.said in setOf("failed", "refused") && now.bus == tapped) faults += "NOT CHANGED OVER ITS OWN BUS after $event"
-                if (last.said in setOf("saving", "checking", "unsure") && now.said == "saved" && now.bus != tapped)
+                if (last.said in setOf("saving", "checking", "unsure") && now.said == "saved" && now.bus != tapped && now.hasBus)
                     faults += "CHANGED OVER ANOTHER BUS after $event"
                 if (now.shown != last.shown && (now.shown !in saves || last.shown in saves) && asked[now.shown]!! < asked[last.shown]!!)
                     faults += "OLDER CARD after $event"

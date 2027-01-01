@@ -342,6 +342,9 @@ for (const order of ORDERS.filter((o) => !o.some(isBlank) && !o.includes(LEAVES)
         else if (how === 'kept') one.answer(compared(WITH_SKIP, 'first', 'old'), 200, KEPT);
         else one.answer(compared(WITH_SKIP, name, how));
         await settle();
+        if (page.box.querySelector('.buses')) return;
+        page.box.querySelector('.compare button')?.click();
+        await settle();
       },
     });
     assert.deepEqual(faults, []);

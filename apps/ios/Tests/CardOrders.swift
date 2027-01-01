@@ -71,9 +71,9 @@ enum CardOrders {
             for i in rows.indices { rows[i]["selected"] = i == row }
             compare["chosen"] = rows[row]["to"]
         }
-        if let trip { compare["trip"] = trip }
+        if let trip { compare["trip"] = how == "moved" ? "another" : trip }
         compare["rows"] = rows
-        card["compare"] = compare
+        card["compare"] = how == "bare" ? nil : compare
         card["staleAt"] = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 600))
         o["card"] = card
         o["asOf"] = ISO8601DateFormatter().string(from: Date())
@@ -83,11 +83,13 @@ enum CardOrders {
 
     static let tapped = ["chosen": 0, "second": 2]
 
-    struct Read: Equatable {
+    struct Read {
         let shown: String
         let said: String
         let isOpen: Bool
         let row: Int?
+        let choice: BusChoice?
+        let answer: NextAnswer?
 
         @MainActor init(_ client: some OrderedCards) {
             let label = client.card?.dest?.label ?? ""
@@ -102,8 +104,10 @@ enum CardOrders {
                 case .unsure: "unsure"
                 case .failed(let why): why == nil ? "failed" : "refused"
                 }
-            isOpen = client.isOpen && shown != blank && client.failure == nil
-            row = client.card?.card?.compare?.rows.firstIndex(where: \.selected)
+            (choice, answer) = (client.choice, client.card)
+            let compare = answer?.card?.compare
+            isOpen = client.isOpen && shown != blank && client.failure == nil && compare != nil
+            row = compare?.trip == "another" ? nil : compare?.rows.firstIndex(where: \.selected)
         }
 
         var line: String { "\(shown), \(said), \(isOpen ? "open" : "shut")" }
@@ -114,9 +118,17 @@ enum CardOrders {
         private var tapped: Int?
         private var last: Read
         private var isAway = false
+        private var held: HeldBuses?
         private(set) var faults: [String] = []
 
-        init(_ first: Read) { last = first }
+        init(_ first: Read) {
+            last = first
+            holds(first)
+        }
+
+        private mutating func holds(_ now: Read) {
+            if let open = now.answer?.card?.compare?.open(at: Date()) { held = HeldBuses(compare: open, at: Date()) }
+        }
 
         mutating func sent(_ name: String) {
             asked[name] = asked.count
@@ -126,13 +138,18 @@ enum CardOrders {
         mutating func goes(to now: Read, elsewhere: Bool) { (last, isAway) = (now, elsewhere) }
 
         mutating func reads(_ now: Read, after event: String) {
+            func fault(_ what: String) { faults.append("\(what) after \(event)") }
+            holds(now)
+            if let choice = now.choice, choice.isLost {
+                let named = held?.list(under: now.answer, choice)?.rows.first(where: \.selected)
+                if named == nil || named != now.answer?.card?.compare?.rows.first(where: \.selected) { fault("NAMES ANOTHER BUS") }
+            }
             guard !isAway else {
                 last = now
                 return
             }
-            func fault(_ what: String) { faults.append("\(what) after \(event)") }
             if ["failed", "refused"].contains(now.said), now.row == tapped { fault("NOT CHANGED OVER ITS OWN BUS") }
-            if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped {
+            if ["saving", "checking", "unsure"].contains(last.said), now.said == "saved", now.row != tapped, now.row != nil {
                 fault("CHANGED OVER ANOTHER BUS")
             }
             let isSave = ["save", "second", "button"].contains(now.shown)

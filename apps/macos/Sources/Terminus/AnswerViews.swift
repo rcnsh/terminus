@@ -7,7 +7,7 @@ extension NextAnswer {
 
 struct AnswerDetail: View {
     @State var comparing: String?
-    @State private var last: Offered?
+    @State private var last: (to: String?, buses: HeldBuses)?
     let answer: NextAnswer?
     let now: Date
     var busy = false
@@ -30,9 +30,9 @@ struct AnswerDetail: View {
         return Offered(to: a.dest?.label, compare: compare)
     }
 
-    private var held: Offered? {
-        guard let choice, let last, last.compare.trip == choice.trip, last.to == answer?.dest?.label else { return nil }
-        return last
+    private var held: Compare? {
+        guard let choice, let last, last.buses.compare.trip == choice.trip, last.to == answer?.dest?.label else { return nil }
+        return last.buses.list(under: answer, choice)
     }
 
     var body: some View {
@@ -70,7 +70,7 @@ struct AnswerDetail: View {
                     Row(icon: a.mode == "rest" ? "calendar" : "text.alignleft", text: a.detail)
                     if let leave = a.leaveText() { Row(icon: "figure.walk", text: leave).fontWeight(.semibold) }
                 }
-                if let compare = (offered ?? held)?.compare {
+                if let compare = offered?.compare ?? held {
                     let key = compare.trip ?? a.comparisonKey
                     let expanded = comparing == key
                     let mine = choice?.trip == compare.trip ? choice : nil
@@ -130,7 +130,7 @@ struct AnswerDetail: View {
         }
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
         .card()
-        .onChange(of: offered, initial: true) { if let offered { last = offered } }
+        .onChange(of: offered, initial: true) { if let offered { last = (offered.to, HeldBuses(compare: offered.compare, at: now)) } }
     }
 
     nonisolated static func alerts(_ a: NextAnswer, old: Bool) -> (notice: String?, warning: String?) {

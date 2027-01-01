@@ -989,14 +989,17 @@ private enum PairServer {
     @Test func aRefusedChoiceSaysWhyBesideItself() async throws {
         try await signedInWatch { model in
             PairServer.hold(step)
+            PairServer.reply(favourite, try CardOrders.card("home", "old", trip: "place:home"))
             model.choose(home)
-            model.choose(nil, trip: "place:home")
+            await model.load()
+            let before = PairServer.asked(next)
+            model.choose(try #require(model.answer?.card?.compare).rows[0].to, trip: "place:home")
             #expect(await until { PairServer.waiting == 1 })
             PairServer.refuse(step, saying: "That bus has gone")
             #expect(await until { !model.signalling })
             #expect(model.choice?.state == .failed("That bus has gone."))
             #expect(model.error == nil)
-            #expect(PairServer.asked(next).isEmpty)
+            #expect(PairServer.asked(next) == before)
             model.forgetChoice()
             #expect(model.choice == nil)
         }

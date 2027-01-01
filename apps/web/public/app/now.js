@@ -16,6 +16,8 @@ export const withEnds = ({ from: _from, arriveBy: _by, ...dest }, { from = null,
   ...(from && { from }),
   ...(arriveBy && { arriveBy }),
 });
+const seenKey = (to) => JSON.stringify(to);
+export const isSameDest = (a, b) => seenKey(withEnds(a, { from: a.from })) === seenKey(withEnds(b, { from: b.from }));
 const paramsOf = ({ kind, key, to, from, arriveBy }) => ({
   ...(kind === 'place' ? { place: key } : kind === 'stop' ? { to } : {}),
   ...(from && (from.kind === 'place' ? { fromPlace: from.key } : { from: from.to })),
@@ -24,7 +26,6 @@ const paramsOf = ({ kind, key, to, from, arriveBy }) => ({
 
 const checking = () => ({ text: t('Checking…'), loading: true });
 const noAnswer = () => ({ text: t('No answer yet') });
-const seenKey = (to) => JSON.stringify(to);
 const hasRows = (plan) => (plan?.items ?? []).length > 0;
 const shownOf = (plan) => plan && asShown({ ...plan.data, asked: plan.asked });
 const view = ({ get, subscribe }) => ({ get, subscribe });
@@ -62,6 +63,7 @@ export function keepNow({ ask, place, clock, page, on }) {
   let lastPlan = null;
   let planAt = 0;
   let listNeeds = null;
+  let choseAt = 0;
   let listFailures = 0;
   let listFailedIn = 0;
   let listAskedAt = 0;
@@ -232,8 +234,8 @@ export function keepNow({ ask, place, clock, page, on }) {
       if (!answers.second || (!isLive && day.get())) return;
       answers.secondDay = isLive;
     } else if (!page.isWide() || !hasRows(shownOf(plan))) await nextAsked;
-    if (mine !== generation || (answers.secondDay && !isSecond)) return;
-    if (!isLive) listNeeds = 'day';
+    if (mine !== generation || (answers.secondDay && !isSecond) || (isLive && plan.asked < day.get()?.asked)) return;
+    if (!isLive || plan.asked < choseAt) listNeeds = 'day';
     else if (isSecond || !answers.isSecondAsked) listNeeds = isPlaced ? null : 'place';
     if (plan) {
       lastPlan = plan;
@@ -244,6 +246,13 @@ export function keepNow({ ask, place, clock, page, on }) {
   }
 
   const inTime = (dest) => (dest.arriveBy <= clock.serverNow() ? withEnds(dest, { from: dest.from }) : dest);
+
+  function dropPassedDeadline() {
+    const was = to.get();
+    if (inTime(was) === was) return;
+    to.set(inTime);
+    if (drawnFor === seenKey(was)) drawnFor = seenKey(to.get());
+  }
 
   function searchFrom() {
     const plan = seen.get(seenKey(PLAN))?.data;
@@ -267,7 +276,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     const account = drops;
     stopFollowing();
     stopMark();
-    if (inTime(to.get()) !== to.get()) to.set(inTime);
+    dropPassedDeadline();
     const dest = to.get();
     const answers = { isSecondAsked: false, second: false, secondDay: false };
     let asked = Infinity;
@@ -445,6 +454,16 @@ export function keepNow({ ask, place, clock, page, on }) {
   function chose(dest) {
     if (isShown(dest)) return refresh();
     listNeeds = 'day';
+    choseAt = stamp();
+    return askDayAgain();
+  }
+
+  async function askDayAgain() {
+    const mine = generation;
+    const sent = await place.soon();
+    const sentAt = clock.now();
+    const answers = { isSecondAsked: false, second: false, secondDay: false };
+    await drawDay({ mine, answers, planAsked: askDayAt(sent, sentAt), nextAsked: null, isPlaced: isUsable(sent, sentAt) });
   }
 
   return {
@@ -497,6 +516,7 @@ export function keepNow({ ask, place, clock, page, on }) {
       slowTries = 0;
       listFailures = 0;
       listNeeds = null;
+      choseAt = 0;
       fetchedAt = 0;
       fetchedFor = null;
       stopFollowing();

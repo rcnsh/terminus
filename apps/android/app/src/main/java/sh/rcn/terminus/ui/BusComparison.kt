@@ -69,6 +69,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
 import sh.rcn.terminus.NextAnswer
@@ -76,7 +78,10 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
-internal data class Offer(val answer: NextAnswer, val compare: Compare, val leave: String?, val busy: Boolean)
+internal data class Offer(val answer: NextAnswer, val compare: Compare, val leave: String?, val busy: Boolean, val atMs: Long)
+
+private fun Compare.leaveAt(now: Long, answer: NextAnswer) =
+    shown.journey.leave?.takeIf { answer.leaveAtMs == null || now < answer.leaveAtMs }
 
 internal class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
     val sheet = WarmSheetState()
@@ -97,6 +102,12 @@ internal class ComparisonPanel(val choice: StateFlow<BusChoice?>) {
         val last = offer ?: return
         over = sheet.modal && choice.value?.trip == last.compare.trip
         offer = last.copy(busy = true).takeIf { over }
+    }
+
+    fun under(answer: NextAnswer?): Offer? {
+        val last = offer?.takeIf { over } ?: return offer
+        val own = answer?.card?.compare?.takeIf { it.trip == last.compare.trip }
+        return if (own == null) last else Offer(answer, own.left(last.atMs), own.leaveAt(last.atMs, answer), busy = true, last.atMs)
     }
 
     fun closed() {
@@ -121,7 +132,7 @@ internal fun ComparisonHost(active: Boolean, generation: Int, vm: MainViewModel,
         panel.closed()
     }
     if (active)
-        panel.offer?.let { offer ->
+        panel.under(state.answer)?.let { offer ->
             key(generation, offer.compare.trip, offer.answer.destLabel, offer.answer.classAtMs) {
                 WarmSheet(panel.sheet, offer, offer.busy) { shown, close ->
                     ComparisonContent(
@@ -162,8 +173,15 @@ internal fun LostChoiceNotice(vm: MainViewModel, notices: SnackbarHostState) {
     LaunchedEffect(choice) {
         val lost = choice?.takeIf { it.lost && !panel.sheet.modal } ?: return@LaunchedEffect
         panel.told = lost
-        val list = vm.state.value.answers[lost.target]?.card?.compare
-        notices.showSnackbar(Notice(lost.said(list), duration = SnackbarDuration.Long, error = true))
+        fun said(state: UiState) = lost.said(state.answers[lost.target]?.card?.compare)
+        val said = said(vm.state.value)
+        val notice = launch { notices.showSnackbar(Notice(said, duration = SnackbarDuration.Long, error = true)) }
+        val moved = launch {
+            vm.state.first { said(it) != said }
+            notice.cancel()
+        }
+        notice.join()
+        moved.cancel()
     }
 }
 
@@ -187,8 +205,7 @@ internal fun BusComparison(answer: NextAnswer, busy: Boolean, turn: Int = 0) {
     DisposableEffect(panel) { onDispose(panel::gone) }
     val choice by panel.choice.collectAsStateWithLifecycle()
     val mine = choice?.takeIf { it.trip == compare.trip }
-    val leave = compare.shown.journey.leave?.takeIf { answer.leaveAtMs == null || now < answer.leaveAtMs }
-    SideEffect { panel.offers(Offer(answer, compare, leave, busy)) }
+    SideEffect { panel.offers(Offer(answer, compare, compare.leaveAt(now, answer), busy, now)) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.nowPart(turn).padding(top = 10.dp)) {
         HorizontalDivider()
@@ -249,7 +266,7 @@ private fun ComparisonContent(
     val starts = answer.classAtMs?.let { stringResource(answer.startsRes, clock(LocalContext.current, it)) }
     val scrollHeader = windowShort() || LocalDensity.current.fontScale > 1.5f
     val status: @Composable () -> Unit = {
-        saved?.let { SavedTimesNote(it, compare, unsure = choice?.state is BusChoice.State.Unsure, savedOnce) }
+        saved?.let { SavedTimesNote(it, compare, pending = choice?.pending == true, savedOnce) }
         lost
             ?.takeIf { tried == null && !resets }
             ?.let { ChoiceNote(it, choice, lostOnce, Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) }
@@ -359,10 +376,10 @@ private fun ComparisonContent(
 }
 
 @Composable
-private fun SavedTimesNote(saved: SavedTimes, compare: Compare, unsure: Boolean, once: SaidOnce) {
+private fun SavedTimesNote(saved: SavedTimes, compare: Compare, pending: Boolean, once: SaidOnce) {
     val colors = MaterialTheme.colorScheme
     val cant = stringResource(R.string.compare_locked)
-    val said = if (unsure) cant else withSelected(cant, compare)
+    val said = if (pending) cant else withSelected(cant, compare)
     val speaks = once.speaks(said)
     Column(
         Modifier.fillMaxWidth()

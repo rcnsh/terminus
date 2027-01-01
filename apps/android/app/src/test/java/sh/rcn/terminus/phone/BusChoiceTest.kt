@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.BusRow
 import sh.rcn.terminus.Compare
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
@@ -41,9 +42,10 @@ class BusChoiceTest {
     private val said
         get() = p.vm.choice.value?.said(compare)
 
-    private fun card(chosen: StepTarget?): JSONObject =
+    private fun card(chosen: StepTarget?, trip: String? = null): JSONObject =
         p.srv.card().apply {
             val list = getJSONObject("card").getJSONObject("compare")
+            if (trip != null) list.put("trip", trip)
             list.put("chosen", chosen?.let { JSONObject(it.json) } ?: JSONObject.NULL)
             if (chosen == null) return@apply
             val all = list.getJSONArray("rows")
@@ -53,6 +55,8 @@ class BusChoiceTest {
                 row.put("selected", StepTarget.same(to, chosen))
             }
         }
+
+    private fun bare() = card(null).apply { getJSONObject("card").remove("compare") }
 
     private fun FakeConn.gets(reply: Reply) {
         this.reply.complete(reply)
@@ -436,7 +440,66 @@ class BusChoiceTest {
         assertEquals(bus.to, compare.shown.to)
     }
 
-    private fun offer() = Offer(p.vm.state.value.answer!!, compare, leave = null, busy = false)
+    @Test
+    fun aCardWithoutItsBusesEndsAChoice() {
+        for (over in listOf(bare(), card(null, trip = "another"))) {
+            for (ending in listOf("refused", "failed", "unsure", "checking", "saving")) {
+                val step = taps(rows.first())
+                if (ending == "refused") step.gets(Reply(409, """{"error":"That bus has gone"}"""))
+                if (ending in listOf("failed", "unsure", "checking")) step.gets(lost)
+                if (ending == "failed") p.cards().single().says(card(null))
+                if (ending == "unsure") p.cards().single().gets(lost)
+                assertEquals(ending, ending in listOf("refused", "failed", "unsure"), p.vm.choice.value!!.lost)
+                val checks = p.cards()
+                polls().says(over)
+                if (ending == "saving") {
+                    assertTrue("it is still being saved", p.vm.sending.value)
+                    step.gets(Reply(409, """{"error":"That bus has gone"}"""))
+                }
+                assertNull(ending, p.vm.choice.value)
+                assertFalse(ending, p.vm.sending.value)
+                checks.forEach { it.gets(lost) }
+                assertNull(ending, p.vm.choice.value)
+                polls().says(card(null))
+            }
+        }
+    }
+
+    @Test
+    fun aSaveOvertakenByAButtonHasNextAskedForAgainWhereverTheRiderIs() {
+        val (first, second) = rows
+        val step = taps(first)
+        p.vm.removeFromToday(p.vm.state.value.day!!.items.first())
+        Net.settle()
+        Net.open().single { it.path == "/api/me/signal" }.says(card(first.to))
+        p.vm.select(Target.SavedPlace("gym"))
+        Net.settle()
+        p.cards().single().says(card(null))
+        val shown = p.vm.state.value.answer
+        step.says(card(first.to))
+        val asked = p.cards().single()
+        assertFalse(asked.url.query, "gym" in asked.url.query.orEmpty())
+        asked.says(card(second.to))
+        assertSame(shown, p.vm.state.value.answer)
+        assertEquals(second.to, p.vm.state.value.answers[Target.Plan]!!.card!!.compare!!.shown.to)
+    }
+
+    private fun offer() = p.vm.state.value.answer!!.let { Offer(it, compare, leave = null, busy = false, atMs = ServerClock.now()) }
+
+    @Test
+    fun theOpenSheetFollowsTheCardShown() {
+        val panel = ComparisonPanel(p.vm.choice)
+        panel.offers(offer())
+        panel.sheet.modal = true
+        taps(rows.first()).gets(Reply(409, """{"error":"That bus has gone"}"""))
+        panel.gone()
+        assertEquals(compare.shown, panel.under(p.vm.state.value.answer)!!.compare.shown)
+        polls().says(card(rows[1].to))
+        val under = panel.under(p.vm.state.value.answer)!!
+        assertEquals("never the bus selected before", compare.shown, under.compare.shown)
+        assertTrue(under.busy)
+        assertSame("a card with no list leaves the last one while the sheet closes", panel.offer, panel.under(null))
+    }
 
     @Test
     fun theOpenSheetKeepsItsLastOfferUntilTheChoiceHasEnded() {

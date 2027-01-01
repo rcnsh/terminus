@@ -302,7 +302,7 @@ import XCTest
                 FakeServer.fail(step, moment == "lost reply" ? .networkConnectionLost : nil)
                 FakeServer.release(step)
                 FakeServer.release(FakeServer.next)
-                await FakeServer.until("landed") { Api.inFlight.withLock { $0 } == 0 }
+                await FakeServer.until("landed") { FakeServer.stillOut.isEmpty }
                 await FakeServer.quiet()
                 XCTAssertFalse(app.signalling, why)
                 XCTAssertNil(app.choice, why)
@@ -321,26 +321,67 @@ import XCTest
         }
     }
 
-    func testQuietWaitsForARequestThatHasNotArrivedAndNotForOneThatIsHeld() async throws {
+    private func block(for s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
+
+    private func quietens() async -> TimeInterval {
+        let start = Date()
+        await FakeServer.quiet()
+        return Date().timeIntervalSince(start)
+    }
+
+    func testQuietDoesNotWaitForWhatTheFakeServerWillNotAnswer() async throws {
         FakeServer.hold(step)
         try tap(0)
         await FakeServer.until("sent") { FakeServer.waiting(step) == 1 }
-        await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.waiting(step), 1, "a held request is no reason to wait")
+        var took = await quietens()
+        XCTAssertLessThan(took, 5, "a request it holds")
         FakeServer.start(FakeServer.account)
-        let start = Date()
-        await FakeServer.quiet()
-        XCTAssertLessThan(Date().timeIntervalSince(start), 5, "nor is one held before the server started again")
+        took = await quietens()
+        XCTAssertLessThan(took, 5, "one it held before it was started again")
         Api.inFlight.withLock { $0 += 1 }
+        took = await quietens()
+        Api.inFlight.withLock { $0 -= 1 }
+        XCTAssertLessThan(took, 5, "one that was not sent to it")
+    }
+
+    func testQuietWaitsForARequestThatHasNotArrived() async {
+        FakeServer.delay(FakeServer.next)
+        let load = Task { await app.load(restart: true, waiting: false) }
+        await FakeServer.until("sent") { FakeServer.stillOut == [FakeServer.next] }
         var isQuiet = false
         let quiet = Task {
             await FakeServer.quiet()
             isQuiet = true
         }
         await FakeServer.whileHeld()
-        XCTAssertFalse(isQuiet, "one request has not arrived yet")
-        Api.inFlight.withLock { $0 -= 1 }
+        XCTAssertFalse(isQuiet)
+        XCTAssertEqual(FakeServer.stillOut, [FakeServer.next])
+        FakeServer.arrive(FakeServer.next)
         await quiet.value
+        await load.value
+        XCTAssertTrue(FakeServer.stillOut.isEmpty)
+    }
+
+    func testQuietNamesWhatNeverArrivedAndIsNotHurriedByASlowMainThread() async {
+        FakeServer.patience = 0.2
+        defer { FakeServer.patience = 30 }
+        let slow = Task {
+            while !Task.isCancelled {
+                block(for: 0.1)
+                await Task.yield()
+            }
+        }
+        await FakeServer.quiet()
+        slow.cancel()
+        FakeServer.delay(FakeServer.next)
+        let load = Task { await app.load(restart: true, waiting: false) }
+        await FakeServer.until("sent") { FakeServer.stillOut == [FakeServer.next] }
+        let named = XCTExpectedFailure.Options()
+        named.issueMatcher = { $0.compactDescription.contains("never quiet, still out: [\"\(FakeServer.next)\"]") }
+        XCTExpectFailure("it says what it waited for", options: named)
+        await FakeServer.quiet()
+        FakeServer.arrive(FakeServer.next)
+        await load.value
     }
 
     func testTheSheetKeepsItsLastBusesUntilTheChoiceHasEnded() async throws {
@@ -372,6 +413,27 @@ import XCTest
         }
     }
 
+    func testTheSheetClosesUnderACardThatHasNoBusesForAFailedChoice() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for how in ["bare", "moved"] {
+            let on = Compared(try JSONDecoder().decode(NextAnswer.self, from: Data(try CardOrders.card("first", "old").utf8)))
+            let list = try XCTUnwrap(on.answer.card?.compare)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: ComparedView(on: on))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            on.key = on.answer.comparisonKey
+            await FakeServer.until("the sheet is up") { window.rootViewController?.presentedViewController != nil }
+            on.choice = BusChoice(target: .plan, trip: try XCTUnwrap(list.trip), to: list.rows[0].to)
+            try await Task.sleep(for: .milliseconds(300))
+            on.answer = try JSONDecoder().decode(NextAnswer.self, from: Data(try CardOrders.card("newer", how, trip: list.trip).utf8))
+            try await Task.sleep(for: .milliseconds(1_200))
+            XCTAssertNotNil(on.key, "\(how): the choice is still being saved")
+            on.choice?.state = .failed(nil)
+            await FakeServer.until("\(how): it closes with no bus to name") { on.key == nil }
+        }
+    }
+
     private func card(_ chosen: Int?, leaving at: Date) throws -> String {
         var o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try card(chosen).utf8)) as? [String: Any])
         var card = try XCTUnwrap(o["card"] as? [String: Any])
@@ -387,7 +449,7 @@ import XCTest
 }
 
 @MainActor @Observable private final class Compared {
-    let answer: NextAnswer
+    var answer: NextAnswer
     var key: String?
     var choice: BusChoice?
 

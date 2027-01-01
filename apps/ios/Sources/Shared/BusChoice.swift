@@ -19,6 +19,7 @@ struct BusChoice: Equatable, Sendable {
     var isSending: Bool { state == .saving || isChecking }
     var isLost: Bool { !isSending }
     var isUnsure: Bool { if case .unsure = state { true } else { false } }
+    var isPending: Bool { isSending || isUnsure }
 
     private func turned(_ state: State) -> BusChoice {
         var turned = self
@@ -26,16 +27,17 @@ struct BusChoice: Equatable, Sendable {
         return turned
     }
 
-    func judged(by a: NextAnswer) -> BusChoice? {
-        guard let list = a.card?.compare else { return to == nil ? nil : turned(.failed(nil)) }
-        return list.trip != trip || StepTarget.isSame(list.chosen, to) ? nil : turned(.failed(nil))
-    }
+    private func list(in a: NextAnswer?) -> Compare? { a?.card?.compare.flatMap { $0.trip == trip ? $0 : nil } }
+
+    private func lost(_ state: State, over shown: NextAnswer?) -> BusChoice? { list(in: shown) == nil ? nil : turned(state) }
+
+    func judged(by a: NextAnswer) -> BusChoice? { isShown(on: a) ? nil : lost(.failed(nil), over: a) }
 
     func heard(_ a: NextAnswer, on target: Target, asked: CardOrder.Place) -> BusChoice? {
         guard state != .saving, target == self.target else { return self }
-        guard let list = a.card?.compare, list.trip == trip else {
-            if case .unsure(let since) = state, asked > since { return nil }
-            return self
+        guard let list = list(in: a) else {
+            if case .checking(let since) = state, asked <= since { return self }
+            return nil
         }
         if StepTarget.isSame(list.chosen, to) { return nil }
         switch state {
@@ -55,8 +57,7 @@ struct BusChoice: Equatable, Sendable {
     }
 
     func isShown(on a: NextAnswer?) -> Bool {
-        guard let list = a?.card?.compare else { return false }
-        return list.trip == trip && StepTarget.isSame(list.chosen, to)
+        list(in: a).map { StepTarget.isSame($0.chosen, to) } ?? false
     }
 
     @MainActor func settled(
@@ -68,17 +69,16 @@ struct BusChoice: Equatable, Sendable {
             if isShown(on: shown()) { return nil }
         } catch let e as ApiError where e.status < 500 {
             guard e.status != 401 else { throw e }
-            return isShown(on: shown()) ? nil : turned(.failed(e.message))
+            return isShown(on: shown()) ? nil : lost(.failed(e.message), over: shown())
         } catch {}
         let since = CardOrder.next()
         checking(turned(.checking(since: since)))
         do {
-            return try await readBack().map(judged) ?? turned(.unsure(since: since))
+            if let a = try await readBack() { return judged(by: a) }
         } catch let e as ApiError where e.status == 401 {
             throw e
-        } catch {
-            return turned(.unsure(since: since))
-        }
+        } catch {}
+        return lost(.unsure(since: since), over: shown())
     }
 
     private static let sameBusS: TimeInterval = 180
@@ -127,7 +127,7 @@ enum SavedTimes: Equatable, Sendable {
     var title: String { self == .offline ? L("Offline · saved times") : L("Saved times") }
 
     func said(over list: Compare, choice: BusChoice?) -> String {
-        choice?.isUnsure == true ? L("Can't change buses.") : BusChoice.withSelected(L("Can't change buses."), over: list)
+        choice?.isPending == true ? L("Can't change buses.") : BusChoice.withSelected(L("Can't change buses."), over: list)
     }
 }
 

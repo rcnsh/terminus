@@ -7,15 +7,18 @@ export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
 const TAPS = { save: 1, second: 2 };
 const BUSES = { chosen: 1, second: 2 };
 const ELSEWHERE = ['there', 'kept'];
+const NO_BUS = ['bare', 'moved'];
 
 export function compared(answer, name, how) {
   const list = answer.card.compare;
   const first = list.rows.findIndex((r) => r.selected);
   const row = BUSES[how] && list.rows[first + BUSES[how]];
   const chosen = row ? { ...list, chosen: row.to, rows: list.rows.map((r) => ({ ...r, selected: r === row })) } : list;
-  const compare = ELSEWHERE.includes(name) ? { ...chosen, trip: 'place:home' } : chosen;
+  const trip = how === 'moved' ? 'another' : ELSEWHERE.includes(name) ? 'place:home' : list.trip;
+  const compare = how === 'bare' ? undefined : { ...chosen, trip };
   const card = { ...answer, card: { ...answer.card, compare } };
-  return JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
+  const named = JSON.parse(JSON.stringify(card).replaceAll('GEA1000', `[${name}]`));
+  return ELSEWHERE.includes(name) ? named : { ...named, dest: answer.dest };
 }
 
 function blank(text) {
@@ -32,6 +35,8 @@ export function readFrom(box, answer) {
   const at = buttons.find((r) => r.getAttribute('aria-pressed') === 'true')?.textContent ?? '';
   const buses = box.querySelector('.buses')?.textContent ?? '';
   const note = box.querySelector('.choice-note')?.textContent ?? '';
+  const saved = box.querySelector('.saved-times')?.textContent ?? '';
+  const named = /(\S+) is selected/.exec(`${note} ${saved}`)?.[1];
   const said = () => {
     if (buses.includes('Saving…')) return 'saving';
     if (buses.includes('Checking…')) return 'checking';
@@ -44,6 +49,7 @@ export function readFrom(box, answer) {
     said: said(),
     isOpen: buttons.length > 0 && buttons.every((r) => r.getAttribute('aria-disabled') !== 'true'),
     bus: [1, 2].find((i) => at.includes(board(i))) ?? 0,
+    named: named && [0, 1, 2].findIndex((i) => named === board(i)),
     tap: (name) => buttons.find((r) => r.textContent.includes(board(TAPS[name]))),
   };
 }
@@ -54,6 +60,7 @@ const isSaveOf = (name) => ['save', 'second', 'button'].includes(name);
 export async function faultsIn(order, page) {
   const asked = { first: 0, kept: 0, checking: 0, nothing: 0 };
   const out = {};
+  const cards = { first: 'old' };
   const faults = [];
   let count = 0;
   let tapped = 0;
@@ -67,6 +74,8 @@ export async function faultsIn(order, page) {
   };
   const reads = (event) => {
     const now = page.read();
+    if (now.named !== undefined && (cards[now.shown] === 'bare' || now.named !== (BUSES[cards[now.shown]] ?? 0)))
+      faults.push(`NAMES ANOTHER BUS after ${event}`);
     const isElsewhere = isAway;
     isAway = order
       .slice(0, order.findIndex((x) => x.startsWith(event)) + 1)
@@ -74,7 +83,12 @@ export async function faultsIn(order, page) {
       ?.startsWith('there');
     if (isAway || isElsewhere) return (last = now);
     if (['failed', 'refused'].includes(now.said) && now.bus === tapped) faults.push(`NOT CHANGED OVER ITS OWN BUS after ${event}`);
-    if (['saving', 'checking', 'unsure'].includes(last.said) && now.said === 'saved' && now.bus !== tapped)
+    if (
+      ['saving', 'checking', 'unsure'].includes(last.said) &&
+      now.said === 'saved' &&
+      now.bus !== tapped &&
+      !NO_BUS.includes(cards[now.shown])
+    )
       faults.push(`CHANGED OVER ANOTHER BUS after ${event}`);
     if (now.shown !== last.shown && (!isSaveOf(now.shown) || isSaveOf(last.shown)) && asked[now.shown] < asked[last.shown])
       faults.push(`OLDER CARD after ${event}`);
@@ -98,9 +112,11 @@ export async function faultsIn(order, page) {
       continue;
     }
     const before = page.newest();
+    if (!['lost', 'fails', 'refused', 'kept'].includes(how)) cards[name] = how;
     await page.answer(one, name, how);
     const now = reads(event);
-    const wanted = then.replace(', again', '');
+    const isMoved = cards[now.shown] === 'moved';
+    const wanted = then.replace(', again', '').replace(isMoved ? /saving|checking/ : null, 'saved');
     const hidden = now.said === 'saved' && now.bus === tapped && !now.isOpen;
     if (lineOf(now) !== wanted && !(hidden && wanted.startsWith(`${now.shown}, `) && wanted.endsWith('shut')))
       off ??= `${line} => ${lineOf(now)}`;
@@ -111,7 +127,8 @@ export async function faultsIn(order, page) {
   }
   const now = order.findLast((x) => / (chosen|second):/.test(x));
   sent('fresh', await page.press('fresh'));
-  await page.answer(out.fresh, 'fresh', now ? / (\w+):/.exec(now)[1] : 'old');
+  cards.fresh = now ? / (\w+):/.exec(now)[1] : 'old';
+  await page.answer(out.fresh, 'fresh', cards.fresh);
   const end = reads('fresh');
   if (end.shown !== 'fresh') faults.push('NO FRESH CARD');
   if (!end.isOpen) faults.push('LOCKED UNDER A FRESH CARD');

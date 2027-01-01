@@ -798,7 +798,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (e is ApiError && rejected(e, token)) return@launch
                 if (e is ApiError && e.status < 500)
                     _choice.value =
-                        one.copy(state = BusChoice.State.Failed(e.message)).takeUnless { it.isShown(_state.value.answers[target]) }
+                        _state.value.answers[target].let {
+                            if (one.isShown(it)) null else one.lostOver(it, BusChoice.State.Failed(e.message))
+                        }
                 else if (!checked(one, token, place)) return@launch
             }
             _sending.value = false
@@ -819,14 +821,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val ask = order.asked()
         val askedAtMs = System.currentTimeMillis()
+        fun unsure() = one.lostOver(_state.value.answers[one.target], BusChoice.State.Unsure(since))
         try {
             val json = Api(token, fast = true, hour12 = hour12(ctx)).nextJson(one.target, place?.lat, place?.lon, place?.accM)
             if (!order.askTakes(one.target, ask)) {
                 if (order.asksAgain(one.target, ask)) askAgain(one.target, token)
-                return one.copy(state = BusChoice.State.Unsure(since))
+                return unsure()
             }
             val shown = if (one.target == Target.Plan) applyPlan(ctx, json, token, askedAtMs) else showOther(json, one.target)
-            if (shown == null) return one.copy(state = BusChoice.State.Unsure(since))
+            if (shown == null) return unsure()
             heard(one.target, ask, shown)
             return one.judged(shown)
         } catch (e: CancellationException) {
@@ -836,7 +839,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             keepFailure(one.target, token, ask, askedAtMs)
             val said = if (e is ApiError) e.message else L.s(R.string.offline)
             _state.update { if (order.isOld(one.target, ask)) it else it.failed(one.target, said) }
-            return one.copy(state = BusChoice.State.Unsure(since))
+            return unsure()
         }
     }
 

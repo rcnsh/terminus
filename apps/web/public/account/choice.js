@@ -13,10 +13,11 @@ export const isSending = (one) => one?.state === 'saving' || one?.state === 'che
 
 const isSameTarget = (a, b) => (a && b ? a.svc === b.svc && a.stop === b.stop && a.board === b.board : !a && !b);
 
+const listFor = (one, a) => (a?.card?.compare?.trip === one.trip ? a.card.compare : null);
+
 export function judged(one, a) {
-  const list = a.card?.compare;
-  if (list ? list.trip !== one.trip || isSameTarget(list.chosen, one.to) : one.to === null) return null;
-  return { ...one, state: 'failed', why: null };
+  const list = listFor(one, a);
+  return !list || isSameTarget(list.chosen, one.to) ? null : { ...one, state: 'failed', why: null };
 }
 
 export function rowOf(rows, { to }) {
@@ -27,7 +28,10 @@ export function rowOf(rows, { to }) {
   return near.sort((a, b) => off(a) - off(b))[0] ?? null;
 }
 
-const isShown = (one, a) => a?.card?.compare?.trip === one.trip && isSameTarget(a.card.compare.chosen, one.to);
+const isShown = (one, a) => {
+  const list = listFor(one, a);
+  return list !== null && isSameTarget(list.chosen, one.to);
+};
 
 export function keepChoice({ send, readBack, shown, stamp }) {
   const tried = store(null);
@@ -39,6 +43,7 @@ export function keepChoice({ send, readBack, shown, stamp }) {
     tried.set(one);
     const isMine = () => tried.get() === one;
     const turn = (more) => tried.set((one = { ...one, ...more }));
+    const isLost = (more) => (listFor(one, shown()) ? turn(more) : tried.set(null));
     let a = null;
     try {
       a = await send(one);
@@ -47,7 +52,7 @@ export function keepChoice({ send, readBack, shown, stamp }) {
     } catch (err) {
       if (!isMine()) return;
       if (err.isOtherAccount) return tried.set(null);
-      if (err.status && err.status < 500) return isShown(one, shown()) ? tried.set(null) : turn({ state: 'failed', why: err.message });
+      if (err.status && err.status < 500) return isShown(one, shown()) ? tried.set(null) : isLost({ state: 'failed', why: err.message });
     }
     if (!a) {
       since = stamp();
@@ -56,7 +61,7 @@ export function keepChoice({ send, readBack, shown, stamp }) {
       if (!isMine()) return;
     }
     if (a) return tried.set(judged(one, a));
-    turn({ state: 'unsure' });
+    isLost({ state: 'unsure' });
   }
 
   return {
@@ -65,8 +70,9 @@ export function keepChoice({ send, readBack, shown, stamp }) {
     choose,
     heard(a, asked) {
       const one = tried.get();
-      const list = a.card?.compare;
-      if (!one || one.state === 'saving' || list?.trip !== one.trip) return;
+      if (!one || one.state === 'saving') return;
+      const list = listFor(one, a);
+      if (!list) return void (one.state === 'checking' && asked <= since ? null : tried.set(null));
       if (isSameTarget(list.chosen, one.to)) return void tried.set(null);
       if (one.state !== 'failed') return void (asked > since && tried.set(judged(one, a)));
       if (one.why !== null && !isSameTarget(list.chosen, one.was)) tried.set(null);

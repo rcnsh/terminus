@@ -114,9 +114,14 @@ struct Compare: Decodable, Hashable, Sendable {
         }
     }
 
-    func open(at now: Date) -> Compare? {
+    func left(at now: Date) -> Compare {
         var left = self
         left.rows = rows.filter { $0.isOpen(at: now) }
+        return left
+    }
+
+    func open(at now: Date) -> Compare? {
+        let left = left(at: now)
         return left.rows.count > 1 || reset != nil ? left : nil
     }
 
@@ -133,6 +138,16 @@ struct Compare: Decodable, Hashable, Sendable {
     }
 
     func nextChange(after now: Date) -> Date? { rows.compactMap(\.leaveAt).filter { $0 > now }.min() }
+}
+
+struct HeldBuses: Equatable, Sendable {
+    let compare: Compare
+    let at: Date
+
+    func list(under answer: NextAnswer?, _ choice: BusChoice?) -> Compare? {
+        if let own = answer?.card?.compare, own.trip == compare.trip { return own.left(at: at) }
+        return choice?.isLost == true ? nil : compare
+    }
 }
 
 extension NextAnswer {
@@ -372,7 +387,7 @@ struct BusRows: View {
         let choice: BusChoice?
         let saved: SavedTimes?
         let choose: (StepTarget?, String) -> Void
-        @State private var held: Compare?
+        @State private var held: HeldBuses?
         @Environment(\.dismiss) private var dismiss
         @Environment(\.dynamicTypeSize) private var typeSize
         #if os(iOS)
@@ -397,9 +412,11 @@ struct BusRows: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let now = ServerClock.now
                     let live = current(at: now)
+                    let mine = choice?.trip == key ? choice : nil
+                    let compare = live ?? held?.list(under: answer, mine)
+                    let isOver = live == nil && (mine == nil || compare == nil)
                     ScrollViewReader { scroller in
-                        if let compare = live ?? held {
-                            let mine = choice?.trip == compare.trip ? choice : nil
+                        if let compare {
                             VStack(spacing: 0) {
                                 if let saved {
                                     SavedTimesNote(saved: saved, compare: compare, choice: mine, titleOnly: isShort)
@@ -433,10 +450,11 @@ struct BusRows: View {
                         }
                     }
                     .onChange(of: live, initial: true) { _, live in
-                        if let live { held = live } else if choice == nil { dismiss() }
+                        if let live { held = HeldBuses(compare: live, at: ServerClock.now) }
                     }
+                    .onChange(of: isOver, initial: true) { _, isOver in if isOver { dismiss() } }
                     .onChange(of: choice) { was, choice in
-                        if choice == nil, was?.isSending == true || live == nil { dismiss() }
+                        if choice == nil, was?.isSending == true { dismiss() }
                     }
                 }
                 .navigationTitle(L("Compare buses"))

@@ -420,8 +420,10 @@ data class Compare(val trip: String?, val rows: List<BusRow>, val chosen: StepTa
 
     fun others(now: Long): List<BusRow> = rows.filter { !it.selected && it.leaveAtMs != null && it.leaveAtMs > now }
 
+    fun left(now: Long) = copy(rows = others(now).let { left -> rows.filter { it.selected || it in left } })
+
     fun open(now: Long): Compare? =
-        copy(rows = others(now).let { left -> rows.filter { it.selected || it in left } }).takeIf {
+        left(now).takeIf {
             it.rows.size > 1 || reset != null
         }
 

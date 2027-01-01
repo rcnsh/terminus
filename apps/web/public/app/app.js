@@ -128,7 +128,7 @@ import {
   refreshAgain,
   suggestedMinute,
 } from '/app/timing.js';
-import { FROM_ANOTHER_DAY, PLAN, isAdjusted, isOldOffline, keepNow, withEnds } from '/app/now.js';
+import { FROM_ANOTHER_DAY, PLAN, isAdjusted, isOldOffline, isSameDest, keepNow, withEnds } from '/app/now.js';
 import { PullToRefresh } from '/app/pull.js';
 import { TABS, tabOf } from '/app/tabs.js';
 import { local, perTab } from '/assets/storage.js';
@@ -183,7 +183,7 @@ const current = keepNow({
     },
     fresh(data, asked) {
       wire.fresh();
-      choice.heard(data, asked);
+      choiceHeard(target.get(), data, asked);
       endTiming('launch_fresh_card');
       endTiming('onboarding_first_card');
       hasFreshCard = true;
@@ -806,7 +806,7 @@ async function outcomeOf(asked, one = null) {
   if (one) settle(one, isTaken || isOver);
   if (a && !isAdjusted(to) && current.took(to, { data: a, from, owner: accountNamed() })) {
     wire.fresh();
-    choice.heard(a, from);
+    choiceHeard(to, a, from);
   }
   if (!one) return isTaken ? 'taken' : 'failed';
   dropUntrue();
@@ -828,6 +828,7 @@ async function answered(asked, action = null) {
 }
 
 let choiceFor = PLAN;
+const choiceHeard = (dest, a, asked) => isSameDest(dest, choiceFor) && choice.heard(a, asked);
 async function sendChoice(one) {
   const [from, dest, account] = [stamp(), target.get(), accountNow()];
   choiceFor = dest;

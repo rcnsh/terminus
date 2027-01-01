@@ -684,7 +684,7 @@ test('a choice saved after the last bus has left shows as saved, with the way ba
   assert.equal(isLocked(), false);
 });
 
-test('a refresh without a list keeps the one a choice is being sent from', async () => {
+test('a refresh without a list keeps the one a choice is being sent from, and a refusal then has no bus to name', async () => {
   const app = await justBefore(LATE);
   await refreshed();
   await app
@@ -692,8 +692,66 @@ test('a refresh without a list keeps the one a choice is being sent from', async
     .at(-1)
     .answer({ ...LATE, card: { ...LATE.card, compare: undefined } });
   bothShut();
+  assert.match(rowFor(LAST).textContent, /Saving…/);
   await steps(app)[0].answer(...GONE);
-  assert.match(note(), /^That bus has gone/);
+  assert.deepEqual([note(), rows().length, Boolean(opener())], [null, 0, false]);
+});
+
+const BARE = withList(undefined);
+const ANOTHER = withList({ ...LIST, trip: 'another' });
+for (const [ending, lands, said] of [
+  ['failed', (app) => app.next().at(-1).answer(CARD), NOT_CHANGED],
+  ['was not confirmed', (app) => app.next().at(-1).fails(), UNSURE],
+])
+  for (const [what, card, buttons] of [
+    ['without a list', BARE, 0],
+    ['for another trip', ANOTHER, 1],
+  ])
+    test(`a card ${what} ends a choice that ${ending}, and its list goes`, async () => {
+      const app = await comparing();
+      await tap(rowFor(A));
+      await steps(app)[0].fails();
+      await lands(app);
+      assert.equal(note(), said);
+      await refreshed();
+      await app.next().at(-1).answer(card);
+      assert.deepEqual([note(), saved(), rows().length], [null, null, 0]);
+      assert.equal(document.querySelectorAll('.app-card .compare button').length, buttons);
+      await refreshed();
+      await app.next().at(-1).answer(CARD);
+      assert.equal(note(), null, 'it does not come back with the list');
+      assert.equal(isLocked(), false);
+    });
+
+test('a failure names the bus a later card has selected, even when its other buses have left', async () => {
+  const app = await comparing(LATE);
+  await tap(rowFor(A));
+  await steps(app)[0].answer(...GONE);
+  await refreshed();
+  await app.next().at(-1).answer(LATE);
+  assert.match(note(), /R2 at ~09:42 is selected/);
+  setNow(LAST_LEAVES + 1_000);
+  await refreshed();
+  const moved = following(B).card.compare;
+  const last = { ...LATE, card: { ...LATE.card, compare: { ...moved, chosen: LIST.chosen, reset: undefined } } };
+  await app.next().at(-1).answer(last);
+  assert.equal(note(), `That bus has gone. ${B.journey.bus.svc} at ${B.journey.bus.board} is selected.`);
+  assert.match(pressed().textContent, new RegExp(B.journey.bus.board));
+  assert.ok(isLocked());
+});
+
+test('a card without a list for another destination leaves the choice made for this one', async () => {
+  const app = await comparing();
+  await tap(rowFor(A));
+  await steps(app)[0].fails();
+  await app.next().at(-1).fails();
+  assert.equal(note(), UNSURE);
+  const chips = () => [...document.querySelectorAll('.app-chips button')];
+  await tap(chips()[1]);
+  await app.next().at(-1).answer(BARE);
+  await tap(chips()[0]);
+  if (!rows().length) await tap(opener());
+  assert.equal(note(), UNSURE);
 });
 
 test('a card that goes old while a failure is shown keeps the failure up', async () => {

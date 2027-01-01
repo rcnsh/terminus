@@ -942,7 +942,7 @@ test('leaving a destination that failed takes its warning along, and the next on
   assert.deepEqual([at.title(), at.card().loading, at.card().text], [null, undefined, 'No answer yet'], 'the saved copy was read last');
 });
 
-test('a choice made before leaving asks for nothing more elsewhere, and the list goes with the next half minute', async () => {
+test('a choice made before leaving asks for the list at once and for no card elsewhere', async () => {
   const at = await opened({ known: fix(HERE) });
   await settled(at);
   at.now.choose(KR);
@@ -952,10 +952,73 @@ test('a choice made before leaving asks for nothing more elsewhere, and the list
   const before = at.asks();
   at.now.chose(PLAN);
   await turns(20);
-  assert.deepEqual(at.asks(), before);
+  assert.deepEqual(at.asks(), [before[0], before[1] + 1]);
+  await at.day().at(-1).answer(planOf('new'));
+  assert.equal(at.today(), 'new');
   at.now.tick();
   await turns(20);
   assert.deepEqual(at.asks(), [before[0] + 1, before[1] + 1]);
+});
+
+for (const lands of ['before', 'after'])
+  test(`a list asked for before a choice was saved and landing ${lands} the new one never stays up`, async () => {
+    const at = await opened({ known: fix(HERE) });
+    await settled(at);
+    at.now.choose(KR);
+    await turns(20);
+    const old = at.day().at(-1);
+    at.now.chose(PLAN);
+    await turns(20);
+    const fresh = at.day().at(-1);
+    assert.notEqual(fresh, old);
+    for (const one of lands === 'before' ? [old, fresh] : [fresh, old]) await one.answer(planOf(one === old ? 'old' : 'new'));
+    await at.next()[1].answer(titled('KR'));
+    assert.equal(at.today(), 'new');
+  });
+
+test('a list asked for before a choice does not stand for the new one when that fails', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose(KR);
+  await turns(20);
+  const old = at.day().at(-1);
+  at.now.chose(PLAN);
+  await turns(20);
+  await at.day().at(-1).fails();
+  await old.answer(planOf('old'));
+  await at.next()[1].answer(titled('KR'));
+  const [, days] = at.asks();
+  at.now.tick();
+  await turns(20);
+  assert.equal(at.asks()[1], days + 1);
+});
+
+test('a card whose deadline passes while the server is out of reach stops sounding live', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.now.choose({ ...KR, arriveBy: NINE + minutes(1) });
+  await turns(20);
+  await at.next().at(-1).answer(titled('KR'));
+  await at.day().at(-1).answer(DAY);
+  assert.deepEqual([at.title(), at.card().failed], ['KR', false]);
+  setNow(NINE + minutes(2));
+  at.now.tick();
+  await turns(20);
+  await at.next().at(-1).fails();
+  await at.day().at(-1)?.fails();
+  assert.deepEqual([at.title(), at.card().failed, at.now.banner.get()], ['KR', true, COULD_NOT]);
+});
+
+test('a failure for a destination chosen while the card of the last one is still up marks neither', async () => {
+  const at = await opened({ known: fix(HERE) });
+  await settled(at);
+  at.holdKept();
+  at.now.choose(KR);
+  await turns(20);
+  await at.next().at(-1).fails();
+  await at.day().at(-1).fails();
+  assert.equal(at.now.banner.get(), COULD_NOT);
+  assert.deepEqual([at.card().a.refreshFailed, at.card().failed], [undefined, false]);
 });
 
 test('a kept card for a trip taken off today is not put back: the list, or a line saying so, stands in', async () => {

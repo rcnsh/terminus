@@ -7,7 +7,7 @@ import Testing
 private let step = "/api/me/step"
 private let next = "/api/me/next"
 
-private func card(_ chosen: Int?, at board: String? = nil) throws -> String {
+private func card(_ chosen: Int?, at board: String? = nil, trip: String? = nil, isBare: Bool = false) throws -> String {
     var dir = URL(fileURLWithPath: #filePath)
     for _ in 0..<5 { dir.deleteLastPathComponent() }
     let file = dir.appendingPathComponent("fixtures/answers/class-bus.json")
@@ -27,7 +27,8 @@ private func card(_ chosen: Int?, at board: String? = nil) throws -> String {
         rows[i]["journey"] = journey
     }
     compare["rows"] = rows
-    card["compare"] = compare
+    if let trip { compare["trip"] = trip }
+    card["compare"] = isBare ? nil : compare
     o["card"] = card
     return String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
 }
@@ -72,6 +73,41 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
     }
 }
 
+@Test func aCardWithNoListOrForAnotherTripEndsAChoiceMadeForItsDestination() throws {
+    let to = try #require(try answer(nil).card?.compare?.rows[0].to)
+    let (early, now, late) = (CardOrder.next(), CardOrder.next(), CardOrder.next())
+    for over in [try card(nil, isBare: true), try card(nil, trip: "another"), try card(0, trip: "another")] {
+        let over = try JSONDecoder().decode(NextAnswer.self, from: Data(over.utf8))
+        var choice = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
+        #expect(choice.judged(by: over) == nil)
+        #expect(choice.heard(over, on: .plan, asked: late) == choice, "it is still being saved")
+        choice.state = .checking(since: now)
+        #expect(choice.heard(over, on: .plan, asked: early) == choice, "its own check is still to come")
+        for state in [BusChoice.State.checking(since: now), .unsure(since: now), .failed(nil), .failed("That bus has gone.")] {
+            choice.state = state
+            #expect(choice.heard(over, on: .place(key: "home"), asked: late) == choice)
+            #expect(choice.heard(over, on: .plan, asked: late) == nil)
+        }
+    }
+}
+
+@Test func theBusesLeftUpAreTheOnesOfTheCardShown() throws {
+    let first = try answer(nil)
+    let list = try #require(first.card?.compare)
+    let last = try #require(list.rows.compactMap(\.leaveAt).max())
+    let held = HeldBuses(compare: try #require(list.open(at: last.addingTimeInterval(-1))), at: last.addingTimeInterval(-1))
+    let trip = try #require(list.trip)
+    let bare = try JSONDecoder().decode(NextAnswer.self, from: Data(card(nil, isBare: true).utf8))
+    let another = try JSONDecoder().decode(NextAnswer.self, from: Data(card(nil, trip: "another").utf8))
+    for state in [BusChoice.State.saving, .checking(since: CardOrder.next()), .unsure(since: CardOrder.next()), .failed(nil)] {
+        let choice = BusChoice(target: .plan, trip: trip, to: list.rows[0].to, state: state)
+        #expect(held.list(under: first, choice) == held.compare)
+        let moved = held.list(under: try answer(1), choice)
+        #expect(moved?.rows.first(where: \.selected) == (try answer(1).card?.compare?.rows[1]), "never the bus selected before")
+        for over in [bare, another] { #expect(held.list(under: over, choice) == (choice.isLost ? nil : held.compare)) }
+    }
+}
+
 @Test func aReadBackDecidesOnlyItsOwnChoiceWhileItIsStillSent() throws {
     let to = try #require(try answer(nil).card?.compare?.rows[0].to)
     let sent = BusChoice(target: .plan, trip: "4:600:UTOWN", to: to)
@@ -107,8 +143,14 @@ private func answer(_ chosen: Int?, at board: String? = nil) throws -> NextAnswe
         #expect(ended?.state == state)
         #expect(reads == (shown == 0 ? 0 : 1))
     }
-    let undrawn = try await one.settled(by: { nil }, readBack: { nil }, shown: { nil }, checking: { _ in })
-    #expect(undrawn?.isUnsure == true)
+    for (shown, isUnsure) in [(try card(nil), true), (try card(nil, isBare: true), false), (try card(nil, trip: "another"), false)] {
+        let shown = try JSONDecoder().decode(NextAnswer.self, from: Data(shown.utf8))
+        let undrawn = try await one.settled(by: { nil }, readBack: { nil }, shown: { shown }, checking: { _ in })
+        #expect(undrawn?.isUnsure == (isUnsure ? true : nil), "with no bus to choose there is nothing left to confirm")
+        let refused = try await one.settled(
+            by: { throw ApiError(status: 409, message: "That bus has gone.") }, readBack: { nil }, shown: { shown }, checking: { _ in })
+        #expect(refused?.state == (isUnsure ? .failed("That bus has gone.") : nil))
+    }
 }
 
 @Test func everyRequestHasItsOwnPlaceInTheOrder() {
@@ -387,6 +429,46 @@ extension TokenStoreTests {
         #expect(app.error == nil)
         #expect(app.savedTimes == nil)
         #expect(FakeServer.asked.filter { $0 == step }.count == 1)
+    }
+
+    @MainActor @Test(arguments: [nil, "another"]) func aCardWithoutItsBusesEndsAChoiceThatIsNotConfirmed(_ trip: String?) async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        FakeServer.answer(step, status: 503)
+        FakeServer.answer(next, status: 503)
+        try choose(0, in: app)
+        await until { !app.signalling }
+        #expect(app.choice?.isUnsure == true)
+        FakeServer.answer(next, status: 200)
+        FakeServer.answer(next, to: FakeServer.token, with: try card(nil, trip: trip, isBare: trip == nil))
+        await app.refresh(waiting: false)
+        #expect(app.choice == nil && app.savedTimes == nil)
+    }
+
+    @MainActor @Test func aButtonOvertakenByASaveHasNextAskedForAgainWhereverTheRiderIs() async throws {
+        let app = try await comparing()
+        defer { quit(app) }
+        let (signal, elsewhere) = ("/api/me/signal", Target.code("COM3", label: "COM3"))
+        let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
+        FakeServer.answer(
+            "/api/me/day", to: FakeServer.token, with: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(row)]}"#)
+        FakeServer.answer(next, to: FakeServer.token, with: try CardOrders.card("first", "old"))
+        await app.timetableChanged()
+        await until { app.day?.items.isEmpty == false && !app.loading && !app.planDue(at: .now) }
+        FakeServer.hold(signal)
+        app.removeFromToday(try #require(app.day?.items.first))
+        await until { FakeServer.waiting(signal) == 1 }
+        FakeServer.answer(step, to: FakeServer.token, with: try CardOrders.card("save", "chosen"))
+        try choose(0, in: app)
+        await until { !app.signalling && app.plan?.card?.compare?.rows[0].selected == true }
+        FakeServer.answer(next, to: FakeServer.token, with: try CardOrders.card("there", "old", trip: "to:COM3"))
+        app.select(elsewhere)
+        await until { app.shown != nil && !app.loading }
+        app.stop()
+        FakeServer.answer(next, to: FakeServer.token, with: try CardOrders.card("again", "second"))
+        FakeServer.releaseFirst(signal, saying: try CardOrders.card("button", "old"))
+        await until { app.plan?.card?.compare?.rows[2].selected == true }
+        #expect(app.target == elsewhere)
     }
 
     @MainActor @Test func aRefusedChoiceIsKeptBesideItselfUntilTheListIsClosed() async throws {

@@ -19,6 +19,11 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let body: String?
     }
 
+    private struct Out: Sendable {
+        let line: String
+        var isHeld = false
+    }
+
     private struct State: Sendable {
         var asked: [Asked] = []
         var replies: [String: Reply] = [:]
@@ -26,31 +31,51 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var heldFrom = ""
         var failing: [String: URLError.Code] = [:]
         var refused: Set<String> = []
+        var late: Set<String> = []
         var waiting: [FakeServer] = []
-        var leftBehind: [FakeServer] = []
-        var open = 0
+        var out: [UUID: Out] = [:]
     }
 
     private static let state = Mutex(State())
+    private static let sentAs = "x-fake-server-request"
     private let id = UUID()
-    nonisolated(unsafe) private static var real: URLSession?
+    private typealias Load = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    nonisolated(unsafe) private static var real: (session: URLSession, load: Load, loadWhenBack: Load)?
+    @MainActor static var patience: TimeInterval = 30
 
     @MainActor static func start(_ replies: [String: Reply] = [:]) {
         AppModel.pollGap = 3_600
         Push.unregister = {}
-        state.withLock { $0 = State(replies: replies, leftBehind: $0.leftBehind + $0.waiting, open: $0.open) }
+        state.withLock { $0 = State(replies: replies, out: $0.out) }
         guard real == nil else { return }
-        real = Api.session
+        real = (Api.session, Api.load, Api.loadWhenBack)
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [FakeServer.self]
-        Api.session = URLSession(configuration: c)
+        let session = URLSession(configuration: c)
+        Api.session = session
+        Api.load = { try await sends($0, on: session) }
+        Api.loadWhenBack = Api.load
     }
 
     static func stop() {
         releaseAll()
-        if let real { Api.session = real }
+        if let real { (Api.session, Api.load, Api.loadWhenBack) = real }
         real = nil
     }
+
+    private static func sends(_ request: URLRequest, on session: URLSession) async throws -> (Data, URLResponse) {
+        let (id, line) = (UUID(), line(of: request))
+        var request = request
+        request.setValue(id.uuidString, forHTTPHeaderField: sentAs)
+        state.withLock { $0.out[id] = Out(line: line) }
+        defer { state.withLock { $0.out[id] = nil } }
+        while state.withLock({ $0.late.contains(line) }) { try await Task.sleep(for: .milliseconds(10)) }
+        return try await session.data(for: request)
+    }
+
+    static var stillOut: [String] { state.withLock { $0.out.values.filter { !$0.isHeld }.map(\.line).sorted() } }
+    static func delay(_ line: String) { _ = state.withLock { $0.late.insert(line) } }
+    static func arrive(_ line: String) { _ = state.withLock { $0.late.remove(line) } }
 
     static var asked: [String] { state.withLock { $0.asked.map(\.line) } }
     static func asked(_ line: String) -> [Asked] { state.withLock { $0.asked.filter { $0.line == line } } }
@@ -94,6 +119,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private static func releaseAll() {
+        state.withLock { $0.late = [] }
         for line in state.withLock({ $0.held }) { release(line) }
     }
 
@@ -113,22 +139,25 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     @MainActor static func quiet(for s: TimeInterval = 0, turns: Int = 10) async {
         var last = asked.count
-        var (since, idleTurns) = (Date(), 0)
-        let end = Date().addingTimeInterval(30)
+        var (since, idleTurns, busyTurns) = (Date(), 0, 0)
+        let end = Date().addingTimeInterval(patience)
         while idleTurns < turns || Date().timeIntervalSince(since) < s {
-            guard Date() < end else { return XCTFail("never quiet") }
             try? await Task.sleep(for: .milliseconds(10))
-            let sent = Api.inFlight.withLock { $0 }
-            let (now, answering) = state.withLock { ($0.asked.count, max($0.open, sent) - $0.waiting.count - $0.leftBehind.count) }
+            let (asked, out) = (asked, stillOut)
             idleTurns += 1
-            if now != last || answering > 0 {
-                last = now
-                (since, idleTurns) = (Date(), 0)
+            guard asked.count != last || !out.isEmpty else { continue }
+            busyTurns += 1
+            guard busyTurns < 200 || Date() < end else {
+                let what = out.isEmpty ? "still asking for \(Set(asked.suffix(5)).sorted())" : "still out: \(out)"
+                return XCTFail("never quiet, \(what)")
             }
+            (last, since, idleTurns) = (asked.count, Date(), 0)
         }
     }
 
-    private var line: String { "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")" }
+    private static func line(of request: URLRequest) -> String { "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")" }
+    private var line: String { Self.line(of: request) }
+    private var key: UUID { request.value(forHTTPHeaderField: Self.sentAs).flatMap(UUID.init) ?? id }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -140,15 +169,17 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             body: request.httpBodyStream.map(Self.text))
         let wait = Self.state.withLock { s in
             s.asked.append(asked)
-            s.open += 1
+            if key == id { s.out[id] = Out(line: line) }
             guard s.held.contains(line), (asked.token ?? "").hasPrefix(s.heldFrom) else { return false }
             s.waiting.append(self)
+            s.out[key]?.isHeld = true
             return true
         }
         if !wait { answer() }
     }
 
     private func answer() {
+        Self.state.withLock { $0.out[key]?.isHeld = false }
         if let code = Self.state.withLock({ $0.failing[line] }) {
             client?.urlProtocol(self, didFailWithError: URLError(code))
             return
@@ -168,9 +199,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {
         Self.state.withLock { s in
-            s.open -= 1
+            s.out[id] = nil
             s.waiting.removeAll { $0 === self }
-            s.leftBehind.removeAll { $0 === self }
         }
     }
 

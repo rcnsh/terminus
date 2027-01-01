@@ -299,7 +299,7 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     await setup.pickNearestStop(campus) { here }
     #expect(setup.nearestNote?.hasPrefix("Picked ") == true)
     host.rootView = AnyView(EmptyView())
-    await until(within: 5) { setup.nearestNote == nil }
+    await until { setup.nearestNote == nil }
     #expect(setup.homeStops == ["KR-MRT"])
 
     host.rootView = page

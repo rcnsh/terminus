@@ -15,9 +15,7 @@ import XCTest
     }
 
     let asksAgain = true
-    var hasLanded: Bool {
-        Api.inFlight.withLock { $0 } == [Self.step, Self.signal, FakeServer.next].map(FakeServer.waiting).reduce(0, +)
-    }
+    var hasLanded: Bool { FakeServer.stillOut.isEmpty }
 
     var card: NextAnswer? { app.answer }
     var choice: BusChoice? { app.choice?.target == app.target ? app.choice : nil }
