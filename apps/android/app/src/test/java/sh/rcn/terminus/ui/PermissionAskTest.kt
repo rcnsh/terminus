@@ -115,6 +115,40 @@ class PermissionAskTest {
     }
 
     @Test
+    fun onlyARefusalCountsAsRefusedAndClosingThePromptNever() {
+        for (sdk in before16 + from16) with(FakePrompt(sdk)) {
+            askAndClose(5)
+            assertFalse("$sdk, closed", ask.refused)
+            ask.ask()
+            refused()
+            assertTrue("$sdk, refused once", ask.refused)
+            askAndClose(3)
+            assertTrue("$sdk, refused once and then closed", ask.refused)
+            ask.ask()
+            refused()
+            assertTrue("$sdk, refused twice", ask.refused)
+            granted = true
+            ask.recheck()
+            assertFalse("$sdk, allowed in Settings", ask.refused)
+        }
+    }
+
+    @Test
+    fun aPromptThatOnlyMayBeBlockedIsNotRefused() {
+        for (sdk in before16) with(FakePrompt(sdk, wontShow = true)) {
+            repeat(3) { ask.ask() }
+            assertEquals("$sdk", asksAndOffersSettings, offers())
+            assertFalse("$sdk", ask.refused)
+        }
+    }
+
+    @Test
+    fun aRefusalIsKnownBeforeTheFirstLook() {
+        assertTrue(FakePrompt(35).apply { refusals = 1 }.let { PermissionAsk(it) }.refused)
+        assertFalse(PermissionAsk(FakePrompt(35)).refused)
+    }
+
+    @Test
     fun leavingThePageStartsTheCountAgain() {
         with(FakePrompt(35)) {
             askAndClose(2)

@@ -25,6 +25,9 @@ internal data class TripEdit(
             else -> copy(end = TripEnd.From)
         }
 
+    fun changeStart(start: Target.End?): TripEdit =
+        if (open && !choosingTo) closed() else TripEdit(open = true, end = TripEnd.From, choosingTo = false, from = start)
+
     fun picked(start: Target.End?): TripEdit = copy(from = start).back()
 
     fun back(): TripEdit = if (choosingTo && end == TripEnd.From) copy(end = TripEnd.To) else closed()

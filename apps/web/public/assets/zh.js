@@ -409,6 +409,8 @@ window.TERMINUS_ZH = {
   'Current location': '当前位置',
   'Choose start': '选择出发地',
   'Use automatic start': '使用自动出发地',
+  'Change': '更改',
+  'Allow location for this site in your browser settings.': '请在浏览器设置中允许这个网站使用定位。',
   'Arrive by': '最晚到达',
   'Arrive by {0}': '{0} 前到达',
   'Clear arrival time': '清除到达时间',

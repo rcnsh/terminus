@@ -85,6 +85,35 @@ class PlannerTest {
         assertTrue(Net.open().isEmpty())
     }
 
+    private fun fromHome(by: Long): JSONObject {
+        val trip = JSONObject().put("to", "COM1-0212").put("label", "COM1-0212").put("arriveBy", by)
+        return card("the plan", "KR MRT").put("origin", JSONObject().put("label", "KR MRT").put("text", "From KR MRT").put("trip", trip))
+    }
+
+    @Test
+    fun aNewStartForThePlanIsASearchForTheSameTripAndNextKeepsItsOwn() {
+        val by = p.srv.now + 3_600_000
+        asked { p.vm.select(Target.Plan) }.says(fromHome(by))
+        assertEquals("From KR MRT", state.answer?.origin?.text)
+        val before = p.prefs.values.filterKeys { "answer" in it || "leave" in it || "day" in it || "home" in it }
+        val changed = asked { p.vm.startFrom(com3) }
+        assertEquals(mapOf("to" to "COM1-0212", "from" to "COM3", "arriveBy" to "$by"), changed.asks())
+        changed.says(card("from COM 3"))
+        assertEquals(room, state.target.end)
+        assertEquals(before, p.prefs.values.filterKeys { "answer" in it || "leave" in it || "day" in it || "home" in it })
+        assertEquals("From KR MRT", state.answers.getValue(Target.Plan).origin?.text)
+        assertEquals(emptyMap<String, String>(), asked { p.vm.select(Target.Plan) }.asks() - setOf("lat", "lon", "acc"))
+    }
+
+    @Test
+    fun aPlanWithNoStartHasNothingToChange() {
+        asked { p.vm.select(Target.Plan) }.says(card("a day off").put("origin", JSONObject.NULL))
+        p.vm.startFrom(com3)
+        Net.settle()
+        assertEquals(Target.Plan, state.target)
+        assertTrue(p.cards().isEmpty())
+    }
+
     @Test
     fun aFavouritesChipAndNextStartAgainWithNeitherEndChosen() {
         val by = p.srv.now + 3_600_000

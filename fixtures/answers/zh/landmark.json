@@ -507,5 +507,9 @@
     "heading": "去 The Deck",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "从 PGP 出发"
+  }
 }

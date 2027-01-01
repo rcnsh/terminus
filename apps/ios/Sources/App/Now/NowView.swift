@@ -33,6 +33,12 @@ struct NowView: View {
 
     private var noticesAt: NoticesAt { NoticesAt.of(short: short) }
 
+    private func originRow(now: Date) -> OriginRowState {
+        .of(denied: locator.denied, shows: NowShows.of(app, now: now), failed: app.error != nil, leaving: app.fadingCard)
+    }
+
+    private var namesStart: Bool { originRow(now: ServerClock.now) != .none }
+
     var body: some View {
         let phase = sky.phase
         let p = SkyPalette.of(phase, dark: scheme == .dark)
@@ -60,11 +66,11 @@ struct NowView: View {
                             } else if app.target != .plan {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(spacing: 16) {
-                                        origin
+                                        if !namesStart { origin }
                                         deadline
                                     }
                                     VStack(alignment: .leading, spacing: 0) {
-                                        origin
+                                        if !namesStart { origin }
                                         deadline
                                     }
                                 }
@@ -215,6 +221,7 @@ struct NowView: View {
         .onChange(of: app.target) { _, _ in closePlanner() }
         .onReceive(NotificationCenter.default.publisher(for: .openTab)) { _ in closePlanner() }
         .onChange(of: app.session) { _, _ in closePlanner() }
+        .onChange(of: namesStart) { had, has in if had, !has, searching, editingFrom { closePlanner() } }
         .onChange(of: locator.status) { _, _ in
             if onScreen { Task { await app.load(restart: true) } }
         }
@@ -317,12 +324,13 @@ struct NowView: View {
             .padding(.top, under ? 14 : 0)
             .padding(.bottom, under ? 0 : 12)
         }
-        if locator.denied {
-            SkyNotice(text: L("Location is off.")) {
-                Button(L("Open Settings")) { openAppSettings() }
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let row = originRow(now: ServerClock.now)
+            if row != .none {
+                OriginRow(state: row) { search(!(searching && editingFrom), from: true) }
+                    .padding(.top, under ? 14 : 0)
+                    .padding(.bottom, under ? 0 : 12)
             }
-            .padding(.top, under ? 14 : 0)
-            .padding(.bottom, under ? 0 : 12)
         }
     }
 

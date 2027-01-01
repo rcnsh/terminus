@@ -28,9 +28,33 @@ struct NextAnswer: Decodable {
     let card: Card?
     let walkSpeedMs: Double?
     let searchFrom: String?
+    let origin: Origin?
     var raw: Data? = nil
     var refreshFailed = false
 
+    struct Origin: Decodable {
+        let text: String
+        let trip: Trip?
+
+        enum CodingKeys: String, CodingKey { case text, trip }
+        enum TripKeys: String, CodingKey { case to, place, label, arriveBy }
+
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            text = try c.decode(String.self, forKey: .text)
+            guard let t = try? c.nestedContainer(keyedBy: TripKeys.self, forKey: .trip) else {
+                trip = nil
+                return
+            }
+            let read = { (key: TripKeys) in (try? t.decodeIfPresent(String.self, forKey: key)).flatMap { $0 } }
+            let end: TripEnd? =
+                if let key = read(.place) { .place(key: key) } else if let code = read(.to) {
+                    .code(code, label: read(.label) ?? code)
+                } else { nil }
+            let by = (try? t.decodeIfPresent(Double.self, forKey: .arriveBy)).flatMap { $0 }
+            trip = end.map { Trip(to: $0, arriveBy: by.map { Date(timeIntervalSince1970: $0 / 1_000) }) }
+        }
+    }
     struct Timing: Decodable {
         let status: String?
         let text: String?
@@ -234,7 +258,7 @@ struct NextAnswer: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, bus, card, walkSpeedMs,
-            searchFrom
+            searchFrom, origin
     }
 
     init(from d: Decoder) throws {
@@ -255,6 +279,7 @@ struct NextAnswer: Decodable {
         detail = card?.primaryDetail ?? (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
         walkSpeedMs = try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)
         searchFrom = (try? c.decodeIfPresent(String.self, forKey: .searchFrom)).flatMap { $0.isEmpty ? nil : $0 }
+        origin = try? c.decodeIfPresent(Origin.self, forKey: .origin)
     }
 
     var departure: Date? { departsAt.flatMap(parseISODate) }

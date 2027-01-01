@@ -39,6 +39,7 @@ data class NextAnswer(
     val leaveStale: Boolean = false,
     val searchFrom: String? = null,
     val busToCatch: StepTarget? = null,
+    val origin: Origin? = null,
 ) {
     val asOfMs: Long?
         get() = parseInstant(asOf)
@@ -129,7 +130,21 @@ data class NextAnswer(
                 busToCatch = busToCatch(o),
                 walkSpeedMs = o.optDouble("walkSpeedMs").takeIf { it.isFinite() && it > 0 },
                 searchFrom = o.optStringOrNull("searchFrom")?.ifBlank { null },
+                origin = o.optJSONObject("origin")?.let(Origin::parse),
             )
+        }
+    }
+}
+
+data class Origin(val text: String, val trip: Target? = null) {
+    companion object {
+        fun parse(o: JSONObject): Origin? =
+            o.optStringOrNull("text")?.ifBlank { null }?.let { Origin(it, o.optJSONObject("trip")?.let(::trip)) }
+
+        private fun trip(o: JSONObject): Target? {
+            val place = o.optStringOrNull("place")?.let { Target.SavedPlace(it) }
+            val end = place ?: o.optStringOrNull("to")?.let { Target.Code(it, o.optStringOrNull("label") ?: it) }
+            return end?.planned(arriveByMs = o.optLong("arriveBy").takeIf { it > 0 })
         }
     }
 }

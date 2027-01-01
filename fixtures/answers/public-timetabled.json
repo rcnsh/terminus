@@ -430,5 +430,6 @@
     "heading": "Going to College Gr",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

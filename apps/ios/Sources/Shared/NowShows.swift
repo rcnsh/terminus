@@ -30,6 +30,17 @@ enum NowShows {
         if case .checking = self { true } else { false }
     }
 
+    var startsFrom: NextAnswer.Origin? {
+        switch self {
+        case .dayDone(let a), .journey(let a, _), .classPlan(let a), .plain(let a, old: false): a.origin
+        default: nil
+        }
+    }
+
+    var awaitsAnswer: Bool {
+        if case .plain(_, old: true) = self { true } else { isChecking }
+    }
+
     var room: CGFloat {
         switch self {
         case .nearby: 26

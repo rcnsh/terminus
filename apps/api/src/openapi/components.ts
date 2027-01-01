@@ -1864,6 +1864,36 @@ export function components(): Record<string, unknown> {
                 description: 'Automatic origin label for Elsewhere, before any manual override. Null when a start is needed.',
                 example: 'COM 3',
               },
+              origin: {
+                type: ['object', 'null'],
+                required: ['label', 'text'],
+                description:
+                  'The starting point this answer was worked out from, when it was your home stop, your last class or commitment, or the `from` you sent. ' +
+                  'The stop to board at can be another one: read that from the card. ' +
+                  'Null when the answer used a location, now or earlier today, and when it has no start: no trip, no home stop, on the bus or already there.',
+                properties: {
+                  label: { type: 'string', example: 'KR MRT' },
+                  text: { type: 'string', example: 'From KR MRT', description: 'Show it as it is.' },
+                  trip: {
+                    type: 'object',
+                    required: ['label'],
+                    description:
+                      'On the planned trip only: the search that makes this trip from another start. Send `to` or `place`, and `arriveBy`, to GET /api/me/next with the new `from`. Changes nothing saved.',
+                    properties: {
+                      to: { type: 'string', example: 'COM1-0212' },
+                      place: { type: 'string', example: '_home' },
+                      label: { type: 'string', example: 'COM1-0212' },
+                      arriveBy: {
+                        type: 'integer',
+                        format: 'int64',
+                        multipleOf: 60_000,
+                        example: 1_788_401_700_000,
+                        description: 'Unix milliseconds. Left out once the class has started.',
+                      },
+                    },
+                  },
+                },
+              },
               walkSpeedMs: {
                 type: 'number',
                 description:

@@ -63,12 +63,12 @@ test("in a short window the wordmark leads the chips' row, in place of the heade
 test('notices sit above the chips in a tall window, and after the card in a short one', () => {
   const app = read('app/app.js');
   const main = app.slice(app.indexOf('<main class=${split'), app.indexOf('</main>'));
-  assert.match(main, /\$\{!short && notices\}\s*<\$\{Chips\} \/>/);
-  assert.match(main, /<\$\{CardArea\} \/>\s*\$\{short && html`<div class="short-notices">\$\{notices\}<\/div>`\}/);
+  assert.match(main, /\$\{!short && notices\}\s*\$\{!short && html`<\$\{OriginRow\} \/>`\}\s*<\$\{Chips\} \/>/);
+  assert.match(main, /<\$\{CardArea\} \/>\s*\$\{short && html`<div class="short-notices"><\$\{OriginRow\} \/>\$\{notices\}<\/div>`\}/);
   assert.match(app, /const notices = html`<\$\{InstallHint\} \/><\$\{Banner\} \/>`;/);
   assert.equal(app.match(/<\$\{InstallHint\} \/>/g).length, 1);
   assert.equal(app.match(/<\$\{Banner\} \/>/g).length, 1);
-  assert.match(read('app/app.css'), /\.app-main\.split > \.short-notices \{ grid-column: 1; \}/);
+  assert.match(read('app/app.css'), /\.app-main\.split > :is\(\.origin, \.short-notices\) \{ grid-column: 1; \}/);
 });
 
 test("in a short window the bands on Stops and Settings drop their hills, and Now's sky reaches the low one", () => {

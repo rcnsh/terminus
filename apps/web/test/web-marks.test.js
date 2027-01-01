@@ -741,8 +741,10 @@ async function openTagged({
   const getCurrentPosition = (_, fail) => at('place').then(() => fail({ code: 3 }));
   Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
   let permissionChanged;
+  const placeStatus = { state: 'granted', addEventListener() {} };
   const permissionStatus = { state: 'granted', addEventListener: (_, listener) => (permissionChanged = listener) };
-  Object.defineProperty(navigator, 'permissions', { value: { query: async () => permissionStatus }, configurable: true });
+  const query = async ({ name }) => (name === 'geolocation' ? placeStatus : permissionStatus);
+  Object.defineProperty(navigator, 'permissions', { value: { query }, configurable: true });
   globalThis.PushManager = window.PushManager = class {};
   globalThis.Notification = window.Notification = {
     permission: browser.permission,

@@ -80,6 +80,7 @@ struct StartButton: View {
 struct TripBar: View {
     @Bindable var model: AppModel
     let trip: Trip
+    var namesStart = false
     @State private var settingTime = false
     @State private var at = Date()
     @State private var problem: String?
@@ -111,7 +112,7 @@ struct TripBar: View {
                 .card(padding: 10)
             } else {
                 HStack(spacing: 8) {
-                    StartButton(name: model.startName(trip.from)) { model.picking = .newFrom }
+                    if !namesStart { StartButton(name: model.startName(trip.from)) { model.picking = .newFrom } }
                     Spacer(minLength: 0)
                     if !settingTime { arrival.fixedSize() }
                 }
@@ -266,6 +267,17 @@ struct PlacePicker: View {
             }
             if !q.isEmpty, choices.isEmpty, !model.destinations.isEmpty {
                 Text(L("No matches")).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 4)
+            }
+            if end == .from, q.isEmpty, model.locationDenied {
+                HStack {
+                    Text(L("Your location"))
+                    Spacer()
+                    Button(L("Open Settings")) { model.openLocationSettings() }
+                        .controlSize(.small)
+                        .accessibilityLabel("\(L("Open Settings")), \(L("Your location"))")
+                }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 8)
             }
             VStack(spacing: 0) {
                 ForEach(Array(choices.enumerated()), id: \.element) { i, c in row(c, highlighted: i == highlighted) }

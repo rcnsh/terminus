@@ -62,7 +62,7 @@ import {
   tripEnd,
   tripRev,
 } from './trip.ts';
-import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, movedTo, secondLeavesMs } from './phase.ts';
+import { type At, type Lookups, RIDE_GRACE_MS, answerPhase, lastKnown, lastSeenAt, movedTo, secondLeavesMs } from './phase.ts';
 import { SAME_BUS_MS, planOfLeave, sameBus } from './plan.ts';
 import { judgeTrip } from './judge.ts';
 import { latestArrival, stepsPastLeave } from './step.ts';
@@ -106,6 +106,7 @@ interface SearchOrigin {
   fromVenue?: string | null;
   manual?: boolean;
   fromHome?: boolean;
+  fromLabel?: string;
 }
 
 export interface Dest extends SearchOrigin {
@@ -127,10 +128,24 @@ const destOf = (d: Dest): NonNullable<MeAnswer['dest']> => ({
   ...(d.trip?.place ? { place: true as const } : {}),
 });
 
+export interface TripSearch {
+  to?: string;
+  place?: string;
+  label: string;
+  arriveBy?: number;
+}
+
+export interface Origin {
+  label: string;
+  text: string;
+  trip?: TripSearch;
+}
+
 export interface Planned {
   answer: MeAnswer;
   trip: TripView;
   lessonMovesMin?: number;
+  origin?: Origin | null;
 }
 
 export function resolveTo(raw: string): { to: string; label: string; venue?: string } | null {
@@ -160,8 +175,29 @@ function automaticOrigin({ profile, day }: Rider, nowMs: number): SearchOrigin {
 
 export function searchFrom(rider: Rider, ask: Ask, nowMs: number): string | null {
   if (ask.at.lat !== null) return m().currentLocation;
-  const { from, fromVenue } = automaticOrigin(rider, nowMs);
-  return fromVenue || (from && resolveTo(from)?.label) || null;
+  return originLabel(automaticOrigin(rider, nowMs));
+}
+
+const originLabel = ({ from, fromVenue, fromLabel }: SearchOrigin): string | null =>
+  fromLabel || fromVenue || (from && resolveTo(from)?.label) || null;
+
+function originNamed(start: SearchOrigin, trip?: TripSearch): Origin | null {
+  const label = originLabel(start);
+  return label ? { label, text: m().fromPlace(label), ...(trip ? { trip } : {}) } : null;
+}
+
+function searchFor(trip: TimetableClass, nowMs: number): TripSearch {
+  const atMs = classStartMs(trip, nowMs);
+  const arriveBy = atMs > nowMs ? { arriveBy: atMs } : {};
+  if (trip.home) return { place: HOME_PLACE, label: m().home, ...arriveBy };
+  const room = trip.venue ? resolveTo(trip.venue) : null;
+  const to = room?.venue ?? trip.to;
+  return { to, label: room?.venue ?? resolveTo(to)?.label ?? trip.label, ...arriveBy };
+}
+
+function isMeasuredFromPosition(dest: Dest, at: At, stored: Plan | undefined): boolean {
+  if (lastSeenAt(at, stored).lat !== null || 'fromWalkS' in dest) return true;
+  return dest.walkAllS !== undefined && stored?.walkAllS !== undefined && stored.homeWalkMin === undefined;
 }
 
 const isHomeShortcut = (ask: Ask) => ask.place === HOME_PLACE && !ask.origin && ask.arriveByMin === undefined;
@@ -187,7 +223,8 @@ export function searchAsk(url: URL, profile: Profile, nowMs: number): Ask | { er
     const start = key !== null ? favourite(profile, key)?.to : code;
     const origin = start && resolveTo(start);
     if (!origin || (code !== null && key !== null)) return { error: 'choose one starting point' };
-    ask.origin = { from: origin.to, fromVenue: origin.venue, manual: true, fromHome: key === '_home' };
+    const fromLabel = key !== null && key !== HOME_PLACE ? favourite(profile, key)?.label : undefined;
+    ask.origin = { from: origin.to, fromVenue: origin.venue, manual: true, fromHome: key === '_home', fromLabel };
   }
   if (by !== null) {
     const ms = Number(by);
@@ -651,7 +688,7 @@ export type NextUpdate = Omit<TripUpdate, 'date' | 'deleteAt'>;
 export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number) {
   const { userId, profile, day } = rider;
   const state = stateAt(profile, day, ask.at, nowMs);
-  const { answer, trip, lessonMovesMin } = await planned(env, ctx, deps, rider, ask, nowMs, state);
+  const { answer, trip, lessonMovesMin, origin = null } = await planned(env, ctx, deps, rider, ask, nowMs, state);
   const update = arrivalUpdate(rider, state, ask, answer, trip, nowMs);
   if (trip.remember !== undefined && trip.key) {
     const save =
@@ -692,7 +729,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
     boardBy: _boardBy,
     ...shown
   } = full;
-  return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
+  return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt, origin };
 }
 
 function homePlan(plan: Plan | undefined, stops: string[], nowMs: number): Plan | undefined {
@@ -844,8 +881,8 @@ export async function planned(
       return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
     }
     const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: prev?.to ?? null, fromVenue: prev?.venue || null };
-    const { answer, trip } = await journey(dest, HOME_TRIP);
-    return { answer, trip: { ...trip, day: restDay(profile, nowMs) } };
+    const { answer, trip, origin } = await journey(dest, HOME_TRIP);
+    return { answer, trip: { ...trip, day: restDay(profile, nowMs) }, origin };
   }
   if (placeKey || toRaw) {
     const target = placeKey ? (isHomeShortcut(ask) ? null : favourite(profile, placeKey)) : resolveTo(toRaw!);
@@ -865,7 +902,7 @@ export async function planned(
       const start = origin.manual ? DAY_ASK.at : at;
       const step = ask.origin || dest.trip ? undefined : stepOf(placeKey ? `place:${placeKey}` : `to:${dest.venue ?? dest.to}`);
       const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, start, places, h12, step);
-      return { answer, trip: { key: null, phase: 'idle' } };
+      return { answer, trip: { key: null, phase: 'idle' }, origin: start.lat === null ? originNamed(origin) : null };
     }
   }
 
@@ -924,6 +961,7 @@ export async function planned(
     if (home && lat === null && stored?.located && stored.stopCode) {
       dest = { ...dest, from: stored.stopCode, fromVenue: null, fromWalkS: stored.walkS };
     }
+    const isFromPosition = isMeasuredFromPosition(dest, at, stored);
     const classAtMs = dest.trip ? classStartMs(dest.trip, nowMs) : null;
     const j = await judgeTrip(
       {
@@ -993,7 +1031,11 @@ export async function planned(
               : stepsPastLeave(bus, fresh.choices, step, nowMs, classAtMs === null ? null : latestArrival(classAtMs))),
           }
         : fresh;
+    const isKeptFromElsewhere =
+      j.kept && bus !== null && (bus.located === true || boardingChoice(nowMs, profile, dest, at, bus, step).walkS === null);
+    const search = dest.why === 'class' && dest.trip ? searchFor(dest.trip, nowMs) : undefined;
     return {
+      origin: isFromPosition || isKeptFromElsewhere ? null : originNamed(dest, search),
       answer: home ? { ...answer, warning: lastBusWarning(answer, nowMs) } : answer,
       trip: {
         key,

@@ -757,5 +757,9 @@
     "heading": "去 KR MRT",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "从 PGP 出发"
+  }
 }

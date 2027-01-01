@@ -1200,7 +1200,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun search(to: Target.End, from: Target.End?) = select(to.planned(from, _state.value.target.arriveByMs))
 
-    fun startFrom(from: Target.End?) = goTo(_state.value.target.planned(from = from))
+    fun startFrom(from: Target.End?) {
+        val (target, answer) = _state.value.let { it.target to it.answer }
+        if (target != Target.Plan) return goTo(target.planned(from = from))
+        answer?.origin?.trip?.let { select(it.planned(from = from)) }
+    }
 
     fun arriveBy(atMs: Long?) = goTo(_state.value.target.planned(arriveByMs = atMs))
 

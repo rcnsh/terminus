@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
@@ -214,6 +215,7 @@ internal fun MainScreen(
 
     val scroll = rememberScrollState()
     val chips = rememberScrollState()
+    val scope = rememberCoroutineScope()
     var edit by rememberSaveable(state.generation, state.target.end, stateSaver = TripEdit.Saver) { mutableStateOf(TripEdit()) }
     val reveal =
         if (state.revealTarget) {
@@ -251,6 +253,12 @@ internal fun MainScreen(
     SideEffect { sky.short = short }
     val beside = state.today != Today.None
     NightStatusBar(shown && light, sky.palette.sky[0])
+    val namesStart = hasOriginRow(location.refused, shownCard.takeIf { !old }, failed)
+    var named by remember { mutableStateOf(namesStart) }
+    LaunchedEffect(namesStart) {
+        if (named && !namesStart && !edit.choosingTo) edit = edit.closed()
+        named = namesStart
+    }
     val noticeCards: @Composable (Modifier) -> Unit = { place ->
         val notice =
             if (state.updateRequired) stringResource(R.string.update_required)
@@ -266,7 +274,14 @@ internal fun MainScreen(
                 }
             }
         }
-        if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)
+        Column(Modifier.animateContentSize(tween(SEARCH_OUT_MS, easing = SEARCH_EASING))) {
+            if (namesStart)
+                OriginRow(shownCard.takeIf { state.answer != null && !old }, place) {
+                    edit = edit.changeStart(state.target.from)
+                    scope.launch { scroll.jumpTo(0) }
+                }
+            else if (!location.allowed && !location.refused) LocationCard(stringResource(R.string.location_ask), location, place)
+        }
     }
     var timing by rememberSaveable(state.generation) { mutableStateOf(false) }
     if (timing) {
@@ -372,6 +387,7 @@ internal fun MainScreen(
                                 TripRow(
                                     state,
                                     edit.startShown(state.target.from),
+                                    withStart = !namesStart || (edit.open && edit.choosingTo),
                                     onFrom = { edit = edit.tapFrom(state.target.from) },
                                     withTime = searched && !edit.open,
                                     canArriveBy = soonOnCampus(now) != null,
@@ -388,7 +404,7 @@ internal fun MainScreen(
                                     shrinkVertically(tween(SEARCH_OUT_MS, easing = SEARCH_EASING), Alignment.Top) +
                                         fadeOut(tween(SEARCH_OUT_MS)),
                             ) {
-                                Search(state, vm, profile, edit) { edit = it }
+                                Search(state, vm, profile, edit, location) { edit = it }
                             }
                         }
                     }
@@ -848,6 +864,7 @@ private fun chosenChip() =
 private fun TripRow(
     state: UiState,
     start: Target.End?,
+    withStart: Boolean,
     onFrom: () -> Unit,
     withTime: Boolean,
     canArriveBy: Boolean,
@@ -856,19 +873,20 @@ private fun TripRow(
 ) {
     val from = start?.let(state::labelOf) ?: state.automaticStart
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AssistChip(
-            onClick = onFrom,
-            label = {
-                Text(
-                    if (from == null) stringResource(R.string.choose_start) else stringResource(R.string.from_start, from),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(painterResource(R.drawable.ic_pin), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize))
-            },
-        )
+        if (withStart)
+            AssistChip(
+                onClick = onFrom,
+                label = {
+                    Text(
+                        if (from == null) stringResource(R.string.choose_start) else stringResource(R.string.from_start, from),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(painterResource(R.drawable.ic_pin), contentDescription = null, Modifier.size(AssistChipDefaults.IconSize))
+                },
+            )
         val by = state.target.arriveByMs
         when {
             !withTime -> {}

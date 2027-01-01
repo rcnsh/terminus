@@ -179,6 +179,7 @@
     <string name="trip_to">目的地</string>
     <string name="trip_from">出发地</string>
     <string name="from_start">从 %1$s 出发</string>
+    <string name="change_start">更改</string>
     <string name="choose_start">选择出发地</string>
     <string name="automatic_start">自动</string>
     <string name="arrive_by_unset">最晚到达…</string>

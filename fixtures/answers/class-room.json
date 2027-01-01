@@ -783,5 +783,14 @@
     "heading": "Next class · GEA1000 @ UTown",
     "remindAt": "2026-08-27T01:31:40Z"
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "From PGP",
+    "trip": {
+      "to": "TP-SR2",
+      "label": "TP-SR2",
+      "arriveBy": 1787796000000
+    }
+  }
 }

@@ -73,5 +73,6 @@
     "heading": "家",
     "remindAt": null
   },
-  "searchFrom": "当前位置"
+  "searchFrom": "当前位置",
+  "origin": null
 }

@@ -584,5 +584,6 @@
     "heading": "Going to Opp KR MRT",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

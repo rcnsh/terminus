@@ -186,5 +186,14 @@
     "heading": "下一节课 · GEA1000 @ UTown",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "从 PGP 出发",
+    "trip": {
+      "to": "UTOWN",
+      "label": "UTown",
+      "arriveBy": 1787793300000
+    }
+  }
 }

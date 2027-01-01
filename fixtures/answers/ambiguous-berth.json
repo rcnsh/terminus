@@ -477,5 +477,6 @@
     "heading": "Going to UTown",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

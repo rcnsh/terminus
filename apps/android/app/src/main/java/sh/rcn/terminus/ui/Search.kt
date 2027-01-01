@@ -37,7 +37,14 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.elsewhereResults
 
 @Composable
-internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edit: TripEdit, onEdit: (TripEdit) -> Unit) {
+internal fun Search(
+    state: UiState,
+    vm: MainViewModel,
+    profile: ProfileDoc?,
+    edit: TripEdit,
+    location: LocationAsk,
+    onEdit: (TripEdit) -> Unit,
+) {
     val open = edit.open
     var to by rememberSaveable { mutableStateOf("") }
     var from by rememberSaveable { mutableStateOf("") }
@@ -80,6 +87,7 @@ internal fun Search(state: UiState, vm: MainViewModel, profile: ProfileDoc?, edi
                     { from = it },
                     field,
                     automatic = edit.from?.let { { pick(null) } },
+                    location = location.takeIf { it.refused },
                     onPick = pick,
                 )
             }
@@ -97,6 +105,7 @@ private fun SearchField(
     setQuery: (String) -> Unit,
     modifier: Modifier,
     automatic: (() -> Unit)? = null,
+    location: LocationAsk? = null,
     onPick: (Target.End) -> Unit,
 ) {
     val q = query.trim()
@@ -113,6 +122,7 @@ private fun SearchField(
         modifier = modifier.fillMaxWidth(),
     )
     if (q.isEmpty()) {
+        if (location != null) LocationLine(location)
         if (automatic != null) Result(stringResource(R.string.automatic_start), state.automaticStart, automatic)
         if (state.places.isNotEmpty()) GroupHeading(stringResource(R.string.heading_favourites))
         for (p in state.places) Result(p.label, null) { onPick(Target.SavedPlace(p.key)) }

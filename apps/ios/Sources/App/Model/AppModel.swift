@@ -582,6 +582,12 @@ final class AppModel {
         showTarget(t, options)
     }
 
+    func startFrom(_ origin: Target?) {
+        guard target == .plan else { return select(target, search: SearchOptions(origin: origin, arriveBy: search.arriveBy)) }
+        guard let origin, let trip = answer?.origin?.trip else { return }
+        select(trip.to, search: SearchOptions(origin: origin, arriveBy: trip.arriveBy))
+    }
+
     private func showTarget(_ t: Target, _ options: SearchOptions) {
         dropEarlierDays()
         let nextSearch = t == .plan ? SearchOptions() : options

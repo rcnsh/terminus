@@ -67,7 +67,7 @@ import {
 } from '/account/active-account.js';
 import { keepChoice, keepLink, stepTo } from '/account/choice.js';
 import { Busy, Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
-import { isStale, midnightAfter } from '/account/freshness.js';
+import { goesOldAt, isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
@@ -216,6 +216,7 @@ const undo = store(null);
 const searching = store(false);
 const NO_ENDS = { from: null, arriveBy: null };
 const draft = store(NO_ENDS);
+const changing = store(null);
 const tab = store(null);
 const picked = store(null);
 const nearby = store({ loading: true });
@@ -372,13 +373,21 @@ function query(params = {}) {
 
 let lastFix = null;
 let unreported = null;
+const isRefused = store(false);
 
 async function locationState() {
   const state = await navigator.permissions
     ?.query({ name: 'geolocation' })
     .then((p) => p.state)
     .catch(() => null);
-  return state ?? unreported;
+  const known = state ?? unreported;
+  isRefused.set(known === 'denied');
+  return known;
+}
+
+function locationChanged() {
+  locationState();
+  if (nowShown()) refresh();
 }
 
 const fixOf = (p) => ({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp });
@@ -501,6 +510,7 @@ async function drawKept() {
 function closeSearch() {
   searching.set(false);
   draft.set(NO_ENDS);
+  changing.set(null);
 }
 
 function choose(to) {
@@ -511,7 +521,23 @@ function choose(to) {
 
 const endsOf = (to) => ({ from: to.from ?? null, arriveBy: to.arriveBy ?? null });
 
+function changeStart({ trip }) {
+  if (changing.get()) return closeSearch();
+  closeSearch();
+  const to = target.get();
+  const { place: key, to: code, label, arriveBy } = trip ?? {};
+  changing.set(to.kind === 'plan' ? { ...(key ? { kind: 'place', key } : { kind: 'stop', to: code, label }), arriveBy } : to);
+}
+
+function startAt(from) {
+  const to = changing.get();
+  focusChosen();
+  if (to.kind === 'stop') addPlace(to.to, to.label);
+  choose(withEnds(to, { ...endsOf(to), from }));
+}
+
 function openSearch() {
+  changing.set(null);
   draft.set(endsOf(target.get()));
   searching.set(true);
 }
@@ -1400,7 +1426,43 @@ function ArriveBy({ value, onSet, onCancel }) {
   `;
 }
 
+function useOrigin() {
+  const c = useStore(card);
+  const refused = useStore(isRefused);
+  const shown = isStale(c.a) ? null : c.a;
+  useRedrawAt(shown && goesOldAt(shown));
+  const origin = refused ? shown?.origin : null;
+  const had = useRef(true);
+  if (shown) had.current = Boolean(origin);
+  return { origin, isAwaited: refused && !shown && Boolean(c.a ? !c.failed : c.loading) && had.current };
+}
+
+function OriginRow() {
+  const { origin, isAwaited } = useOrigin();
+  const isOpen = useStore(changing) !== null;
+  useEffect(() => {
+    if (isOpen && !origin && !isAwaited) closeSearch();
+  }, [isOpen, origin, isAwaited]);
+  if (isAwaited) return html`<div class="origin" aria-hidden="true"><${Bar} w="7rem" /></div>`;
+  if (!origin) return null;
+  return html`
+    <button type="button" class="origin" aria-expanded=${String(isOpen)} onClick=${() => changeStart(origin)}>
+      <${Icon} paths=${PIN} /><span>${origin.text}</span> <strong>${t('Change')}</strong>
+    </button>
+  `;
+}
+
+const StartSearch = ({ ctl, onPick, onCancel }) => html`
+  <div class="trip-start">
+    <span class="trip-k" aria-hidden="true">${t('From')}</span>
+    <${EndSearch} key="from" label=${t('From')} ctl=${ctl} onPick=${(d) => onPick(endOf(d))} onCancel=${onCancel} />
+    <button type="button" class="trip-x" aria-label=${t('Cancel')} onClick=${onCancel}><${Icon} paths=${CLOSE} /></button>
+  </div>
+`;
+
 function Where() {
+  const { origin } = useOrigin();
+  const moving = useStore(changing);
   const open = useStore(searching);
   const to = useStore(target);
   const drafted = useStore(draft);
@@ -1410,6 +1472,19 @@ function Where() {
   const start = useRef(null);
   const end = useRef(null);
   useEffect(() => setEditing(null), [open, JSON.stringify(to)]);
+  if (moving) {
+    const cancel = () => {
+      closeSearch();
+      focusSoon(() => document.querySelector('.origin'));
+    };
+    return html`
+      <div class="where-box">
+        <${StartSearch} ctl=${start} onPick=${startAt} onCancel=${cancel} />
+        ${moving.from && html`<button type="button" class="link-btn" onClick=${() => startAt(null)}>${t('Use automatic start')}</button>`}
+        <p class="hint">${t('Allow location for this site in your browser settings.')}</p>
+      </div>
+    `;
+  }
   if (!open && to.kind === 'plan') return null;
   const back = (id) => {
     setEditing(null);
@@ -1425,10 +1500,13 @@ function Where() {
   `;
   const pills = html`
     <div class="trip-ends">
-      <span class="trip-pill">
+      ${
+        (open || !origin) &&
+        html`<span class="trip-pill">
         <button type="button" id="trip-from" onClick=${() => setEditing('from')}><span class="trip-k">${t('From')}</span> <strong>${from?.label ?? current.searchFrom() ?? t('Choose start')}</strong></button>
         ${from && clear({ from: null }, 'trip-from', t('Use automatic start'))}
-      </span>
+      </span>`
+      }
       <span class="trip-pill">
         <button type="button" id="trip-arrive" onClick=${() => setEditing('by')}>${arriveBy ? t('Arrive by {0}', clock(new Date(arriveBy).toISOString())) : t('Arrive by')}</button>
         ${arriveBy && clear({ arriveBy: null }, 'trip-arrive', t('Clear arrival time'))}
@@ -1439,11 +1517,7 @@ function Where() {
     <div class="where-box">
       ${
         editing === 'from'
-          ? html`<div class="trip-start">
-              <span class="trip-k" aria-hidden="true">${t('From')}</span>
-              <${EndSearch} key="from" label=${t('From')} ctl=${start} onPick=${(d) => change({ from: endOf(d) }, 'trip-from')} onCancel=${() => back('trip-from')} />
-              <button type="button" class="trip-x" aria-label=${t('Cancel')} onClick=${() => back('trip-from')}><${Icon} paths=${CLOSE} /></button>
-            </div>`
+          ? html`<${StartSearch} ctl=${start} onPick=${(end) => change({ from: end }, 'trip-from')} onCancel=${() => back('trip-from')} />`
           : editing === 'by'
             ? html`<${ArriveBy} value=${arriveBy} onSet=${(ms) => change({ arriveBy: ms }, 'trip-arrive')} onCancel=${() => back('trip-arrive')} />`
             : pills
@@ -1942,10 +2016,11 @@ function App() {
     <main class=${split ? 'wrap app-main split' : 'wrap app-main'} id="tab-now" hidden=${first !== 'now'} ref=${keep('now')}>
       <h1 class="sr-only">${t('Now')}</h1>
       ${!short && notices}
+      ${!short && html`<${OriginRow} />`}
       <${Chips} />
       <${Where} />
       <${CardArea} />
-      ${short && html`<div class="short-notices">${notices}</div>`}
+      ${short && html`<div class="short-notices"><${OriginRow} />${notices}</div>`}
       ${split ? html`<${NowSide} />` : html`<${Today} />`}
     </main>
     <main id="tab-buses" class="wrap buses-tab" hidden=${first !== 'buses'} ref=${keep('buses')}><h1 class="sr-only">${t('Buses')}</h1><${BusesArea} /></main>
@@ -2026,7 +2101,8 @@ async function start() {
     startTiming('card_settled', 'card_settled', 0);
   }
   const keptDrawn = drawKept();
-  if (opening === 'now') await Promise.race([keptDrawn, new Promise((resolve) => setTimeout(resolve, KEPT_WAIT_MS))]);
+  const drawn = Promise.all([keptDrawn, locationState()]);
+  if (opening === 'now') await Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, KEPT_WAIT_MS))]);
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, document.getElementById('rail'));
   endTiming('launch_first_frame');
@@ -2052,6 +2128,8 @@ async function start() {
   document.addEventListener('visibilitychange', recheckPush);
   const perm = navigator.permissions?.query({ name: 'notifications' });
   perm?.then((s) => s.addEventListener('change', recheckPush)).catch(() => {});
+  const mayFind = navigator.permissions?.query({ name: 'geolocation' });
+  mayFind?.then((s) => s.addEventListener('change', locationChanged)).catch(() => {});
   setInterval(current.tick, REFRESH_MS);
   document.addEventListener('visibilitychange', current.cameBack);
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);

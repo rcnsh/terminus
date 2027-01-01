@@ -108,7 +108,7 @@ export const fixAt = (lat, { ageMs = 0, accuracy = 10 } = {}) => ({
 });
 
 export function fakePlace({ state = 'granted', kept = null } = {}) {
-  const place = { state, kept, waiting: [], asked: [] };
+  const place = { state, kept, waiting: [], asked: [], told: [] };
   const getCurrentPosition = (ok, fail, options) => {
     place.asked.push(options);
     if (place.state === 'denied') return void queueMicrotask(() => fail({ code: 1 }));
@@ -126,9 +126,15 @@ export function fakePlace({ state = 'granted', kept = null } = {}) {
     for (const { fail } of place.waiting.splice(0)) fail({ code });
     await settle(20);
   };
+  place.changes = async (next) => {
+    place.state = next;
+    for (const listener of place.told) listener();
+    await settle(20);
+  };
   place.install = () => {
     Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
-    const permissions = place.state === null ? undefined : { query: async () => ({ state: place.state }) };
+    const status = () => ({ state: place.state, addEventListener: (_, listener) => place.told.push(listener) });
+    const permissions = place.state === null ? undefined : { query: async () => status() };
     Object.defineProperty(navigator, 'permissions', { value: permissions, configurable: true });
   };
   return place;

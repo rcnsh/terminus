@@ -1233,7 +1233,7 @@ final class AppModel {
         go(to: .code(code, label: label))
     }
 
-    func go(to end: TripEnd) {
+    func go(to end: TripEnd, by: Date? = nil) {
         var to = end
         if case .code(let code, let label) = end {
             if let fav = places.named(label) {
@@ -1242,11 +1242,17 @@ final class AppModel {
                 addPlace(code: code, label: label)
             }
         }
-        let deadline = picking == .to ? target.trip?.arriveBy : nil
+        let deadline = by ?? (picking == .to ? target.trip?.arriveBy : nil)
         select(Target(Trip(to: to, from: draftFrom, arriveBy: deadline)))
     }
 
-    func setFrom(_ from: TripEnd?) { change { $0.from = from } }
+    func setFrom(_ from: TripEnd?) {
+        guard target == .plan else { return change { $0.from = from } }
+        picking = nil
+        guard let from, let trip = plan?.origin?.trip else { return }
+        draftFrom = from
+        go(to: trip.to, by: trip.arriveBy)
+    }
 
     func setArriveBy(_ at: Date?) { change { $0.arriveBy = at } }
 
@@ -1269,6 +1275,19 @@ final class AppModel {
     func startName(_ from: TripEnd?) -> String { from.map(name(of:)) ?? automaticFrom ?? L("Choose start") }
 
     var startIsChosen: Bool { !showNearby && target.trip?.from != nil }
+
+    enum StartRow: Equatable {
+        case none, awaited
+        case named(String)
+    }
+
+    func startRow(at now: Date) -> StartRow {
+        guard locationDenied, !showNearby, target != .plan || offlinePick(at: now) == nil else { return .none }
+        if let a = shown, !isOld(a, at: now) { return a.origin.map { .named($0.text) } ?? .none }
+        return (searchError ?? answerProblem ?? problem) == nil ? .awaited : .none
+    }
+
+    var changedTrip: Trip? { target.trip ?? (picking == .newFrom ? plan?.origin?.trip : nil) }
 
     private func dropPastDeadline() {
         guard var trip = target.trip, let by = trip.arriveBy, by <= ServerClock.now else { return }

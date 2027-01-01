@@ -36,6 +36,15 @@ class TripEditTest {
     }
 
     @Test
+    fun changeOpensOnTheStartOfTheTripOnScreenAndClosesAgain() {
+        val editing = TripEdit().changeStart(null)
+        assertEquals(TripEdit(open = true, end = TripEnd.From, choosingTo = false), editing)
+        assertFalse(editing.changeStart(null).open)
+        assertFalse(editing.picked(com3).open)
+        assertEquals("Elsewhere gives way to it", editing, TripEdit().elsewhere(gym).changeStart(null))
+    }
+
+    @Test
     fun aClosedPickerForgetsAStartThatWasNeverUsed() {
         val left = TripEdit().elsewhere(null).tapFrom(null).picked(com3).closed()
         assertNull(left.startShown(null))

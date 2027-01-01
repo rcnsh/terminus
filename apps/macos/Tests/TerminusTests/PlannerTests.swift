@@ -90,7 +90,75 @@ func theAutomaticStartIsReadLeniently(_ json: String, _ expected: String?) throw
     #expect(ends("kr", .from) == [mrt, .code("KR-MRT", label: "KR MRT")])
 }
 
+private func answer(_ origin: String, staleAt: String = "2099-01-01T00:00:00Z") throws -> NextAnswer {
+    let json = #"{"label":"D2","searchFrom":"PGP","card":{"kind":"bus","staleAt":"\#(staleAt)"},"origin":\#(origin)}"#
+    return try JSONDecoder().decode(NextAnswer.self, from: Data(json.utf8))
+}
+
+private let fromHome = #"{"label":"KR MRT","text":"From KR MRT","trip":{"to":"COM3","label":"COM 3","arriveBy":1790000040000}}"#
+
+@Test func theTripToChangeIsReadFromTheAnswer() throws {
+    let by = Date(timeIntervalSince1970: 1_790_000_040)
+    #expect(try answer(fromHome).origin?.text == "From KR MRT")
+    #expect(try answer(fromHome).origin?.trip == Trip(to: com3, arriveBy: by))
+    #expect(try answer(#"{"text":"From COM 3","trip":{"place":"_home","label":"Home"}}"#).origin?.trip == Trip(to: .place(key: "_home")))
+    #expect(try answer(#"{"text":"From PGP"}"#).origin?.trip == nil)
+    #expect(try answer("null").origin == nil && answer(#"{"label":"PGP"}"#).origin == nil)
+}
+
+@MainActor @Test func theRowNamesTheStartOnlyOnceLocationIsRefused() throws {
+    func app(_ status: CLAuthorizationStatus, _ shown: NextAnswer?) -> AppModel {
+        let fake = FakePlace()
+        fake.status = status
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake))
+        app.paired = true
+        app.answers = shown.map { [.plan: $0] } ?? [:]
+        return app
+    }
+    let now = Date()
+    let (home, none) = (try answer(fromHome), try answer("null"))
+    #expect(app(.denied, home).startRow(at: now) == .named("From KR MRT"))
+    #expect(app(.authorizedAlways, home).startRow(at: now) == .none)
+    #expect(app(.notDetermined, home).startRow(at: now) == .none)
+    #expect(app(.denied, none).startRow(at: now) == .none, "an answer with no start, whatever Elsewhere starts from")
+    #expect(app(.denied, nil).startRow(at: now) == .awaited)
+    #expect(app(.denied, try answer(fromHome, staleAt: "2026-01-01T00:00:00Z")).startRow(at: now) == .awaited)
+    let failed = app(.denied, nil)
+    failed.error = "Offline"
+    #expect(failed.startRow(at: now) == .none)
+    let saved = app(.denied, home)
+    saved.error = "Offline"
+    #expect(saved.startRow(at: now) == .named("From KR MRT"), "a saved answer offline")
+    saved.showNearby = true
+    #expect(saved.startRow(at: now) == .none)
+}
+
 extension TokenStoreTests {
+    @MainActor @Test func aNewStartForThePlanIsASearchForTheSameTripAndNextKeepsItsOwn() async throws {
+        let app = await ready()
+        defer { quit(app) }
+        let by = Date(timeIntervalSince1970: (ServerClock.now.timeIntervalSince1970 + 3_600).rounded())
+        let trip = #"{"to":"COM3","label":"COM 3","arriveBy":\#(Int(by.timeIntervalSince1970) * 1_000)}"#
+        let plan =
+            #"{"label":"PLAN","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}],"origin":{"text":"From KR MRT","trip":\#(trip)}}"#
+        FakeServer.answer("/api/me/next", to: FakeServer.token, with: plan)
+        app.planFetched = nil
+        await app.refresh()
+        await until(within: 5) { app.plan?.origin != nil && !app.loading }
+        let kept = try Data(contentsOf: Kept.Kind.next.file)
+        app.picking = .newFrom
+        #expect(app.changedTrip == Trip(to: com3, arriveBy: by))
+        app.setFrom(nil)
+        #expect(app.target == .plan && app.picking == nil)
+        app.picking = .newFrom
+        app.setFrom(pgp)
+        #expect(app.target.trip == Trip(to: com3, from: pgp, arriveBy: by))
+        await settled(app)
+        #expect(asked.last == ["to": "COM3", "from": "PGP", "arriveBy": "\(Int(by.timeIntervalSince1970) * 1_000)"])
+        #expect(app.plan?.origin?.text == "From KR MRT")
+        #expect(try Data(contentsOf: Kept.Kind.next.file) == kept)
+    }
+
     @MainActor private func ready() async -> AppModel {
         let fake = FakePlace(held: place(), comes: place())
         #expect(TokenStore.write(FakeServer.token))

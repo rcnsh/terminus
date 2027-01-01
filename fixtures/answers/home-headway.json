@@ -140,5 +140,6 @@
     "heading": "Heading home",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

@@ -2,7 +2,7 @@ import type { Env, MeAnswer } from '../types.ts';
 import { getProfile } from '../accounts/profiles.ts';
 import { type ProfileRow, profileQuery } from '../accounts/accounts.ts';
 import { type Profile, classesOn, isResting } from '../timetable/profile.ts';
-import { type Ask, DAY_ASK, type Rider, nextFor, searchFrom } from './next.ts';
+import { type Ask, DAY_ASK, type Origin, type Rider, nextFor, searchFrom } from './next.ts';
 import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
 import { GRAPH } from './graph.ts';
@@ -12,7 +12,7 @@ import { type AnswerIn, type Audience, type Nudge, audienceFrom, audienceQuery, 
 import { withLang } from '../i18n.ts';
 import { inBackground } from '../timing.ts';
 
-export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number; searchFrom?: string | null };
+export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number; searchFrom?: string | null; origin?: Origin | null };
 
 export async function tripDay(
   env: Env,
@@ -68,8 +68,8 @@ async function requestAnswer(
   rider: Rider,
   ask: Ask,
   nowMs: number,
-): Promise<{ body: NextBody; tripOver: boolean; shown: TripUpdate['pushed'] }> {
-  const { body, update, trip } = await nextFor(env, ctx, deps, rider, ask, nowMs);
+): Promise<{ body: NextBody; tripOver: boolean; shown: TripUpdate['pushed']; origin: Origin | null }> {
+  const { body, update, trip, origin } = await nextFor(env, ctx, deps, rider, ask, nowMs);
   if (update.items || update.plans || update.watch) {
     ctx.waitUntil(
       inBackground(() => updateTrip(env, rider.userId, update, nowMs)).then(
@@ -82,7 +82,7 @@ async function requestAnswer(
   const shown: TripUpdate['pushed'] = isPlan
     ? { key: trip.key, phase: body.card.phase, at: nowMs, ...(body.card.gone ? { gone: true } : {}) }
     : undefined;
-  return { body, tripOver: isPlan && trip.key === null, shown };
+  return { body, tripOver: isPlan && trip.key === null, shown, origin };
 }
 
 export async function answerRequest(
@@ -95,7 +95,7 @@ export async function answerRequest(
   nudgeFrom?: string,
   readable: Promise<boolean> = Promise.resolve(true),
 ): Promise<NextBody> {
-  const { body, tripOver, shown } = await requestAnswer(env, ctx, deps, rider, ask, nowMs);
+  const { body, tripOver, shown, origin } = await requestAnswer(env, ctx, deps, rider, ask, nowMs);
   if (!(await readable)) throw new Error('trip change not readable yet');
   if (nudgeFrom !== undefined) {
     const nudge = nudgeOf({
@@ -106,7 +106,7 @@ export async function answerRequest(
     });
     inBackground(() => nudgeOthers(env, ctx, rider.userId, nudge, nowMs, nudgeFrom, shown));
   }
-  return { ...body, searchFrom: searchFrom(rider, ask, nowMs) };
+  return { ...body, searchFrom: searchFrom(rider, ask, nowMs), origin };
 }
 
 function nudgeOthers(

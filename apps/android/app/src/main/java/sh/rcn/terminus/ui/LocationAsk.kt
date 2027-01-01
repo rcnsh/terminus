@@ -27,6 +27,7 @@ internal class LocationAsk(
     val precise: Boolean,
     val blocked: Boolean,
     val offersSettings: Boolean,
+    val refused: Boolean,
     val ask: () -> Unit,
     val openSettings: () -> Unit,
     val recheck: () -> Unit,
@@ -56,6 +57,7 @@ internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): Locati
         precise,
         permission.blocked,
         permission.offersSettings,
+        refused = !allowed && permission.refused,
         ask = permission::ask,
         openSettings = { ctx.openAppSettings() },
         recheck = {

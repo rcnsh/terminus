@@ -73,5 +73,6 @@
     "heading": "Home",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

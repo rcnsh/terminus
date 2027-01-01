@@ -149,6 +149,18 @@ for (const walkPace of ['slow', 'fast'])
     endsAt(mac, 'COM3', (await t.located(CLB)).foot.s);
   });
 
+test('a saved walk names its start only when that was home', async () => {
+  const away = await setup(['KR-MRT', 'COM3']);
+  await away.once(CLB, { to: 'COM3', label: 'Meet', atMin: 1438 });
+  const walk = await away.unlocated();
+  assert.ok(walk.foot);
+  assert.equal(walk.origin, null);
+  const home = await setup(['KR-MRT', 'PGP', 'PGPR']);
+  await home.once(PGP, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });
+  await home.located(PGP);
+  assert.equal((await home.unlocated()).origin.text, 'From KR MRT');
+});
+
 test('a walk from a second home keeps its time, and the day list names the first home stop', async () => {
   const t = await setup(['KR-MRT', 'UTOWN']);
   await t.once(TEMBUSU, { to: 'KR-MRT', label: 'Meet', atMin: 1438 });

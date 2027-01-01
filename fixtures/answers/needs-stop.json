@@ -72,5 +72,6 @@
     "heading": "Thu · 11:00",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": null
 }

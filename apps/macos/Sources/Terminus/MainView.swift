@@ -9,10 +9,7 @@ struct Main: View {
     private var answer: NextAnswer? { model.shown }
 
     private var locationNotice: String {
-        if model.showNearby {
-            return L("Use your location to see stops near you.")
-        }
-        return model.needsLocation ? L("Start from my nearest stop") : L("Location is off.")
+        model.showNearby ? L("Use your location to see stops near you.") : L("Start from my nearest stop")
     }
 
     var body: some View {
@@ -61,7 +58,7 @@ struct Main: View {
                 }
             }
 
-            if model.needsLocation || model.locationDenied, !model.startIsChosen {
+            if model.needsLocation || (model.locationDenied && model.showNearby), !model.startIsChosen {
                 Banner(icon: model.needsLocation ? "location.fill" : "location.slash", tint: .secondary, text: locationNotice) {
                     if model.needsLocation {
                         Button(L("Continue")) { model.askLocation() }
@@ -71,9 +68,12 @@ struct Main: View {
                 }
             }
 
+            let start = model.startRow(at: model.clock)
+            if start != .none { OriginRow(row: start) { model.picking = model.picking == .newFrom ? nil : .newFrom } }
+
             Tabs(model: model)
 
-            if !model.showNearby, let trip = model.target.trip { TripBar(model: model, trip: trip) }
+            if !model.showNearby, let trip = model.changedTrip { TripBar(model: model, trip: trip, namesStart: start != .none) }
 
             ZStack(alignment: .top) {
                 if model.showNearby {
@@ -149,6 +149,22 @@ private struct Banner<Tint: ShapeStyle, Action: View>: View {
             action.controlSize(.small)
         }
         .card(padding: 10)
+    }
+}
+
+private struct OriginRow: View {
+    let row: AppModel.StartRow
+    let change: () -> Void
+
+    private var text: String { if case .named(let text) = row { text } else { " " } }
+
+    var body: some View {
+        Banner(icon: "mappin", tint: .secondary, text: text) {
+            Button(L("Change"), action: change).accessibilityLabel("\(text), \(L("Change"))")
+        }
+        .opacity(row == .awaited ? 0 : 1)
+        .disabled(row == .awaited)
+        .accessibilityHidden(row == .awaited)
     }
 }
 

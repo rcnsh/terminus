@@ -7,6 +7,7 @@ struct NowSearch: View {
     @State var origin: Target?
     @Environment(AppModel.self) private var app
     @Environment(\.inks) private var inks
+    @State private var locator = Locator.shared
     @State private var query = ""
     @State private var destinationQuery = ""
     @FocusState private var focused: Bool
@@ -51,6 +52,7 @@ struct NowSearch: View {
             .background(inks.pane, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(inks.line))
 
+            if editingFrom, q.isEmpty, locator.denied { LocationLine() }
             if editingFrom, q.isEmpty, origin != nil {
                 Button(L("Automatic · %@", app.originName(nil))) { choose(nil) }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(inks.accent)
@@ -95,7 +97,7 @@ struct NowSearch: View {
 
     private var destinationLabel: String {
         if !destinationQuery.isEmpty { return destinationQuery }
-        if !choosingTo, let label = app.endpointName(app.target) { return label }
+        if !choosingTo, let label = app.endpointName(app.target == .plan ? app.answer?.origin?.trip?.to : app.target) { return label }
         return L("Choose destination")
     }
 
@@ -141,11 +143,11 @@ struct NowSearch: View {
     private func choose(_ endpoint: Target?) {
         if editingFrom {
             origin = endpoint
-            if choosingTo || app.target == .plan || !destinationQuery.isEmpty {
+            if choosingTo || !destinationQuery.isEmpty {
                 switchEnd()
                 return
             }
-            app.select(app.target, search: SearchOptions(origin: origin, arriveBy: app.search.arriveBy))
+            app.startFrom(origin)
         } else if let endpoint {
             app.select(endpoint, search: SearchOptions(origin: origin, arriveBy: app.search.arriveBy))
         }

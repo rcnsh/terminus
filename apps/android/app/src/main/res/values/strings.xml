@@ -182,6 +182,7 @@
     <string name="trip_to">To</string>
     <string name="trip_from">From</string>
     <string name="from_start">From %1$s</string>
+    <string name="change_start">Change</string>
     <string name="choose_start">Choose start</string>
     <string name="automatic_start">Automatic</string>
     <string name="arrive_by_unset">Arrive by…</string>

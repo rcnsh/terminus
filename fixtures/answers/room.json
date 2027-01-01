@@ -748,5 +748,9 @@
     "heading": "Going to LT3",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "From PGP"
+  }
 }

@@ -1,4 +1,5 @@
 #if DEBUG
+    import CoreLocation
     import SwiftUI
 
     @MainActor
@@ -144,8 +145,14 @@
             try? JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(OfflineDay.sgtDate(now))","items":[]}"#.utf8))
         }
 
-        private static func showing(_ answer: NextAnswer, at now: Date) -> AppModel {
-            let m = AppModel(snapshot: true)
+        private final class NoPlace: PlaceStandIn {
+            let status = CLAuthorizationStatus.denied
+            let held: CLLocation? = nil
+            func next() async -> CLLocation? { nil }
+        }
+
+        private static func showing(_ answer: NextAnswer, at now: Date, refused: Bool = false) -> AppModel {
+            let m = refused ? AppModel(snapshot: true, locator: Locator(standIn: NoPlace())) : AppModel(snapshot: true)
             m.paired = true
             m.answers = [.plan: answer]
             m.day = noDay(now)
@@ -284,7 +291,27 @@
                         model(Trip(to: to, arriveBy: by), answered: false) { $0.searchError = L("Choose a later arrival time today.") }
                     ),
                 ]
-                for (name, m) in cases {
+                let bus = answers.appendingPathComponent((suffix.isEmpty ? "" : "zh/") + "class-bus.json")
+                let plan = try! JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: bus))
+                let refused = { (change: (AppModel) -> Void) in
+                    let m = showing(plan, at: now, refused: true)
+                    m.places = [Place(key: "mrt", label: "KR MRT"), Place(key: "gym", label: "Gym")]
+                    change(m)
+                    return m
+                }
+                let starts: [(String, AppModel)] = [
+                    ("start", refused { _ in }),
+                    ("start-change", refused { $0.picking = .newFrom }),
+                    ("start-awaited", refused { $0.answers = [:] }),
+                    (
+                        "start-chosen",
+                        refused {
+                            $0.target = Target(Trip(to: to, from: from, arriveBy: by))
+                            $0.answers[$0.target] = plan
+                        }
+                    ),
+                ]
+                for (name, m) in cases + starts {
                     let view = Popover(model: m, startShown: true).environment(\.fixedNow, now)
                     writeBoth(view, hosted: true, to: dir, as: "planner-\(name)\(suffix)")
                 }

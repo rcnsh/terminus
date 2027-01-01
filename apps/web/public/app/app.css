@@ -51,7 +51,16 @@ body.is-offline .app-card :is(.widget:has(.walk-go), .journey:has(> .walk-go)) >
 .app-chips .chip-x { display: grid; place-items: center; padding: 7px 9px 7px 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
 .app-chips .chip-added:has(> button[aria-pressed="true"]) .chip-x { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .chip-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.origin {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; box-sizing: border-box;
+  width: 100%; min-height: 44px; margin-bottom: -4px; padding: 8px 14px 8px 40px;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; text-align: start;
+}
+button.origin { cursor: pointer; }
+.origin svg { position: absolute; left: 14px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.origin span { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .where-box { display: grid; gap: 8px; min-width: 0; }
+.where-box > .hint { margin: 0; }
 .where-box .search-list { width: 100%; background: var(--bg); --surface-2: color-mix(in srgb, var(--ink) 10%, var(--bg)); }
 .trip-ends { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .trip-pill { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
@@ -570,7 +579,7 @@ body.sky #tab-now::before {
   background: linear-gradient(var(--s0) 0, var(--s1) calc(var(--end) * 0.5), var(--s2) calc(var(--end) * 0.86), var(--s3) var(--end));
 }
 body.sky > .nav { position: relative; z-index: 1; box-sizing: border-box; height: calc(var(--header-h) + var(--sky-lift)); padding-top: var(--sky-lift); }
-body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head {
+body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky :is(.app-main > .origin, .where-box), body.sky .sky-head {
   --bg: var(--k-bg); --surface: var(--k-surface); --surface-2: var(--k-surface-2); --ink: var(--k-ink); --muted: var(--k-muted); --faint: var(--k-faint);
   --line: var(--k-line); --line-strong: var(--k-line-strong); --accent: var(--k-accent); --accent-soft: var(--k-accent-soft);
   --good: var(--k-good); --good-ink: var(--k-good); --warn: var(--k-warn); --warn-ink: var(--k-warn); --bad: var(--k-bad); --bad-ink: var(--k-bad);
@@ -604,14 +613,14 @@ body.sky-dusk .horizon :is(.lit, .beam), body.sky-night .horizon :is(.lit, .beam
 .day-done.open .going { margin-top: 4px; }
 
 @media (prefers-reduced-transparency: reduce) {
-  body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky .where-box, body.sky .sky-head { --surface: var(--k-bg); --surface-2: var(--k-bg); --k-chip: var(--k-bg); }
+  body.sky:not(.on-map, .on-settings, .on-buses) > .nav, body.sky .app-chips:not(.map-pills), body.sky :is(.app-main > .origin, .where-box), body.sky .sky-head { --surface: var(--k-bg); --surface-2: var(--k-bg); --k-chip: var(--k-bg); }
 }
 
 html { overscroll-behavior-y: none; }
 body.pulled .sky-head { padding-top: calc(var(--room) + var(--stretch, 0px)); }
 body.pulled .celestial { height: calc(var(--room) + var(--stretch, 0px)); }
 body.pulled .page-band .sky-head { padding-top: var(--stretch, 0px); }
-body.pulled > .nav, body.pulled .app-chips:not(.map-pills) { translate: 0 var(--lead, 0px); }
+body.pulled > .nav, body.pulled :is(.origin, .app-chips:not(.map-pills)) { translate: 0 var(--lead, 0px); }
 .horizon .driving { transition: opacity 0.3s; }
 body.pull-drive .horizon :is(.coming, .parked, .driving, .shuttle) { opacity: 0; transition: none; }
 .pull { position: fixed; z-index: 1; inset: 0; pointer-events: none; visibility: hidden; }
@@ -655,7 +664,7 @@ body.app > .nav { max-width: 560px; }
     min-height: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px + var(--side-h, 0px) + var(--side-gap, 0px) + var(--foot-h, 0px) + 32px);
   }
   .app-main.split > * { grid-column: 1 / -1; }
-  .app-main.split > .short-notices { grid-column: 1; }
+  .app-main.split > :is(.origin, .short-notices) { grid-column: 1; }
   .app-main.split .app-card :is(.horizon ~ *, :has(.horizon) ~ *) { max-width: calc(50% - 24px); }
   .app-main.split > .now-side { grid-column: 2 / 3; position: absolute; inset: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px) 0 auto; display: grid; gap: 12px; align-content: start; }
   .app-main.split .app-card > .card-foot {
@@ -717,7 +726,7 @@ body.app > .nav { max-width: 560px; }
   #tab-now .horizon.low { height: 52px; }
   body.sky #tab-now::before { height: calc(var(--end) - 2px); }
   .road-line { margin-top: 6px; }
-  .short-notices > :is(.install, .banner-slot) { margin-top: 16px; }
+  .short-notices > :is(.origin, .install, .banner-slot) { margin-top: 16px; }
   .page-band .horizon.low, .bt-sky .horizon.low { display: none; }
   .bt-split { --band: 82px; }
   .bt-split:has(.bt-nav) { --band: 129px; }

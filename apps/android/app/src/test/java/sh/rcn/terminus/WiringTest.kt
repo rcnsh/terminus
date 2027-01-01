@@ -207,7 +207,10 @@ class WiringTest {
         val now = source("ui/MainScreen")
         assertTrue("val location = rememberLocationAsk { vm.load() }" in now)
         assertTrue("location.recheck()\n            whileCardShows(" in now)
-        assertTrue("if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)" in now)
+        assertTrue(
+            "if (!location.allowed && !location.refused) LocationCard(stringResource(R.string.location_ask), location, place)" in now
+        )
+        assertTrue("if (namesStart)\n                OriginRow(" in now)
     }
 
     @Test
@@ -307,6 +310,7 @@ class WiringTest {
         assertTrue(ask, "rememberPermissionAsk(" in ask)
         assertTrue(ask, "ask = permission::ask,\n" in ask)
         assertTrue(ask, "        allowed,\n        precise,\n        permission.blocked,\n        permission.offersSettings,\n" in ask)
+        assertTrue(ask, "        refused = !allowed && permission.refused,\n" in ask)
     }
 
     @Test

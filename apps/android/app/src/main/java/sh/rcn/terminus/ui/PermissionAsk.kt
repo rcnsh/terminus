@@ -35,12 +35,16 @@ internal interface PromptHost {
 
 internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<PermissionDialog> = mutableStateOf(PermissionDialog())) {
     private var dialog by dialog
+    private var explained by mutableStateOf(host.explains())
 
     val asking: Boolean
         get() = dialog.asking
 
     val blocked: Boolean
         get() = dialog.blocked
+
+    val refused: Boolean
+        get() = dialog.blocked || explained
 
     val offersSettings: Boolean
         get() = host.sdk < Build.VERSION_CODES.BAKLAVA && !dialog.blocked && dialog.unanswered >= UNANSWERED_BEFORE_SETTINGS
@@ -64,16 +68,18 @@ internal class PermissionAsk(private val host: PromptHost, dialog: MutableState<
             dialog = dialog.ended()
             return false
         }
-        dialog = dialog.answered(host.allowed(), host.explains())
+        explained = host.explains()
+        dialog = dialog.answered(host.allowed(), explained)
         host.knownBlocked = dialog.blocked
         return true
     }
 
     fun recheck() {
         val known = host.knownBlocked
-        val (allowed, explains) = host.allowed() to host.explains()
-        if (known && (allowed || explains)) host.knownBlocked = false
-        dialog = dialog.rechecked(allowed, explains, known)
+        val allowed = host.allowed()
+        explained = host.explains()
+        if (known && (allowed || explained)) host.knownBlocked = false
+        dialog = dialog.rechecked(allowed, explained, known)
     }
 
     fun left() {
@@ -138,7 +144,10 @@ internal fun rememberPermissionAsk(
 
 @Composable
 internal fun rememberPermissionAsk(host: PromptHost): PermissionAsk {
-    val dialog = rememberSaveable(stateSaver = PermissionDialog.Saver) { mutableStateOf(PermissionDialog()) }
+    val dialog =
+        rememberSaveable(stateSaver = PermissionDialog.Saver) {
+            mutableStateOf(PermissionDialog().rechecked(host.allowed(), host.explains(), host.knownBlocked))
+        }
     val prompt = remember(host, dialog) { PermissionAsk(host, dialog) }
     LifecycleResumeEffect(prompt) {
         prompt.resumed()

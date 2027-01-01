@@ -138,5 +138,14 @@
     "heading": "下一节课 · CS2030 @ COM1",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "从 PGP 出发",
+    "trip": {
+      "to": "COM3",
+      "label": "COM 3",
+      "arriveBy": 1787848200000
+    }
+  }
 }

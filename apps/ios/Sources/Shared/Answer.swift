@@ -42,6 +42,34 @@ struct NextAnswer: Decodable, Sendable {
         let estimated: Bool?
     }
 
+    struct Origin: Decodable, Equatable, Sendable {
+        struct Trip: Equatable, Sendable {
+            let to: Target
+            let arriveBy: Date?
+        }
+
+        let text: String
+        let trip: Trip?
+
+        enum CodingKeys: String, CodingKey { case text, trip }
+        enum TripKeys: String, CodingKey { case to, place, label, arriveBy }
+
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            text = try c.decode(String.self, forKey: .text)
+            guard let t = try? c.nestedContainer(keyedBy: TripKeys.self, forKey: .trip) else {
+                trip = nil
+                return
+            }
+            let end: Target? =
+                if let key = t.string(.place) { .place(key: key) } else if let code = t.string(.to) {
+                    .code(code, label: t.string(.label) ?? code)
+                } else { nil }
+            let by = (try? t.decodeIfPresent(Double.self, forKey: .arriveBy)).flatMap { $0 }
+            trip = end.map { Trip(to: $0, arriveBy: by.map { Date(timeIntervalSince1970: $0 / 1_000) }) }
+        }
+    }
+
     let label: String
     let detail: String
     let quality: String
@@ -50,6 +78,7 @@ struct NextAnswer: Decodable, Sendable {
     let dest: Dest?
     let places: [Place]
     let searchFrom: String?
+    let origin: Origin?
     let departsAt: String?
     let arrived: Bool
     let refreshAt: String?
@@ -62,7 +91,7 @@ struct NextAnswer: Decodable, Sendable {
     var asked = Date.distantPast
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, quality, asOf, mode, dest, places, searchFrom, departsAt, refreshAt, timing, arrived, leave, bus, card,
+        case label, detail, quality, asOf, mode, dest, places, searchFrom, origin, departsAt, refreshAt, timing, arrived, leave, bus, card,
             walkSpeedMs
     }
 
@@ -74,6 +103,7 @@ struct NextAnswer: Decodable, Sendable {
         mode = c.string(.mode) ?? "trip"
         dest = try? c.decodeIfPresent(Dest.self, forKey: .dest)
         searchFrom = try? c.decodeIfPresent(String.self, forKey: .searchFrom)
+        origin = try? c.decodeIfPresent(Origin.self, forKey: .origin)
         places = c.lenientList(Place.self, forKey: .places) ?? []
         departsAt = c.string(.departsAt)
         refreshAt = c.string(.refreshAt)

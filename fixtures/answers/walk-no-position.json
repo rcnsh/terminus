@@ -115,5 +115,6 @@
     "heading": "Going to E3",
     "remindAt": null
   },
-  "searchFrom": "Current location"
+  "searchFrom": "Current location",
+  "origin": null
 }

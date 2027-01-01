@@ -507,5 +507,9 @@
     "heading": "Going to The Deck",
     "remindAt": null
   },
-  "searchFrom": "PGP"
+  "searchFrom": "PGP",
+  "origin": {
+    "label": "PGP",
+    "text": "From PGP"
+  }
 }
