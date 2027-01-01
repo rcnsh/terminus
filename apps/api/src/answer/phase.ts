@@ -281,7 +281,7 @@ export async function answerPhase(
 async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Verdict> {
   if (t.classAtMs != null && c.reached(t.classAtMs + LATE_GRACE_MIN * 60_000)) return { kind: 'past' };
   const { fresh, answer, bus, missed } = await t.planned();
-  if (fresh.arrived && t.classAtMs != null && !c.reached(t.classAtMs)) return { kind: 'there' };
+  if (fresh.arrived && t.classAtMs != null) return { kind: 'there' };
 
   if (missed && !answer.arrived && !(bus?.board && c.reached(Date.parse(bus.board)))) {
     const at = w.caughtAt(missed, c.ms);

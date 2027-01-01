@@ -1,0 +1,58 @@
+{
+  "date": "2026-08-27",
+  "dayStart": "2026-08-26T22:00:00Z",
+  "dayEnd": "2026-08-27T10:00:00Z",
+  "items": [
+    {
+      "kind": "class",
+      "key": "4:600:UTOWN",
+      "label": "GEA1000 @ UTown",
+      "title": "GEA1000 @ UTown",
+      "line": "已到达 UTown",
+      "status": "next",
+      "from": "PGP",
+      "fromName": "PGP",
+      "to": "UTOWN",
+      "toName": "UTown",
+      "startsAt": "2026-08-27T02:00:00Z",
+      "endsAt": "2026-08-27T03:00:00Z",
+      "removable": true,
+      "arrived": true
+    },
+    {
+      "kind": "class",
+      "key": "4:840:COM3",
+      "label": "CS2030 @ COM1",
+      "title": "CS2030 @ COM1",
+      "line": "约 13:40 前出发 · 在 UTown 搭 D1",
+      "status": "later",
+      "from": "UTOWN",
+      "fromName": "UTown",
+      "to": "COM3",
+      "toName": "COM 3",
+      "startsAt": "2026-08-27T06:00:00Z",
+      "endsAt": "2026-08-27T07:00:00Z",
+      "removable": true,
+      "leave": {
+        "at": "2026-08-27T05:40:40Z",
+        "estimated": true,
+        "svc": "D1",
+        "stop": "UTown",
+        "stopCode": "UTOWN",
+        "board": "2026-08-27T05:41:00Z",
+        "arrive": "2026-08-27T05:50:30Z",
+        "walkS": 0,
+        "rideS": 570,
+        "toStop": "COM 3",
+        "toCode": "COM3"
+      },
+      "timing": {
+        "status": "on-time",
+        "text": "约 13:50 到达 · 早到 10 分钟",
+        "classAt": "2026-08-27T06:00:00Z",
+        "reachAt": "2026-08-27T05:50:30Z"
+      }
+    }
+  ],
+  "note": null
+}

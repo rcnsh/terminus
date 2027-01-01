@@ -63,7 +63,7 @@ import {
   type ReadableImport,
   withReadableWeeks,
 } from '../timetable/profile.ts';
-import { askOf, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
+import { askOf, classesReached, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
@@ -571,7 +571,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, here, session.user.id);
     const rounded = (n: number) => Math.round(n * 1_000) / 1_000;
     const place = day?.plans || here.lat === null ? here : { lat: rounded(here.lat), lon: rounded(here.lon) };
-    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, place, lang()], plan));
+    const reached = classesReached(profile, here, nowMs);
+    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, place, reached, lang()], plan));
   },
   'POST /api/me/signal': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);

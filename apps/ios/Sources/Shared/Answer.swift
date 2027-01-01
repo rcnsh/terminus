@@ -169,19 +169,21 @@ struct Card: Decodable, Sendable {
     let fromNus: Bool
     let reasons: [String]?
     let choose: ChooseStop?
+    let arrivedText: String?
 
     static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
     enum CodingKeys: String, CodingKey {
         case kind, tripId, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, notice, upcoming
-        case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose
+        case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose, arrivedText
     }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         kind = c.string(.kind).flatMap { Self.kinds.contains($0) ? $0 : nil } ?? "trip"
         tripId = c.string(.tripId)
+        arrivedText = c.string(.arrivedText)
         staleAt = c.string(.staleAt)
         crowd = c.string(.crowd)
         quality = c.string(.quality)
@@ -431,19 +433,20 @@ struct DayPlan: Decodable, Sendable {
         let key: String
         let label: String
         let title: String
-        let line: String?
+        var line: String?
         let status: String
         let fromName: String?
         let startsAt: String
         let endsAt: String?
-        let leave: Leave?
-        let onBus: OnBus?
+        var leave: Leave?
+        var onBus: OnBus?
         let removable: Bool
         let choose: ChooseStop?
+        var arrived: Bool
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose, arrived
         }
 
         init(from d: Decoder) throws {
@@ -460,6 +463,7 @@ struct DayPlan: Decodable, Sendable {
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
             onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable) ?? false
+            arrived = c.bool(.arrived) ?? false
             choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
         }
 

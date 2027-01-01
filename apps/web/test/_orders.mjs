@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import NO_TRIP from '../../../fixtures/answers/skipped-undo.json' with { type: 'json' };
 import CLASS_WALK from '../../../fixtures/answers/class-walk.json' with { type: 'json' };
 
-export const ORDERS = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
+const ALL = JSON.parse(fs.readFileSync(new URL('../../../fixtures/card-orders.json', import.meta.url), 'utf8'));
+const hasList = (order) => order.includes('today list asked');
+export const ORDERS = ALL.filter((o) => !hasList(o));
+export const LIST_ORDERS = ALL.filter(hasList);
 export const keptBefore = (at) => ({ headers: { 'x-terminus-cached': String(at - 1), 'x-terminus-asked': String(at - 1) } });
 export const nameOf = (order) => order.map((x) => x.split(':')[0]).join(', ');
 

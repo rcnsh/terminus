@@ -61,7 +61,23 @@ private fun SharedPreferences.Editor.putSaid(all: List<Said>) {
     if (all.isEmpty()) remove(Store.KEY_DAY_OUT) else putStringSet(Store.KEY_DAY_OUT, all.map { it.kept() }.toSet())
 }
 
-private fun SharedPreferences.asPressed(day: DayPlan) = withoutTakenOff(withUndone(day))
+private fun SharedPreferences.asPressed(day: DayPlan) = withoutTakenOff(words.on(withUndone(day)))
+
+private val SharedPreferences.words: List<TodayWord>
+    get() {
+        val now = System.currentTimeMillis()
+        val listAskedAt = getLong(Store.KEY_DAY_ASKED, 0).takeIf { it <= now } ?: 0
+        return TodayWord.read(getString(Store.KEY_DAY_WORDS, null)).filter { it.askedAtMs in listAskedAt..now }
+    }
+
+private fun SharedPreferences.Editor.putWords(all: List<TodayWord>) {
+    if (all.isEmpty()) remove(Store.KEY_DAY_WORDS) else putString(Store.KEY_DAY_WORDS, JSONArray(all.map { it.kept() }).toString())
+}
+
+internal fun SharedPreferences.hear(answer: NextAnswer, askedAtMs: Long) {
+    val word = TodayWord.of(answer.card, askedAtMs) ?: return
+    edit { putWords(words.filter { it.outlives(word) } + word) }
+}
 
 private fun SharedPreferences.takenRows(date: String): JSONObject =
     runCatching { JSONObject(getString(Store.KEY_DAY_ROWS, null).orEmpty()) }
@@ -125,7 +141,13 @@ internal fun SharedPreferences.keptList(): KeptDay? =
         KeptDay(it, getInt(Store.KEY_DAY_NUMBER, 0), dayFetchedAt(System.currentTimeMillis()), places)
     }
 
-internal fun SharedPreferences.keepDay(json: JSONObject, number: Int, fetchedAtMs: Long, lang: String): KeptDay {
+internal fun SharedPreferences.keepDay(
+    json: JSONObject,
+    number: Int,
+    fetchedAtMs: Long,
+    lang: String,
+    askedAtMs: Long = fetchedAtMs,
+): KeptDay {
     val asked = DayPlan.parse(json)
     if (number < getInt(Store.KEY_DAY_NUMBER, 0))
         keptList()?.let {
@@ -135,6 +157,8 @@ internal fun SharedPreferences.keepDay(json: JSONObject, number: Int, fetchedAtM
         putString(Store.KEY_DAY, json.toString())
         putInt(Store.KEY_DAY_NUMBER, number)
         putLong(Store.KEY_DAY_AT, fetchedAtMs)
+        putLong(Store.KEY_DAY_ASKED, askedAtMs)
+        putWords(words.filter { it.askedAtMs >= askedAtMs })
         putString(Store.KEY_DAY_LANG, lang)
         putSaid(said.unknownTo(number, asked.date))
     }
@@ -438,6 +462,7 @@ class Store(context: Context) {
                     .remove(KEY_ERROR)
                     .remove(KEY_FAILED)
             }
+            prefs.hear(answer, askedAtMs)
             changes.value++
             runCatching { Shortcuts.update(app, answer.places) }
         }
@@ -446,10 +471,18 @@ class Store(context: Context) {
 
     fun numberNextDay(): Int = synchronized(Store) { prefs.numberNextDay() }
 
-    fun saveDay(json: JSONObject, number: Int, fetchedAtMs: Long, sentWith: String, lang: String, place: Fix?): KeptDay? =
+    fun saveDay(
+        json: JSONObject,
+        number: Int,
+        fetchedAtMs: Long,
+        sentWith: String,
+        lang: String,
+        place: Fix?,
+        askedAtMs: Long = fetchedAtMs,
+    ): KeptDay? =
         synchronized(Store) {
             if (token != sentWith) return@synchronized null
-            prefs.keepDay(json, number, fetchedAtMs, lang).also { if (it.number == number) dayAt = place?.takeIf(Fix::usable) }
+            prefs.keepDay(json, number, fetchedAtMs, lang, askedAtMs).also { if (it.number == number) dayAt = place?.takeIf(Fix::usable) }
         }
 
     val dayFetchedAt: Long
@@ -736,6 +769,8 @@ class Store(context: Context) {
         internal const val KEY_DAY_ASKS = "day-asks"
         internal const val KEY_DAY_NUMBER = "day-number"
         internal const val KEY_DAY_AT = "day-fetched"
+        internal const val KEY_DAY_ASKED = "day-asked"
+        internal const val KEY_DAY_WORDS = "day-words"
         internal const val KEY_DAY_LANG = "day-lang"
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
@@ -788,6 +823,8 @@ class Store(context: Context) {
                 KEY_FAILED,
                 KEY_DAY,
                 KEY_DAY_AT,
+                KEY_DAY_ASKED,
+                KEY_DAY_WORDS,
                 KEY_DAY_OUT,
                 KEY_DAY_ROWS,
                 KEY_DAY_SKIP,

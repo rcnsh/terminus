@@ -77,6 +77,7 @@ enum WidgetStore {
         guard let data = Shared.lastDay, var day = try? JSONDecoder().decode(DayPlan.self, from: data) else { return nil }
         day.putBack(Shared.backInLastDay)
         day.leaveOut(Shared.outOfLastDay)
+        day.items = Shared.wordsOnLastDay.on(day.items, date: day.date)
         return day
     }
 
@@ -84,6 +85,7 @@ enum WidgetStore {
     static func keep(_ a: NextAnswer, asked: CardOrder.Place = CardOrder.next(), at: Date = Date()) -> Bool {
         guard asked > askedAt else { return false }
         Shared.lastAnswer = a.raw
+        Shared.wordsOnLastDay.hear(a, asked: asked)
         askedAt = asked
         confirmed(at: at)
         return true

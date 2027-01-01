@@ -1658,6 +1658,12 @@ export function components(): Record<string, unknown> {
                       'Where to walk to now, for a maps app: the stop to catch the bus at, or, on foot the whole way, the end of the walk itself (the home stop chosen, the room, the building, the food court). Null on the bus, at the stop, once there, with nothing to catch, and when the end of a walk has no known position.',
                     properties: { name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } },
                   },
+                  arrivedText: {
+                    type: 'string',
+                    example: 'Arrived at UTown',
+                    description:
+                      'A location put you at the class or commitment in `tripId`. Show it in place of the leave-by on that row of GET /api/me/day, on that day only. Absent otherwise, and for a search, a favourite or a trip home you asked for.',
+                  },
                   onFoot: {
                     type: 'object',
                     description:

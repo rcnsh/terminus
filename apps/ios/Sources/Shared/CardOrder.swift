@@ -2,10 +2,12 @@ import Foundation
 import os
 
 struct CardOrder {
-    struct Place: Comparable, Sendable {
+    struct Place: Comparable, Codable, Sendable {
         static let start = Place(ns: 0)
 
         let ns: UInt64
+
+        var thisBoot: Place { CardOrder.isFromAnEarlierBoot(self) ? .start : self }
 
         static func < (a: Place, b: Place) -> Bool { a.ns < b.ns }
     }
@@ -32,6 +34,8 @@ struct CardOrder {
     }
 
     static func isFromAnEarlierBoot(_ place: Place) -> Bool { place.ns > sinceBootNs + slackNs }
+
+    func place(of target: Target) -> Place { shown[target] ?? .start }
 
     func isNews(_ asked: Place, on target: Target) -> Bool { shown[target].map { asked > $0 } ?? true }
 

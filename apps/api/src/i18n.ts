@@ -277,6 +277,8 @@ const en = {
   youreHere: "You're here",
   destIsAt: ((dest: string, stop: string) => `${dest} is at ${stop}`) as Fn<[string, string]>,
   youreAt: ((stop: string) => `You're at ${stop}`) as Fn<[string]>,
+  arrivedAt: ((place: string) => `Arrived at ${place}`) as Fn<[string]>,
+  arrivedHome: 'Arrived home',
 
   nusmodsNoAnswer: ((mods: string) => `NUSMods didn't respond for ${mods}. Nothing was changed. Try again in a minute.`) as Fn<[string]>,
   modsNoClasses: ((mods: string, many: boolean, term: string) => `${mods} ${many ? 'have' : 'has'} no classes in ${term}`) as Fn<
@@ -604,6 +606,8 @@ const zh: Msgs = {
   youreHere: '你已经在这里',
   destIsAt: (dest, stop) => zs`${dest}在${stop}`,
   youreAt: (stop) => zs`你在${stop}`,
+  arrivedAt: (place) => zs`已到达${place}`,
+  arrivedHome: '已到家',
 
   nusmodsNoAnswer: (mods) => zs`查询${mods}时 NUSMods 没有响应。没有做任何改动，请一分钟后再试。`,
   modsNoClasses: (mods, _many, term) => zs`${mods}在${term}没有课`,

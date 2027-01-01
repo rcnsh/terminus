@@ -18,7 +18,9 @@ import sh.rcn.terminus.ui.SavedTimes
 class CardOrderTest {
     private val orders =
         JSONArray(File("../../../fixtures/card-orders.json").readText()).let { all ->
-            (0 until all.length()).map { i -> all.getJSONArray(i).let { o -> (0 until o.length()).map(o::getString) } }
+            (0 until all.length())
+                .map { i -> all.getJSONArray(i).let { o -> (0 until o.length()).map(o::getString) } }
+                .filterNot { "today list asked" in it }
         }
 
     private val buses = mapOf("chosen" to 0, "second" to 1)

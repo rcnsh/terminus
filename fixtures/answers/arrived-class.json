@@ -1,0 +1,73 @@
+{
+  "label": "You're there",
+  "detail": "GEA1000 @ UTown starts 10:00",
+  "alt": null,
+  "stop": {
+    "code": "",
+    "name": "",
+    "confidence": 0
+  },
+  "quality": "live",
+  "asOf": "2026-08-27T01:00:00.000Z",
+  "arrivals": [],
+  "arrived": true,
+  "leave": null,
+  "mode": "trip",
+  "dest": {
+    "to": "UTOWN",
+    "label": "GEA1000 @ UTown",
+    "why": "class"
+  },
+  "places": [
+    {
+      "key": "_home",
+      "label": "Home"
+    },
+    {
+      "key": "mrt",
+      "label": "KR MRT"
+    },
+    {
+      "key": "deck",
+      "label": "The Deck"
+    }
+  ],
+  "refreshAt": "2026-08-27T02:00:00Z",
+  "walkSpeedMs": 1.3,
+  "card": {
+    "kind": "arrived",
+    "staleAt": "2026-08-27T01:15:00Z",
+    "crowd": null,
+    "quality": null,
+    "leaveBy": null,
+    "leaveVia": null,
+    "catch": null,
+    "arrive": null,
+    "catchLine": null,
+    "late": false,
+    "estimate": null,
+    "tripId": "2026-08-27/4:600:UTOWN",
+    "phase": "arrived",
+    "phaseText": null,
+    "glance": "You're there",
+    "line": "You're there · GEA1000 @ UTown starts 10:00",
+    "actions": [],
+    "warning": null,
+    "nextChangeAt": "2026-08-27T01:15:00Z",
+    "ride": null,
+    "gone": false,
+    "walkTo": null,
+    "notice": null,
+    "h12": false,
+    "journey": null,
+    "reasons": [],
+    "upcoming": null,
+    "arrivedText": "Arrived at UTown",
+    "step": null,
+    "compare": null,
+    "title": "You're there",
+    "heading": "Next class · GEA1000 @ UTown",
+    "remindAt": null
+  },
+  "searchFrom": "Current location"
+}

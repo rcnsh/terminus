@@ -78,6 +78,24 @@ fun UiState.failed(press: Press, newest: Boolean): UiState {
 
 fun UiState.withoutFailure(key: String): UiState = copy(removed = removed?.takeIf { !it.failed || it.item.key != key })
 
+fun UiState.saying(kept: DayPlan): UiState {
+    val shown = day?.takeIf { it.date == kept.date } ?: return this
+    val said = kept.items.associateBy { it.key }
+    val rows =
+        shown.items.map { row ->
+            val now = said[row.key]?.takeIf { it.arrived || row.arrived } ?: return@map row
+            row.copy(
+                line = now.line,
+                arrived = now.arrived,
+                leaveAtMs = now.leaveAtMs,
+                svc = now.svc,
+                leaveStop = now.leaveStop,
+                onBus = now.onBus,
+            )
+        }
+    return if (rows == shown.items) this else copy(day = shown.copy(items = rows))
+}
+
 fun UiState.listed(kept: KeptDay): UiState {
     val list = kept.plan
     val still =

@@ -137,12 +137,12 @@ import WidgetKit
 
     private static func keepDay() async {
         guard let token = TokenStore.read() else { return }
-        let asked = KeptDay.ask()
+        let (asked, place) = (KeptDay.ask(), CardOrder.next())
         let loc = WidgetStore.location
         guard let (_, data, _) = try? await Api(token: token, fast: true).day(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc),
             TokenStore.read() == token
         else { return }
-        KeptDay.keep(data, asked: asked, at: ServerClock.now)
+        KeptDay.keep(data, asked: asked, at: ServerClock.now, place: place)
         Shared.defaults.set(Date(), forKey: "widget.dayAt")
     }
 

@@ -83,6 +83,7 @@ struct NextAnswer: Decodable {
         let primaryDetail: String?
         let compare: Compare?
         let choose: ChooseStop?
+        let arrivedText: String?
         let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
@@ -90,7 +91,8 @@ struct NextAnswer: Decodable {
         enum CodingKeys: String, CodingKey {
             case kind, tripId, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose, h12
+            case title, heading, remindAt, journey, ride, gone, walkTo, onFoot, primaryDetail, compare, fromNus, reasons, choose,
+                arrivedText, h12
         }
 
         init(from d: Decoder) throws {
@@ -98,6 +100,7 @@ struct NextAnswer: Decodable {
             let s = { (k: CodingKeys) in try? c.decodeIfPresent(String.self, forKey: k) }
             kind = s(.kind).flatMap { Self.kinds.contains($0) ? $0 : nil } ?? "trip"
             tripId = s(.tripId)
+            arrivedText = s(.arrivedText)
             staleAt = s(.staleAt)
             crowd = s(.crowd)
             quality = s(.quality)
@@ -656,19 +659,20 @@ struct DayPlan: Decodable {
         let key: String
         let label: String
         let title: String
-        let line: String?
+        var line: String?
         let status: String
         let fromName: String?
         let startsAt: String
         let endsAt: String?
-        let leave: Leave?
-        let onBus: OnBus?
+        var leave: Leave?
+        var onBus: OnBus?
         let removable: Bool?
         let choose: ChooseStop?
+        var arrived: Bool
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable, choose, arrived
         }
 
         init(from d: Decoder) throws {
@@ -685,6 +689,7 @@ struct DayPlan: Decodable {
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
             onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable)
+            arrived = c.bool(.arrived) ?? false
             choose = try? c.decodeIfPresent(ChooseStop.self, forKey: .choose)
         }
     }
@@ -711,6 +716,23 @@ struct DayPlan: Decodable {
         guard var day = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any], var items = day["items"] as? [[String: Any]]
         else { return raw }
         items.insert(row, at: items.firstIndex { next != nil && $0["key"] as? String == next } ?? items.count)
+        day["items"] = items
+        return (try? JSONSerialization.data(withJSONObject: day)) ?? raw
+    }
+
+    static func raw(_ raw: Data, saying rows: [Item]) -> Data {
+        guard var day = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any], var items = day["items"] as? [[String: Any]]
+        else { return raw }
+        var isChanged = false
+        for at in items.indices {
+            let wasArrived = items[at]["arrived"] as? Bool == true
+            guard let row = rows.first(where: { $0.key == items[at]["key"] as? String }), row.arrived || wasArrived else { continue }
+            items[at]["line"] = row.line ?? NSNull()
+            items[at]["arrived"] = row.arrived ? true : nil
+            if row.arrived { (items[at]["leave"], items[at]["onBus"]) = (nil, nil) }
+            isChanged = true
+        }
+        guard isChanged else { return raw }
         day["items"] = items
         return (try? JSONSerialization.data(withJSONObject: day)) ?? raw
     }

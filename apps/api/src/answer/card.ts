@@ -67,6 +67,7 @@ export interface TripView {
   wakesAt?: Change | null;
   away?: boolean;
   reached?: string;
+  arrived?: string;
 }
 
 export interface JourneyBus {
@@ -183,6 +184,7 @@ export interface Card {
   journey: Journey | null;
   upcoming: Upcoming | null;
   choose?: ChooseStop;
+  arrivedText?: string;
   step: CardStep | null;
   compare: Compare | null;
 }
@@ -233,6 +235,7 @@ type BaseCard = Omit<
   | 'reasons'
   | 'upcoming'
   | 'choose'
+  | 'arrivedText'
   | 'step'
   | 'compare'
   | 'title'
@@ -265,6 +268,7 @@ export function cardFor(
     reasons: reasonsOf(a, card.kind, journey, trip.phase),
     upcoming: a.upcoming ?? null,
     ...(a.needsStop ? { choose: a.needsStop.choose } : {}),
+    ...(trip.arrived ? { arrivedText: trip.arrived } : {}),
     step: stepOf(a, card.kind, trip),
     compare,
     title: walkWords(journey) ?? titleOf(a, h12),

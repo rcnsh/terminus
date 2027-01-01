@@ -34,9 +34,16 @@ enum CardOrders {
 
     static let here = "4:600:UTOWN"
 
-    static func all() throws -> [[String]] {
+    private static func table() throws -> [[String]] {
         try JSONDecoder().decode([[String]].self, from: Data(contentsOf: fixtures.appendingPathComponent("card-orders.json")))
-            .filter { !$0.contains { $0.contains(" kept:") } }
+    }
+
+    static func all() throws -> [[String]] {
+        try table().filter { !$0.contains("today list asked") && !$0.contains { $0.contains(" kept:") } }
+    }
+
+    static func lists() throws -> [[String]] {
+        try table().filter { $0.contains("today list asked") && !$0.contains { $0.hasPrefix("card search") } }
     }
 
     static func trips() throws -> [[String]] {

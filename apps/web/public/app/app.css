@@ -136,6 +136,9 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .today-item .what { display: grid; gap: 2px; min-width: 0; }
 .today-item .title { overflow-wrap: anywhere; }
 .today-item .sub { font-size: 0.85rem; color: var(--muted); }
+.today-item .sub.arrived { display: flex; gap: 6px; color: var(--good-ink); font-weight: 600; }
+.today-item .sub.arrived span { min-width: 0; overflow-wrap: anywhere; }
+.today-item .sub.arrived svg { flex: none; width: 1.15em; height: 1.15em; margin-top: 0.1em; }
 .today-item.next .at, .today-item.next .title, .today-item.now .at, .today-item.now .title { font-weight: 600; }
 .today-item.done, .today-item.skipped { color: var(--muted); }
 .today-item.done .at, .today-item.skipped .at { color: var(--muted); }

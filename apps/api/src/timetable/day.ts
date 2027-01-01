@@ -23,7 +23,7 @@ import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { type Dest, boardingChoice, planTiming, stateAt, tripAnswer } from '../answer/next.ts';
+import { type Dest, arrivedText, boardingChoice, isStillThere, planTiming, stateAt, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, type Plan, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -58,6 +58,7 @@ export interface DayTrip extends DayEntry {
   toName: string;
   leave?: Leave | null;
   onBus?: { svc: string; off: string | null; arrive: string | null; estimated: boolean } | null;
+  arrived?: true;
   timing?: Timing | null;
 }
 
@@ -181,6 +182,11 @@ export async function dayPlan(
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
     if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
+    const isThere = () => {
+      item.arrived = true;
+      item.line = arrivedText(c);
+    };
+    if ((status === 'next' && fromHome && c.home) || isStillThere(profile, day, state, c, nowMs)) isThere();
     trips.push(item);
     prev = c;
 
@@ -219,7 +225,9 @@ export async function dayPlan(
         nowMs,
       );
       if (j.remember?.located && !j.remember.seen) revised?.keep({ bus: j.remember });
-      if (j.is === 'aboard') {
+      if (j.is === 'there') {
+        if (here.lat !== null) isThere();
+      } else if (j.is === 'aboard') {
         const { b } = j.on;
         if (j.on.phase === 'riding') item.onBus = { svc: b.svc, off: offStop(b), arrive: b.arrive, estimated: true };
         else {

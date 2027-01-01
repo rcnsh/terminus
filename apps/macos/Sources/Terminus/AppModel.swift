@@ -118,8 +118,8 @@ final class AppModel {
     }
     var dayFetched: Date?
     private var dayFrom: Here?
-    private var dayWaiting: (day: DayPlan, from: Here, token: String, asked: Int)?
-    private var dayAhead: (day: DayPlan, from: Here, token: String, asked: Int, at: Date)?
+    private var dayWaiting: (day: DayPlan, from: Here, token: String, asked: Int, place: CardOrder.Place)?
+    private var dayAhead: (day: DayPlan, from: Here, token: String, asked: Int, place: CardOrder.Place, at: Date)?
     private var planFrom: Here?
     private var planAnswersAButton = false
     private var dayPlace: Here?
@@ -387,6 +387,8 @@ final class AppModel {
         planFetched = Date()
         listIsForElsewhere = isListForElsewhere(cardFrom: here)
         Kept.save(.next, a.raw, for: token)
+        todayState.hear(a, asked: cards.place(of: .plan))
+        keepDay(for: token)
         LeaveNotifier.shared.update(a)
         fetchMapSoon()
         settleDay()
@@ -414,8 +416,8 @@ final class AppModel {
         return listIsForElsewhere || answerError != nil || dayFailed || itsOwnIsComing
     }
 
-    private func took(_ d: DayPlan, from here: Here, token: String, asked: Int) {
-        todayState.show(d, asked: asked)
+    private func took(_ d: DayPlan, from here: Here, token: String, asked: Int, place: CardOrder.Place) {
+        todayState.show(d, asked: asked, place: place)
         dayPlace = here
         listIsForElsewhere = false
         dayFailures = 0
@@ -464,6 +466,7 @@ final class AppModel {
             raw = DayPlan.raw(raw, with: taken.row, before: rows.indices.contains(at + 1) ? rows[at + 1].key : nil)
         }
         raw = DayPlan.raw(raw) { todayState.isOut($0, removable: $1) }
+        raw = DayPlan.raw(raw, saying: rows)
         Kept.save(.day, raw, for: token, now: day.answeredAt ?? ServerClock.now)
     }
 
@@ -1732,7 +1735,7 @@ final class AppModel {
         dayFetched = Date()
         dayFrom = here
         todayState.listsAsked += 1
-        let asked = todayState.listsAsked
+        let (asked, place) = (todayState.listsAsked, CardOrder.next())
         let task = Task {
             let d = try? await api.day(lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session, !Task.isCancelled else { return }
@@ -1744,7 +1747,7 @@ final class AppModel {
                 return
             }
             stillAnswers(askedAt: notes)
-            dayWaiting = (d, here, token, asked)
+            dayWaiting = (d, here, token, asked, place)
             settleDay()
         }
         dayAsking = (gen, task)
@@ -1757,17 +1760,17 @@ final class AppModel {
             if Date().timeIntervalSince(ahead.at) < Self.popoverFixS {
                 dayAsking?.task.cancel()
                 dayAsking = nil
-                dayWaiting = (ahead.day, ahead.from, ahead.token, ahead.asked)
+                dayWaiting = (ahead.day, ahead.from, ahead.token, ahead.asked, ahead.place)
                 dayFrom = ahead.from
             }
         }
-        guard let (list, from, token, asked) = dayWaiting else { return }
+        guard let (list, from, token, asked, place) = dayWaiting else { return }
         if cardAgrees(with: from) {
             dayWaiting = nil
-            took(list, from: from, token: token, asked: asked)
+            took(list, from: from, token: token, asked: asked, place: place)
         } else if flight == nil, today == nil, let planFrom {
             askDay(Api(token: token), planFrom)
-            dayAhead = (list, from, token, asked, Date())
+            dayAhead = (list, from, token, asked, place, Date())
         }
     }
 

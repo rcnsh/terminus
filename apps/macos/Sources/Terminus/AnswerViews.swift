@@ -862,7 +862,18 @@ private struct TodayRow: View {
                 .frame(width: 58, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(.callout).strikethrough(item.status == "skipped").foregroundStyle(ink)
-                if let line = item.line { Text(line).font(.caption).foregroundStyle(.secondary) }
+                if let line = item.line {
+                    if item.arrived {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                            Text(line)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.good)
+                    } else {
+                        Text(line).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             Spacer(minLength: 0)
             if let choose = item.choose { ChooseStopMenu(choose: choose, title: item.title).buttonStyle(.bordered) }

@@ -185,6 +185,7 @@ final class AppModel {
 
     private struct DayAnswer {
         let asked: Int
+        let place: CardOrder.Place
         let askedOn: String
         let day: DayPlan
         let data: Data
@@ -789,11 +790,11 @@ final class AppModel {
     }
 
     private func show(_ list: DayAnswer) {
-        todayState.show(list.day, asked: list.asked)
+        todayState.show(list.day, asked: list.asked, place: list.place)
         (dayAt, dayFrom) = (list.at, list.from)
         dayPane.dayAnswered(rows: day?.items.isEmpty == false, cardToCome: fetchedAt == nil && error == nil)
         if list.askedOn < OfflineDay.sgtDate(ServerClock.now) { dropEarlierList(at: ServerClock.now) }
-        if token != nil { KeptDay.keep(list.data, asked: list.asked, at: list.at) }
+        if token != nil { KeptDay.keep(list.data, asked: list.asked, at: list.at, place: list.place) }
     }
 
     private func dropListFromElsewhere() {
@@ -836,7 +837,7 @@ final class AppModel {
         let gen = session
         let placed = !Locator.unplaced(loc, at: Date())
         dayAsking = (gen, Lang.header, placed, loc)
-        let mine = KeptDay.ask()
+        let (mine, asked) = (KeptDay.ask(), CardOrder.next())
         let askedOn = OfflineDay.sgtDate(ServerClock.now)
         dayAsks = mine
         return Task {
@@ -846,7 +847,7 @@ final class AppModel {
                     lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 if gen == session { checkToken() }
                 guard gen == session, todayState.takesList(asked: mine) else { return }
-                let list = DayAnswer(asked: mine, askedOn: askedOn, day: d, data: data, at: ServerClock.now, from: loc)
+                let list = DayAnswer(asked: mine, place: asked, askedOn: askedOn, day: d, data: data, at: ServerClock.now, from: loc)
                 if Locator.apart(loc, cardFrom) {
                     dayWaiting = list
                 } else {
@@ -1096,6 +1097,7 @@ final class AppModel {
     }
 
     private func keep(_ a: NextAnswer, asked: CardOrder.Place) {
+        todayState.hear(a, asked: asked)
         guard token != nil, WidgetStore.keep(a, asked: asked) else { return }
         KeptClock.keep()
         TripSync.follow(a)

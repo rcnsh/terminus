@@ -102,6 +102,7 @@ import {
   markNow,
   press,
   pressed,
+  words,
   pressFor,
   readPressed,
   settle,
@@ -1475,6 +1476,8 @@ const OFF_TODAY = {
   removed: (label) => t('{0} removed from today', label?.split(' @ ')[0] ?? t('The trip home')),
 };
 
+const Tick = html`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" /><path d="m7 12.5 3.3 3.3L17 9" fill="none" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+
 function OfflineCard({ item, step, label }) {
   if (OFF_TODAY[step]) {
     const text = OFF_TODAY[step](label);
@@ -1654,6 +1657,7 @@ function CardFoot() {
 
 function useDay() {
   useStore(pressed);
+  useStore(words);
   return asShown(useStore(day));
 }
 
@@ -1721,11 +1725,11 @@ function Today({ awaited = null }) {
               </li>
             `;
           }
-          const { title, line: sub } = it;
+          const { title, line: sub, arrived } = it;
           return html`
             <li class=${`today-item ${it.status}`} key=${it.key}>
               <span class="at">${clock(it.startsAt)}</span>
-              <span class="what"><span class="title">${title}</span>${sub && html`<span class="sub">${sub}</span>`}</span>
+              <span class="what"><span class="title">${title}</span>${sub && html`<span class=${arrived ? 'sub arrived' : 'sub'}>${arrived && Tick}<span>${sub}</span></span>`}</span>
               ${it.removable && takesPresses && html`<button type="button" class="remove-today" data-key=${it.key} aria-label=${t('Remove {0} from today', title)} onClick=${() => removeFromToday(it)}>×</button>`}
               ${it.choose && takesPresses && html`<${Busy} class="linkish choose-today" aria-label=${`${it.choose.label}, ${title}`} onClick=${() => chooseStop(it.choose.lesson)}>${it.choose.label}<//>`}
             </li>
