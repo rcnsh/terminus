@@ -19,6 +19,8 @@ data class Board(
 ) {
     fun aged(nowMs: Long): Board = if (gotMs == null) this else copy(rows = rows.map { BusTimes.aged(it, gotMs, nowMs) })
 
+    fun endingSoon(nowMs: Long): List<Pair<String, Long>> = BusTimes.endingSoon(aged(nowMs).rows.filter { it.running }, nowMs)
+
     fun live(nowMs: Long): Boolean = available && aged(nowMs).rows.any { it.running && it.etaS != null && it.quality == "live" }
 
     companion object {

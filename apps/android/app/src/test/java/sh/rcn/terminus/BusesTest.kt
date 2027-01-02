@@ -1,5 +1,6 @@
 package sh.rcn.terminus
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -282,6 +283,25 @@ class BusesTest {
     }
 
     @Test
+    fun aStopsPageLeftOpenSaysWhenItsServicesEndByTheClock() {
+        val (close, start, next) = listOf("2026-10-07T15:00:00Z", "2026-10-07T23:15:00Z", "2026-10-08T15:00:00Z").map(::at)
+        val row =
+            BoardRow("D1", 60, "live", endsAtMs = close, offHours = listOf(OffHours(close, start), OffHours(next, start + 86_400_000)))
+        val board = Board("YIH", "YIH", null, true, listOf(row), null, gotMs = close - 600_000)
+        assertEquals(listOf("D1" to close), board.endingSoon(close - 300_000))
+        assertEquals(emptyList<Pair<String, Long>>(), board.endingSoon(close + 1_000))
+        assertEquals("that day's closing", listOf("D1" to next), board.endingSoon(next - 3_600_000))
+    }
+
+    @Test
+    fun anOpenPinnedCardTakesTheHoursOfTheBoard() {
+        val (older, newer) = listOf(OffHours(1_000, 2_000)) to listOf(OffHours(900_000, 1_800_000))
+        val card = PinnedStop(NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 30, "live", offHours = older))), gotMs = 0L)
+        val board = Board("COM3", "Computing 3", null, true, listOf(BoardRow("D1", 40, "live", offHours = newer)), null, gotMs = 15_000L)
+        assertEquals(newer, card.withBoard(board).stop.board.single().offHours)
+    }
+
+    @Test
     fun campusTimeIsSingapores() {
         assertEquals(23 * 60 + 15, BusTimes.campusMinute(java.time.Instant.parse("2026-10-07T15:15:00Z").toEpochMilli()))
     }
@@ -317,6 +337,14 @@ class BusesTest {
         assertEquals("a bus placed off the list isn't drawn", 3, l.buses.count { it.at != null || it.after != null })
         assertEquals(2, l.here?.index)
         assertEquals(420, l.here?.row?.etaS)
+    }
+
+    @Test
+    fun aServicesPageTakesItsHoursFromTheAnswer() {
+        val hours = """[{"from": "2026-10-07T15:00:00.000Z", "until": "2026-10-07T23:15:00.000Z"}, {"from": "2026-10-08T15:00:00.000Z"}]"""
+        val parsed = Line.parse(JSONObject(line.toString()).put("offHours", JSONArray(hours))).offHours
+        val (close, start, next) = listOf("2026-10-07T15:00:00Z", "2026-10-07T23:15:00Z", "2026-10-08T15:00:00Z").map(::at)
+        assertEquals(listOf(OffHours(close, start), OffHours(next, null)), parsed)
     }
 
     @Test

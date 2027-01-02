@@ -1440,7 +1440,7 @@ private fun Foot(board: Board) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            for ((svc, at) in BusTimes.endingSoon(board.aged(now).rows.filter { it.running }, now)) {
+            for ((svc, at) in board.endingSoon(now)) {
                 val time = clock(at, h12)
                 val full = stringResource(R.string.buses_svc_runs_until, svc, time)
                 Text(

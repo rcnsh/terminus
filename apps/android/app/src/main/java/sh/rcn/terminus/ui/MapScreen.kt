@@ -268,6 +268,7 @@ import sh.rcn.terminus.WalkTo
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.splitBoard
+import sh.rcn.terminus.unlisted
 
 private const val NEAR_CAMPUS_DEG = 0.027
 
@@ -2033,7 +2034,7 @@ private fun ColumnScope.StopRows(
         }
     }
     if (note != null || board == null) {
-        val unlisted = stop.services.filter { svc -> stopped.none { it.svc == svc } }
+        val unlisted = stop.unlisted(stopped)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(note ?: R.string.refreshing), color = c.onSurfaceVariant)
             if (note != R.string.refreshing && unlisted.isNotEmpty()) {

@@ -67,6 +67,8 @@ fun BoardRow.byHours(nowMs: Long): BoardRow {
     )
 }
 
+fun MapStop.unlisted(stopped: List<BoardRow>): List<String> = services.filter { svc -> stopped.none { it.svc == svc } }
+
 data class SplitBoard(val running: List<BoardRow>, val stopped: List<BoardRow>)
 
 fun splitBoard(rows: List<BoardRow>, nowMs: Long): SplitBoard {

@@ -72,7 +72,7 @@ private let arrivals = "GET /api/arrivals"
         XCTAssertTrue(summary().contains("2 min"), "back with the next answer")
     }
 
-    func testTheOpenListOfAStopKeepsWhenAClosedServiceStartsWithNoConnection() async throws {
+    func testTheOpenListOfAStopKeepsWhenAClosedServiceStartsWhateverFails() async throws {
         let iso = { (s: TimeInterval) in Date(timeIntervalSinceNow: s).ISO8601Format() }
         let off = #""offHours":[{"from":"\#(iso(-60))","until":"\#(iso(3_600))"}]"#
         let starts =
@@ -80,13 +80,23 @@ private let arrivals = "GET /api/arrivals"
         let rows = #"[{"svc":"D2","etaS":null,"quality":"scheduled","running":true,\#(off)},{"svc":"K","etaS":120,"quality":"live"}]"#
         FakeServer.reply(arrivals, .init(body: #"{"stop":{"code":"COM3"},"board":\#(rows),"starts":\#(starts)}"#))
         await map.refreshBoard()
-        FakeServer.fail(arrivals, .notConnectedToInternet)
-        await map.refreshBoard()
-        XCTAssertEqual(map.timesLost(folded: false), "Live times need a connection.")
-        let board = try XCTUnwrap(map.board)
-        XCTAssertEqual(board.rows.split(at: Date()).stopped.map(\.svc), ["D2"])
-        XCTAssertNotNil(board.starts)
-        XCTAssertTrue(summary().contains("No live times"), summary())
+        let failed = "Couldn't load the times. Trying again."
+        for (says, code, reply) in [
+            ("Live times need a connection.", .notConnectedToInternet, nil), (failed, nil, .init(status: 503)),
+            (failed, nil, .init(body: "<html>")),
+        ] as [(String, URLError.Code?, FakeServer.Reply?)] {
+            FakeServer.fail(arrivals, code)
+            if let reply { FakeServer.reply(arrivals, reply) }
+            await map.refreshBoard()
+            XCTAssertEqual(map.timesLost(folded: false), says)
+            let board = try XCTUnwrap(map.board)
+            let stopped = board.rows.split(at: Date()).stopped
+            XCTAssertEqual(stopped.map(\.svc), ["D2"])
+            XCTAssertNotNil(board.starts)
+            XCTAssertTrue(summary().contains("No live times"), summary())
+            let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2", "K"])
+            XCTAssertEqual(stop.unlisted(stopped), ["K"], "listed or offered, never both")
+        }
         FakeServer.fail(arrivals, nil)
     }
 

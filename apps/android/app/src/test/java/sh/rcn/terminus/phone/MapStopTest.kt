@@ -135,7 +135,7 @@ class MapStopTest {
     }
 
     @Test
-    fun theOpenListOfAStopKeepsWhenAClosedServiceStartsWithNoConnection() = map { map ->
+    fun theOpenListOfAStopKeepsWhenAClosedServiceStartsWhateverFails() = map { map ->
         val off = """"offHours": [{"from": "2026-10-07T15:00:00.000Z", "until": "2126-10-07T23:15:00.000Z"}]"""
         val rows =
             """{"svc": "D2", "etaS": null, "quality": "scheduled", $off}, {"svc": "D1", "etaS": 120, "quality": "live", "next": true}"""
@@ -144,14 +144,22 @@ class MapStopTest {
         val starts = """{"heading": "Service starts", "words": [$words]}"""
         map.openStop("COM3")
         gets(map, 200, """{"stop": {"code": "COM3"}, "board": [$rows], "starts": $starts, "available": true}""")
-        opens { map.refreshBoard() }
-        asked("/api/arrivals").single().disconnect()
-        Net.settle()
-        assertEquals(R.string.map_times_need_connection, boardNote(map.ui))
-        val kept = map.ui.board!!
-        assertEquals(listOf("D2"), splitBoard(kept.rows, System.currentTimeMillis()).stopped.map { it.svc })
-        assertEquals("Service starts", kept.starts?.heading)
-        assertEquals("the other’s old time is gone", L.s(R.string.pull_failed), summary(map))
+        val failures =
+            listOf<Pair<Int, (FakeConn) -> Unit>>(
+                R.string.map_times_need_connection to { it.disconnect() },
+                R.string.map_times_failed to { answer(it, 503, "{}") },
+                R.string.map_times_failed to { answer(it, 200, "<html>") },
+            )
+        for ((says, fail) in failures) {
+            opens { map.refreshBoard() }
+            fail(asked("/api/arrivals").single())
+            Net.settle()
+            assertEquals(says, boardNote(map.ui))
+            val kept = map.ui.board!!
+            assertEquals(listOf("D2"), splitBoard(kept.rows, System.currentTimeMillis()).stopped.map { it.svc })
+            assertEquals("Service starts", kept.starts?.heading)
+            assertEquals("the other’s old time is gone", L.s(R.string.pull_failed), summary(map))
+        }
     }
 
     @Test
