@@ -96,7 +96,7 @@ test('a search, a favourite or Home at the same place completes no class', async
   await planned(r);
   r.to('11:40');
   const and = UTOWN.replace('?', '&');
-  for (const query of [`?to=UTOWN${and}`, `?place=gym${and}`]) {
+  for (const query of [`?to=UTOWN${and}`, `?to=UTOWN&arriveBy=${at('12:00')}${and}`, `?place=gym${and}`]) {
     const a = await r.next(query);
     assert.equal(a.arrived, true, query);
     assert.equal('arrivedText' in a.card, false, query);

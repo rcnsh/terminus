@@ -132,6 +132,41 @@ test('a device with no location follows the one that is there, until the quarter
   assert.equal((await r.see('12:16', UTOWN)).row(KEY).line, 'Arrived at UTown');
 });
 
+test('while Now says you are here the class is still the next one', async (t) => {
+  const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A'), LAB] });
+  await r.see('11:45', COM3);
+  for (const [time, place, who] of [
+    ['12:04', UTOWN, r.phone],
+    ['12:05', UTOWN, r.phone],
+    ['12:06', null, r.mac],
+  ]) {
+    const seen = await r.see(time, place, { who });
+    isHere(seen, KEY);
+    assert.deepEqual(
+      seen.day.items.map((x) => x.status),
+      ['next', 'later'],
+      time,
+    );
+  }
+});
+
+test('an arrival counts as late from the very millisecond of the start', async (t) => {
+  for (const [time, isLate] of [
+    ['11:59:59.999', false],
+    ['12:00:00.000', true],
+  ]) {
+    const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A'), LAB] });
+    await r.see('11:45', COM3);
+    await r.see(time, UTOWN);
+    const left = await r.see('12:00:00.001', COM3);
+    if (isLate) isNotHere(left, KEY);
+    else assert.deepEqual([left.trip, left.row(KEY).status], ['4:840:COM3', 'done']);
+    const last = await r.see('12:14:59.999', COM3);
+    assert.equal(last.trip, isLate ? KEY : '4:840:COM3', time);
+    assert.equal((await r.see('12:15:00.000', COM3)).trip, '4:840:COM3');
+  }
+});
+
 const offBy = (p, m) => ({ lat: p.lat + m / 111_320, lon: p.lon });
 const ONCE = { date: '2026-08-27', arriveByMin: 780, label: 'Visit' };
 
@@ -228,6 +263,15 @@ for (const [venue, to, side, name] of [
     }
     assert.equal((await r.see('12:20', stop(side))).row(key).line, `Arrived at ${name}`);
   });
+
+test('home beside the class: once home, the class no longer says arrived', async (t) => {
+  const key = '4:720:JP-SCH-16151';
+  const r = await rider(t, { home: { stops: ['KV'] }, manual: [cls(720, 'JP-SCH-16151', 'A')] });
+  await r.see('11:50', stop('JP-SCH-16151'));
+  assert.equal((await r.see('12:10', stop('JP-SCH-16151'))).row(key).line, 'Arrived at Jpn Pr Sch');
+  await r.see('12:20', stop('KV'), { also: '&place=_home' });
+  assert.deepEqual([(await r.see('12:21', stop('KV'))).row(key).line], [null]);
+});
 
 test('not on campus is taken at its word when the class reached late is the only one left', async (t) => {
   for (const [time, later] of [
