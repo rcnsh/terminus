@@ -83,7 +83,7 @@ internal data class BusRow(val leg: Leg, val words: Line?, val note: Line?, val 
 
         fun of(room: TextRoom, face: Face, leg: Leg, width: Float, height: Float, isNoted: Boolean): BusRow {
             val badge = badgeText(leg.svc.orEmpty(), leg.paid)
-            val words = Line(leg.text, HEAD_SP, Tone.Ink)
+            val words = Line(leg.text, HEAD_SP, if (leg.dim) Tone.Muted else Tone.Ink)
             val isMarked = isNoted && !face.isUpdating
             val mark = face.shortUpdating().takeIf { isNoted }
             val named = words.copy(text = "${words.text} · ")

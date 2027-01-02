@@ -13,7 +13,7 @@ import sh.rcn.terminus.ui.Road
 import sh.rcn.terminus.ui.RoadBus
 import sh.rcn.terminus.ui.roadFor
 
-internal data class Leg(val svc: String?, val color: Long, val paid: Boolean, val text: String)
+internal data class Leg(val svc: String?, val color: Long, val paid: Boolean, val text: String, val dim: Boolean = false)
 
 internal data class Pill(val text: String, val good: Boolean)
 
@@ -142,38 +142,47 @@ internal data class Face(
                                 ),
                         )
                     }
-                    journey != null && !old -> trip(answer, journey, standing.live(journey), now)
+                    old -> oldTrip(answer, now, clock)
+                    journey != null -> trip(answer, journey, standing.live(journey), now)
                     answer.isClassPlan ->
                         Face(
-                            heading =
-                                listOfNotNull(
-                                        answer.phaseText,
-                                        answer.destLabel,
-                                        answer.classAtMs?.let { L.s(answer.startsRes, clock(it)) },
-                                    )
-                                    .joinToString(" · "),
-                            headline = answer.leaveHeadline(now).orEmpty(),
-                            late = answer.leaveLate && !old,
-                            dim = old,
-                            sub = answer.catchLine.takeIf { !old },
-                        )
-                    riding && old ->
-                        Face(
-                            heading = card?.heading,
-                            headline = answer.title,
-                            dim = true,
+                            heading = classHeading(answer, clock),
+                            headline = answer.leaveHeadline(now) ?: answer.title,
+                            late = answer.leaveLate,
+                            sub = answer.catchLine,
                         )
                     else ->
                         Face(
                             heading = listOfNotNull(answer.phaseText, card?.heading).joinToString(" · ").ifEmpty { null },
                             headline = answer.title,
-                            dim = old,
-                            sub = answer.detail.takeIf { !old },
-                            leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
+                            sub = answer.detail,
+                            leg = answer.leaveText(now)?.let { Leg(null, 0, false, it) },
                         )
                 }
-            val short = face.big ?: face.headline.saying(journey?.leave, answer.leaveAtMs?.let(clock))
+            val short = face.short ?: face.big ?: face.headline.saying(journey?.leave, answer.leaveAtMs?.let(clock), journey?.bus?.board)
             return face.copy(notes = notes, isUpdating = error == UPDATING, short = short)
+        }
+
+        private fun classHeading(answer: NextAnswer, clock: (Long) -> String, phase: String? = answer.phaseText): String =
+            listOfNotNull(phase, answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, clock(it)) }).joinToString(" · ")
+
+        private fun oldTrip(answer: NextAnswer, now: Long, clock: (Long) -> String): Face {
+            val card = answer.card
+            val journey = card?.journey
+            val bus = journey?.bus?.takeIf { it.board.isNotEmpty() }
+            val leaveBy = card?.leaveBy?.takeIf { card.phase != "waiting" && answer.leaveAtMs?.let { at -> now < at } == true }
+            val due = bus?.board?.let { if (now >= (journey.boardAtMs ?: 0)) L.s(R.string.time_was, it) else it }
+            return Face(
+                heading = if (answer.isClassPlan) classHeading(answer, clock, phase = null) else card?.heading,
+                headline = leaveBy ?: bus?.let { "${it.svc} · $due" } ?: answer.title,
+                dim = true,
+                leg =
+                    bus?.let {
+                        val from = L.s(R.string.journey_from, it.stop)
+                        Leg(it.svc, it.color, it.paid, if (leaveBy != null) "$from $due" else from, dim = true)
+                    },
+                short = due.takeIf { leaveBy == null },
+            )
         }
 
         private fun String.saying(vararg times: String?): String? = times.firstOrNull { !it.isNullOrEmpty() && it in this }

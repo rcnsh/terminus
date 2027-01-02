@@ -71,9 +71,10 @@ private val PAD = 14.dp
 private fun strip(skyH: Float, textH: Float, min: Float, max: Float): Float = (skyH - textH + 10f).coerceIn(min, max)
 
 @Composable
-private fun HeadRow(text: String?, s: Scene, inks: Inks, noted: List<List<Line>>?) {
+private fun HeadRow(text: String?, s: Scene, inks: Inks, noted: List<List<Line>>?, bus: BusRow? = null) {
     Row(GlanceModifier.fillMaxWidth().height(HEAD_ROW_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (noted != null) NoteRows(noted, inks, GlanceModifier.defaultWeight())
+        if (bus != null) BusRowOf(bus, inks, GlanceModifier.defaultWeight())
+        else if (noted != null) NoteRows(noted, inks, GlanceModifier.defaultWeight())
         else Small(text.orEmpty(), inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight())
         s.refresh?.let { RefreshButton(it, inks, HEAD_BUTTON_DP.dp) }
     }
@@ -102,10 +103,11 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
     if (need() > h) leg = false
     if (need() > h) sub = false
     if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) 28f else 0f)) sub = false
+    val beside = across - s.buttonDp(HEAD_BUTTON_DP)
+    val bus = face.leg?.takeIf { face.dim && !leg && it.svc != null }?.let { BusRow.of(textRoom(), face, it, beside, HEAD_ROW_DP, !sub) }
     val noted =
-        if (sub || !face.isNoted) null
+        if (sub || !face.isNoted || bus != null) null
         else {
-            val beside = across - s.buttonDp(HEAD_BUTTON_DP)
             val room = textRoom()
             headWithNote(room, face, face.heading, beside, HEAD_ROW_DP) ?: listOf(listOf(noteAlone(room, face, beside)))
         }
@@ -117,7 +119,7 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
         s.backdrop(skyH) { skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(34f, 58f)) }
         Column(GlanceModifier.fillMaxSize().padding(horizontal = PAD)) {
             Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = TRIP_TOP_DP.dp)) {
-                HeadRow(face.heading, s, sky, noted)
+                HeadRow(face.heading, s, sky, noted, bus)
                 Headline(face, sky, TRIP_SP.sp)
                 if (sub) SubLine(face, sky, across)
                 face.tile?.let {

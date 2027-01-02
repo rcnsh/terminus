@@ -220,6 +220,7 @@
     <string name="just_now">just now</string>
     <string name="later">I\'ll do this later</string>
     <string name="leave_by">Leave by %1$s</string>
+    <string name="time_was">was %1$s</string>
     <string name="leave_now">Leave now</string>
     <string name="leaves_in_min_s">Leaves in %1$d min %2$d s</string>
     <string name="leaves_in_s">Leaves in %1$d s</string>

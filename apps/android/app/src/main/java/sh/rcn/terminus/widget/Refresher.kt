@@ -320,7 +320,8 @@ object Refresher {
         val card = answer.card
         val ride = card?.ride?.takeIf { card.phase == "riding" }?.let { RideStyle.nextRedrawAt(it, now) }
         val leave = answer.leaveAtMs?.takeIf { answer.mode != "rest" }
-        return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, ride).filter { it > now }.minOrNull()
+        val due = card?.journey?.boardAtMs?.takeIf { isOld(answer, it) }
+        return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, due, ride).filter { it > now }.minOrNull()
     }
 
     internal inline fun afterSave(step: () -> Unit) {

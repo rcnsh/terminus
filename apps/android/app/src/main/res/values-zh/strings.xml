@@ -217,6 +217,7 @@
     <string name="just_now">刚刚</string>
     <string name="later">稍后设置</string>
     <string name="leave_by">%1$s 前出发</string>
+    <string name="time_was">原定 %1$s</string>
     <string name="leave_now">现在出发</string>
     <string name="leaves_in_min_s">%1$d 分 %2$d 秒后开</string>
     <string name="leaves_in_s">%1$d 秒后开</string>

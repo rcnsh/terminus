@@ -243,9 +243,9 @@ class NextBusWidgetDrawnTest {
                     var sky = 0f
                     val drawn = whole(scene(f, a, chips, sky = { sky = it }), w, h, font)
                     val text = drawn.words
-                    val head = text.indexOfFirst { f.headline.startsWith(it) && it.isNotBlank() }
+                    val head = text.indexOfFirst { f.headline.startsWith(it) && it.isNotBlank() && it != f.leg?.svc }
                     val note = text.indexOfFirst { it in f.notes }
-                    if (note in 0 until head) continue
+                    if (note in 0 until head || (note < 0 && drawn.marksTheBusOf(f))) continue
                     val room = estimatedRoom(font)
                     val isDay = WidgetShape.of(w, h) == WidgetShape.DAY
                     val sp = if (isDay) 28f else 26f

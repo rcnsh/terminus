@@ -142,7 +142,7 @@ internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
             Badge(it, leg.color, leg.paid)
             Spacer(GlanceModifier.width(7.dp))
         }
-        Small(leg.text, inks.ink, size)
+        Small(leg.text, if (leg.dim) inks.muted else inks.ink, size)
     }
 }
 

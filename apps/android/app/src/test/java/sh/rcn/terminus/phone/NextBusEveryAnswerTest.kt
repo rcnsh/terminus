@@ -10,6 +10,7 @@ import java.time.ZoneId
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.L
@@ -23,6 +24,7 @@ import sh.rcn.terminus.widget.DayLayout
 import sh.rcn.terminus.widget.Face
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.RefreshAction
+import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.Scene
 import sh.rcn.terminus.widget.SquareLayout
 import sh.rcn.terminus.widget.TripLayout
@@ -98,6 +100,74 @@ class NextBusEveryAnswerTest {
         val stale = card!!.staleAtMs!!
         val moments = listOfNotNull(leaveAtMs, card.journey?.boardAtMs).flatMap { listOf(it - 1, it) }
         return (listOf(stale) + moments).filter { it >= stale }.distinct()
+    }
+
+    @Test
+    fun anOldTripStillShowsItsBusAtEverySize() = inEveryLanguage { words, answers ->
+        val trips = answers.filterValues { it.card?.phase != "riding" && it.card?.journey?.bus != null }
+        assertTrue(trips.size > 20)
+        val missing = mutableListOf<String>()
+        for ((name, a) in trips) for (now in a.whenOld()) {
+            val bus = a.card!!.journey!!.bus!!
+            val f = face(a, now)
+            assertTrue("$name: dimmed", f.dim && f.leg!!.dim)
+            for ((w, h) in sizes) for (font in listOf(1f, 1.3f, 2f)) for (chips in listOf(false, true)) {
+                if (chips && h < 130f) continue
+                val text = drawn(f, a, w, h, font, chips).words
+                val service = badgeText(bus.svc, bus.paid)
+                if (text.none { it == service || it.startsWith("${bus.svc} · ") }) missing += "$name, $w x $h at $font, $words: $text"
+                if (h >= 178f && w >= 300f && font <= (if (chips) 1f else 1.3f) && text.none { bus.stop in it })
+                    missing += "$name, no stop, $w x $h at $font, $words: $text"
+            }
+        }
+        assertEquals("${missing.size} lost", "", missing.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun anOldTripSaysTheTimeToLeaveThenItsBusAndNeverAPassedTimeAsStillToCome() = inEveryLanguage { words, answers ->
+        var ahead = 0
+        var gone = 0
+        for ((name, a) in answers.filterValues { it.card?.phase != "riding" && it.card?.journey?.bus != null }) for (now in a.whenOld()) {
+            val journey = a.card!!.journey!!
+            val bus = journey.bus!!
+            val f = face(a, now)
+            val isLeavingLater = a.leaveAtMs?.let { now < it } == true && a.card.phase != "waiting"
+            val isDue = now >= journey.boardAtMs!!
+            val was = L.s(R.string.time_was, bus.board)
+            val from = L.s(R.string.journey_from, bus.stop)
+            val at = "$name at ${clock(now)}, $words"
+            assertEquals(
+                at,
+                when {
+                    isLeavingLater -> a.card.leaveBy to "$from ${bus.board}"
+                    isDue -> "${bus.svc} · $was" to from
+                    else -> "${bus.svc} · ${bus.board}" to from
+                },
+                f.headline to f.leg!!.text,
+            )
+            assertEquals(at, listOf(bus.svc, bus.color, bus.paid), f.leg.run { listOf(svc, color, paid) })
+            assertTrue(at, a.phaseText == null || a.phaseText!! !in f.heading.orEmpty())
+            if (isLeavingLater) ahead++
+            if (isDue) gone++
+        }
+        assertTrue("$ahead, $gone", ahead > 5 && gone > 5)
+    }
+
+    @Test
+    fun anOldTripIsRedrawnWhenItsTimeToLeaveAndItsBusHavePassed() {
+        val a = answers("") { it }.getValue("class-bus")
+        val due = a.card!!.journey!!.boardAtMs!!
+        assertEquals(a.leaveAtMs, Refresher.redrawAt(a, a.card.staleAtMs!!))
+        assertEquals(due, Refresher.redrawAt(a, a.leaveAtMs!!))
+        assertNull(Refresher.redrawAt(a, due))
+    }
+
+    @Test
+    fun anOldWalkSaysWhenToLeaveThenOnlyWhatItWas() {
+        TestStrings.install()
+        val a = answers("") { it }.getValue("class-walk")
+        assertEquals("Leave by 09:53", face(a, a.card!!.staleAtMs!!).headline)
+        assertEquals(a.title, face(a, a.leaveAtMs!!).headline)
     }
 
     @Test
