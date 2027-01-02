@@ -131,6 +131,83 @@ test('a device with no location follows the one that is there, until the quarter
   assert.deepEqual([after.trip, after.row(KEY).status, after.row(KEY).arrived], ['4:840:COM3', 'done', true]);
 });
 
+const offBy = (p, m) => ({ lat: p.lat + m / 111_320, lon: p.lon });
+const ONCE = { date: '2026-08-27', arriveByMin: 780, label: 'Visit' };
+
+for (const [code, name] of [
+  ['PGP', 'PGP'],
+  ['KV', 'Kent Vale'],
+])
+  test(`home late at ${name}: no location in the next 15 minutes sends the rider home again`, async (t) => {
+    const key = `4:780:${code}:home`;
+    const r = await rider(t, {
+      home: { stops: [code] },
+      manual: [cls(600, 'COM3', 'A')],
+      once: [{ ...ONCE, to: code, label: 'Home', home: true }],
+    });
+    await r.see('12:50', COM3);
+    const first = await r.see('13:05', stop(code));
+    assert.deepEqual([first.trip, first.next.card.arrivedText, first.row(key).line], [key, 'Arrived home', 'Arrived home']);
+    assert.equal((await loadDay(r.env, 'u', at('13:05'))).plans?.[key], undefined, 'the way home is over');
+    for (const [time, place, who] of [
+      ['13:06:00.001', stop(code), r.phone],
+      ['13:09', offBy(stop(code), 300), r.phone],
+      ['13:10', null, r.mac],
+      ['13:11:30.500', COM3, r.phone],
+      ['13:14:59.999', offBy(stop(code), -300), r.phone],
+      ['13:15', null, r.phone],
+    ]) {
+      const { next, row } = await r.see(time, place, { who, acc: 200 });
+      assert.deepEqual(
+        [next.label, next.card.leaveBy],
+        [next.label === "You're home" ? "You're home" : 'No more campus trips today', null],
+        time,
+      );
+      assert.deepEqual([row(key).status, row(key).leave ?? null], ['done', null], time);
+      assert.doesNotMatch(row(key).line ?? '', /Leave by/, time);
+      assert.equal((await r.stored(time))[key].kind, 'arrived', time);
+    }
+  });
+
+test('late at the home stop, with the hall still a walk away, the trip home goes on', async (t) => {
+  const key = '4:780:UTOWN:home';
+  const r = await rider(t, { home: { stops: ['UTOWN'] }, once: [{ ...ONCE, to: 'UTOWN', label: 'Home', home: true }] });
+  await r.see('12:50', COM3);
+  const seen = await r.see('13:05', UTOWN);
+  assert.deepEqual([seen.next.label, seen.next.card.arrivedText, seen.row(key).line], ["You're here", 'Arrived home', 'Arrived home']);
+  assert.equal((await r.stored('13:05'))[key], undefined);
+  const back = await r.see('13:06', COM3);
+  isNotHere(back, key);
+});
+
+for (const [name, profile, key, text] of [
+  ['a class from NUSMods', { trips: [cls(780, 'UTOWN', 'A')] }, '4:780:UTOWN', 'Arrived at UTown'],
+  ['a class added by hand', { manual: [cls(780, 'UTOWN', 'A')] }, '4:780:UTOWN', 'Arrived at UTown'],
+  [
+    'a usual place',
+    { places: [{ key: 'gym', label: 'Gym', to: 'UTOWN' }], usual: [{ place: 'gym', day: 4, atMin: 780 }] },
+    '4:780:UTOWN',
+    'Arrived at UTown',
+  ],
+  ['a one-time trip', { once: [{ ...ONCE, to: 'UTOWN' }] }, '4:780:UTOWN', 'Arrived at UTown'],
+  ['a one-time trip to the home stop', { once: [{ ...ONCE, to: 'PGP' }] }, '4:780:PGP', 'Arrived at PGP'],
+])
+  test(`late for ${name}: held while there, and back when the rider is not`, async (t) => {
+    const there = stop(key.split(':')[2]);
+    const r = await rider(t, profile);
+    await r.see('12:50', COM3);
+    for (const [time, place, who] of [
+      ['13:05', there, r.phone],
+      ['13:06', null, r.mac],
+    ]) {
+      const seen = await r.see(time, place, { who });
+      isHere(seen, key);
+      assert.equal(seen.row(key).line, text);
+    }
+    isNotHere(await r.see('13:07', offBy(there, 200)), key);
+    isNotHere(await r.see('13:08', null, { who: r.mac }), key);
+  });
+
 test('not on campus is taken at its word by a rider who came late', async (t) => {
   const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A'), LAB] });
   await r.see('12:04', UTOWN);

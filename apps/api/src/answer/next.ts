@@ -53,6 +53,7 @@ import { type TripView, cardFor, saysQuality } from './card.ts';
 import {
   type Plan,
   type DayRecord,
+  type TripRecord,
   type TripUpdate,
   boardingOf,
   busGraph,
@@ -640,6 +641,8 @@ export function arrivedText({ to, home }: TimetableClass): string {
   return home ? m().arrivedHome : m().arrivedAt(indexGraph(GRAPH).byCode.get(to)?.name ?? landmark(to)?.name ?? to);
 }
 
+export const isLateArrival = (c: TimetableClass, { at }: TripRecord): boolean => !c.home && sgt(at).minutes >= c.arriveByMin;
+
 function thereAnswer(nowMs: number, dest: Dest, trip: TimetableClass, places: PlaceChip[], h12: boolean): MeAnswer {
   const detail = trip.place ? m().atPlace(dest.label) : m().startsAt(trip.label, clockMin(trip.arriveByMin, h12));
   return {
@@ -741,12 +744,11 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     if (!state.done.has(key)) continue;
     const reached = day.trips[key];
     const hasStarted = c.arriveByMin <= now;
-    const isLate = sgt(reached.at).minutes >= c.arriveByMin;
-    if (isLate && now < c.arriveByMin + LATE_GRACE_MIN) {
+    if (isLateArrival(c, reached) && now < c.arriveByMin + LATE_GRACE_MIN) {
       if (lat !== null && !isAtClass(profile, c, { lat, lon }, nowMs)) {
         state.done.delete(key);
         reopened.push(key);
-      } else if (!c.home && !state.away) held.add(key);
+      } else if (!state.away) held.add(key);
       continue;
     }
     if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {
@@ -1021,7 +1023,8 @@ export async function planned(
             undo,
             changesAt,
             wakesAt,
-            ...(lat !== null ? { reached: key, arrived: arrivedText(dest.trip!) } : {}),
+            ...(lat !== null && !(hasStarted && dest.trip!.home) ? { reached: key } : {}),
+            ...(lat !== null ? { arrived: arrivedText(dest.trip!) } : {}),
           },
         };
       }
@@ -1141,7 +1144,8 @@ function arrivalUpdate(
     (update.plans ??= {})[key] = null;
     (update.basis ??= {})[key] = tripRev(day, key);
   };
-  const isLate = (key: string) => classesOn(profile, nowMs).some((c) => classKey(c) === key && c.arriveByMin <= sgt(nowMs).minutes);
+  const isLate = (key: string) =>
+    classesOn(profile, nowMs).some((c) => classKey(c) === key && !c.home && c.arriveByMin <= sgt(nowMs).minutes);
   const reached = (key: string, label?: string, provisional = false) => {
     if (!isLate(key)) clearPlan(key);
     if (state.done.has(key)) return;
