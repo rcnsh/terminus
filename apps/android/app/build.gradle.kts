@@ -88,7 +88,10 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
-            all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
+            all {
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+                it.systemProperty("java.protocol.handler.pkgs", "sh.rcn.terminus.onlyfakes")
+            }
         }
     }
     lint { ignoreTestSources = true }

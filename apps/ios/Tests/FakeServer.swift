@@ -17,6 +17,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let ifMatch: String?
         let token: String?
         let body: String?
+        let isFast: Bool
     }
 
     private struct Out: Sendable {
@@ -123,12 +124,15 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         for line in state.withLock({ $0.held }) { release(line) }
     }
 
-    @MainActor static func until(_ what: String, _ done: () -> Bool) async {
+    @MainActor static func until(
+        _ what: String, saw: @autoclosure () -> String = "", file: StaticString = #filePath, line: UInt = #line, _ done: () -> Bool
+    ) async {
         for _ in 0..<2_000 {
             if done() { return }
             try? await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("never: \(what)")
+        let held = state.withLock { $0.waiting.map(\.line).sorted() }
+        XCTFail("never: \(what). \(saw()) Held: \(held). Still out: \(stillOut). Last asked: \(asked.suffix(5)).", file: file, line: line)
     }
 
     static func midday() -> TimeInterval {
@@ -166,7 +170,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let asked = Asked(
             line: line, query: request.url?.query, ifMatch: request.value(forHTTPHeaderField: "if-match"),
             token: request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: ""),
-            body: request.httpBodyStream.map(Self.text))
+            body: request.httpBodyStream.map(Self.text), isFast: request.timeoutInterval < 10)
         let wait = Self.state.withLock { s in
             s.asked.append(asked)
             if key == id { s.out[id] = Out(line: line) }
@@ -225,6 +229,9 @@ extension FakeServer {
     static let campus = "GET /api/campus"
     static let push = "POST /api/me/push"
     static let ticket = "POST /api/me/restore-ticket"
+    static let logout = "POST /api/auth/logout"
+    static let previewImport = "POST /api/me/import/preview"
+    static let applyImport = "POST /api/me/import/apply"
 
     @MainActor static var account: [String: Reply] {
         [
@@ -237,6 +244,7 @@ extension FakeServer {
             devices: Reply(body: #"{"devices":[]}"#),
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),
+            previewImport: .previewThatAdds(),
             campus: Reply(body: campus(zh: false), zhBody: campus(zh: true)),
         ]
     }
@@ -252,6 +260,7 @@ extension FakeServer {
                     #"{"token":"\#(token)","me":{"devices":1,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
             ),
             "PUT /api/me/profile": Reply(body: profile, headers: ["etag": "\"1\""]),
+            previewImport: .previewThatAdds(),
         ]
     }
 
@@ -270,8 +279,17 @@ extension FakeServer {
         app.onScreen = true
     }
 
+    @MainActor static func signedOut(_ token: String) async {
+        await until("\(token) is signed out") {
+            asked(logout).contains { $0.token == token } && !TokenStore.ended.contains(token)
+        }
+        await quiet()
+    }
+
     @MainActor static func signOut() async {
         AppModel.shared.clearLocal()
+        release(logout)
+        for _ in 0..<500 where SignOuts.waiting { try? await Task.sleep(for: .milliseconds(10)) }
         await quiet(for: 0.1)
         stop()
     }

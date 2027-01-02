@@ -10,6 +10,7 @@ import ridingZh from '../../../fixtures/answers/zh/riding.json' with { type: 'js
 
 const { leaveHead, leaveText, showsTiming } = await web('account/preview.js');
 const P = await web('account/profile.js');
+const { accountNow } = await web('account/active-account.js');
 const { t } = await web('account/dom.js');
 
 P.campus.set(CAMPUS);
@@ -402,7 +403,7 @@ test("the app's own edits and pins say nothing when saved, and say so when not",
 
 function importRoute(server, trips, gate = null) {
   server.route = async (url, init, reply) => {
-    if (url !== '/api/me/import') return new Response('{"error":"not found"}', { status: 404 });
+    if (!url.startsWith('/api/me/import/apply')) return new Response('{"error":"not found"}', { status: 404 });
     server.imports = (server.imports ?? 0) + 1;
     if (gate) await gate;
     server.doc = { ...server.doc, trips, share: JSON.parse(init.body).share };
@@ -415,7 +416,7 @@ test('an import saves a change still waiting first, so the change is not lost un
   await withServer({ walkPace: 'normal', trips: [] }, async (server) => {
     importRoute(server, [{ day: 1, arriveByMin: 540, label: 'CS2030', to: 'COM3' }]);
     P.edit((p) => (p.walkPace = 'fast'));
-    const r = await P.importTimetable('https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1');
+    const r = await P.applyImport(accountNow(), 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1', 'a.b.c');
     assert.equal(r.profile.trips.length, 1);
     assert.equal(server.puts.length, 1, 'the change went before the import');
     assert.equal(server.doc.walkPace, 'fast');
@@ -431,7 +432,7 @@ test("a change made while an import runs stays, on top of the import's answer, a
   await withServer({ walkPace: 'normal', trips: [] }, async (server) => {
     let answer;
     importRoute(server, [{ day: 1, arriveByMin: 540, label: 'CS2030', to: 'COM3' }], new Promise((ok) => (answer = ok)));
-    const importing = P.importTimetable('https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1');
+    const importing = P.applyImport(accountNow(), 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1', 'a.b.c');
     await until(() => server.imports === 1);
     const saves = P.saves.get();
     P.edit((p) => (p.walkPace = 'fast'));
@@ -458,7 +459,7 @@ test('a failed import keeps the changes made while it ran, and saves them', asyn
       await gate;
       return new Response(JSON.stringify({ error: 'not a valid NUSMods share link' }), { status: 400 });
     };
-    const importing = P.importTimetable('nope');
+    const importing = P.applyImport(accountNow(), 'nope', 'a.b.c');
     await until(() => server.imports === 1);
     P.edit((p) => (p.walkPace = 'fast'));
     tick(400);

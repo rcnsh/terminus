@@ -21,14 +21,18 @@ private final class StillSaysPan: MLNMapView {
         return [r, g, b, a].map { (Double($0) * 255).rounded() }
     }
 
-    private func withStyle(_ body: @MainActor (MLNMapView) async throws -> Void) async throws {
+    private func localStyle() throws -> URL {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("map-layers-\(UUID().uuidString).json")
         try Data(#"{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"white"}}]}"#.utf8)
             .write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    private func withStyle(_ body: @MainActor (MLNMapView) async throws -> Void) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let view = MLNMapView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), styleURL: file)
+        let view = MLNMapView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), styleURL: try localStyle())
         window.addSubview(view)
         window.isHidden = false
         defer { window.isHidden = true }
@@ -148,7 +152,7 @@ private final class StillSaysPan: MLNMapView {
     private let d2 = [[103.7702, 1.2911], [103.7853, 1.3042]]
 
     func testALineChosenWithAStopOpenLeavesRoomForTheNameOfThatStop() throws {
-        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784), styleURL: try localStyle())
         let (map, c) = onTheMap(view, utown, line: d2)
         c.cover = MapCover(top: 95, sheet: 200, buttons: false)
         c.follow()
@@ -162,8 +166,8 @@ private final class StillSaysPan: MLNMapView {
         map.choose(nil)
     }
 
-    func testAChangeInTheBusCountNeverMovesTheMap() {
-        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784))
+    func testAChangeInTheBusCountNeverMovesTheMap() throws {
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 784), styleURL: try localStyle())
         let (map, c) = onTheMap(view, utown, line: d2)
         func cover(_ count: CGRect) -> MapCover {
             MapCover(top: count.maxY, countShown: count.height, words: count, countLine: 33, sheet: 480, buttons: false)
@@ -189,7 +193,7 @@ private final class StillSaysPan: MLNMapView {
     func testTheBusCountHidesWhereTheNameReallyIsAndOnlyOnceTheMapIsStill() async throws {
         let west = MapStop(code: "WEST", name: "West", lat: 1.305, lon: 103.76, services: ["D2"])
         let line = [[103.76, 1.285], [103.762, 1.305]]
-        let view = MLNMapView(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+        let view = MLNMapView(frame: CGRect(x: 0, y: 0, width: 375, height: 667), styleURL: try localStyle())
         let (map, c) = onTheMap(view, west, line: line)
         let bare = MapCover(top: 95, sheet: 440, buttons: false)
         c.cover = bare
@@ -226,14 +230,14 @@ private final class StillSaysPan: MLNMapView {
         map.choose(nil)
     }
 
-    func testOnlyTheRidersOwnPanStopsTheMapFollowingTheStop() {
+    func testOnlyTheRidersOwnPanStopsTheMapFollowingTheStop() throws {
         let map = MapModel()
         let stops = [
             MapStop(code: "UTOWN", name: "UTown", lat: 1.3036, lon: 103.7744, services: ["D2"]),
             MapStop(code: "PGP", name: "PGP", lat: 1.2917, lon: 103.7804, services: ["D2"]),
         ]
         let c = CampusMapView.Coordinator(map: map, campus: CampusMap(stops: stops, routes: [:], core: ["UTOWN", "PGP"]))
-        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
+        let view = StillSaysPan(frame: CGRect(x: 0, y: 0, width: 390, height: 700), styleURL: try localStyle())
         view.delegate = c
         c.view = view
         c.still = true

@@ -28,7 +28,6 @@ const WORKER_NOTE =
   'Worker time under Node with an in-memory D1 and a fake feed that answers at once: compare it only with itself, never with production.';
 const LINK_NOTE = 'New connection for each run when cold, one kept connection when warm. Accept-Encoding: gzip, as the apps send.';
 const AT_PGP = 'lat=1.2915&lon=103.7828&acc=10';
-const SHARE = 'https://nusmods.com/timetable/sem-1/share?CS1010=LAB:1';
 
 process.env.PORT = String(STUB_PORT);
 process.env.STUB_NOW = WEDNESDAY_10AM_IN_TERM;
@@ -93,7 +92,6 @@ const CASES = [
   get('/api/me/stops?codes=PGP,UTOWN'),
   send('POST', '/api/me/signal', { body: { kind: 'skipped', trip: TRIP }, before: async () => as(await newStudent()) }),
   send('POST', '/api/me/step', { body: { trip: TRIP, to: null }, before: async () => as(await newStudent()) }),
-  send('POST', '/api/me/import', { token: DEVICE, body: { share: SHARE } }),
   send('POST', '/api/me/push', { token: DEVICE, body: { token: 'perf-registration-token' } }),
   send('DELETE', '/api/me/push', { token: DEVICE }),
   get('/api/me/push/key'),

@@ -15,6 +15,7 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path"])]
         ),
         .binaryTarget(name: "MapLibre", path: "Vendor/MapLibre.xcframework.zip"),
-        .testTarget(name: "TerminusTests", dependencies: ["Terminus"], path: "Tests/TerminusTests"),
+        .target(name: "OnlyThisMac", path: "Tests/OnlyThisMac"),
+        .testTarget(name: "TerminusTests", dependencies: ["Terminus", "OnlyThisMac"], path: "Tests/TerminusTests"),
     ]
 )

@@ -26,6 +26,18 @@ extension ProfileDoc.Refusals {
 }
 
 extension Api {
+    func previewImport(_ share: String) async throws -> ImportPreview {
+        let asked = try JSONSerialization.data(withJSONObject: ["share": share])
+        return try JSONDecoder().decode(
+            ImportPreview.self, from: await send("POST", "/api/me/import/preview", query: Self.h12, json: asked))
+    }
+
+    func applyImport(_ share: String, review: String) async throws -> AppliedImport {
+        let asked = try JSONSerialization.data(withJSONObject: ["share": share, "review": review])
+        let (data, tag) = try await tagged("POST", "/api/me/import/apply", query: Self.h12, json: asked)
+        return try AppliedImport(data, tag: tag)
+    }
+
     @MainActor
     func changeProfile(_ change: @escaping (inout [String: Any]) -> Void) async throws -> [String: Any] {
         let mine = ProfileWire(fetch: { _ in try await profileData() }, save: { try await saveProfileData($1, ifMatch: $2) })

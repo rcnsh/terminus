@@ -10,7 +10,7 @@ import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
 
 class ImportErrorTest {
-    private fun imports(reply: Reply, before: (AccountViewModel) -> Unit = {}): AccountViewModel {
+    private fun imports(reply: Reply, seen: String = adds(), before: (AccountViewModel) -> Unit = {}): AccountViewModel {
         val app = App()
         Net.install()
         Net.conns.forEach { it.disconnect() }
@@ -24,13 +24,15 @@ class ImportErrorTest {
         before(vm)
         vm.import("https://example.com")
         Net.settle()
-        Net.open().single { it.path == "/api/me/import" }.reply.complete(reply)
+        Net.open().single { it.path == PREVIEW }.reply.complete(reply.takeIf { it.status != 200 } ?: Reply(200, seen))
+        Net.settle()
+        if (reply.status == 200) Net.open().single { it.path == APPLY }.reply.complete(reply)
         Net.settle()
         return vm
     }
 
-    private fun reimporting(field: String) =
-        imports(Reply(200, """{"profile":{},"term":"Semester 1","missing":[],"unresolved":[]$field}""")) { vm ->
+    private fun reimporting(needsReimport: Boolean) =
+        imports(Reply(200, applied(needsReimport = needsReimport))) { vm ->
             vm.refresh()
             Net.settle()
             meSays(true)
@@ -47,21 +49,22 @@ class ImportErrorTest {
 
     @Test
     fun anImportOfAnEndedSemesterStillAsksForAReimport() {
-        assertTrue(reimporting(""","needsReimport":true,"reimportReason":"ended"""").state.value.needsReimport)
-        assertFalse(reimporting(""","needsReimport":false,"reimportReason":null""").state.value.needsReimport)
+        assertTrue(reimporting(true).state.value.needsReimport)
+        assertFalse(reimporting(false).state.value.needsReimport)
     }
 
     private fun AccountViewModel.importsAgain(term: String, needsReimport: Boolean) {
         import("https://example.com/2")
         Net.settle()
-        val reply = """{"profile":{},"term":"$term","missing":[],"unresolved":[],"needsReimport":$needsReimport}"""
-        Net.open().single { it.path == "/api/me/import" }.reply.complete(Reply(200, reply))
+        Net.open().single { it.path == PREVIEW }.reply.complete(Reply(200, adds()))
+        Net.settle()
+        Net.open().single { it.path == APPLY }.reply.complete(Reply(200, applied(term, needsReimport)))
         Net.settle()
     }
 
     @Test
     fun anAccountReadBeforeAnImportSaysNothingOfIt() {
-        val vm = reimporting(""","needsReimport":true""")
+        val vm = reimporting(true)
         vm.refresh()
         Net.settle()
         vm.importsAgain("Semester 2", needsReimport = false)
@@ -76,22 +79,19 @@ class ImportErrorTest {
 
     private fun refused() = imports(Reply(400, """{"error":"That is not a share link."}"""))
 
-    private fun imported(unplaced: String = "", missing: String = "", more: String = "") =
-        imports(Reply(200, """{"profile":{"share":"s"},"term":"Semester 1","missing":[$missing],"unresolved":[$unplaced]$more}"""))
-            .state
-            .value
+    private fun imported(unplaced: String = "", seen: String = adds()) =
+        imports(Reply(200, applied(profile = """{"share":"s","trips":[{},{},{}],"unresolved":[$unplaced]}""")), seen).state.value
 
     @Test
-    fun anySuccessfulImportIsSavedWithItsWarnings() {
+    fun anySuccessfulImportSaysWhatWasAddedAndLeftOut() {
         val whole = imported()
         assertTrue(whole.timetableSaved)
-        assertEquals(0, whole.imported?.outsideNetwork)
+        assertEquals("what was added, not all there is", 2 to emptyList<Any>(), whole.imported?.run { classes to leftOut })
         val pending = imported(unplaced = """{"module":"CS2030","day":1,"arriveByMin":600,"endMin":660,"venue":"E-Hybrid_C"}""")
         assertTrue(pending.timetableSaved)
         assertEquals("E-Hybrid_C", pending.unplaced.single().venue)
-        val warned = imported(missing = "\"CS9999\"", more = ""","dropped":2,"outsideNetwork":3""")
-        assertTrue(warned.timetableSaved)
-        assertEquals(Triple(listOf("CS9999"), 2, 3), warned.imported?.run { Triple(missing, dropped, outsideNetwork) })
+        val warned = imported(seen = adds(group("needsStop", 1, "1 class needs a stop"), group("online", 1, "1 class online", "Not added")))
+        assertEquals(listOf("1 class online. Not added."), warned.imported?.leftOut?.map { it.said })
         assertFalse(refused().state.value.timetableSaved)
     }
 

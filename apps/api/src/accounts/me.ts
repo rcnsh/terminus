@@ -524,36 +524,6 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     });
     return changed instanceof Response ? changed : appliedReply(changed.profile, changed.version, false, nowMs);
   },
-  'POST /api/me/import': async ({ env, req, nowMs, db, session }) => {
-    const busy = await importsBusy(env, `import:${session.user.id}`);
-    if (busy) return busy;
-    const link = shareIn(await readJson(req));
-    if (link instanceof Response) return link;
-    const r = await readTimetable(link, nowMs);
-    if (r instanceof Response) return r;
-    let dropped = 0;
-    const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-      const plan = planImport(profile, r, link.share);
-      dropped = plan.dropped.length;
-      return plan.next;
-    });
-    if (changed instanceof Response) return changed;
-    const { profile } = changed;
-    return json(
-      {
-        profile: profileReply(profile),
-        unresolved: profile.unresolved.filter((u) => !u.skipped),
-        missing: r.missing,
-        online: r.online,
-        outsideNetwork: r.outsideNetwork,
-        term: termName(r.term),
-        ...reimportState(profile, nowMs),
-        ...(dropped ? { dropped } : {}),
-      },
-      200,
-      { etag: versionTag(changed.version) },
-    );
-  },
   'POST /api/me/pair-code': async ({ nowMs, db, session }) => {
     const made = await createPairCode(db, session, nowMs);
     return made ? json({ ...made, issuedAt: nowMs }) : json(SIGN_IN_FIRST, 401);

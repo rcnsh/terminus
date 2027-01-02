@@ -8,13 +8,13 @@ import XCTest
 
     func testTheSaveAfterAnImportIsOfTheProfileItLeft() async {
         let save = "PUT /api/me/profile"
-        FakeServer.reply("POST /api/me/import", .init(body: #"{"profile":{"trips":[]}}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.reply(FakeServer.applyImport, .init(body: #"{"profile":{"trips":[]}}"#, headers: ["etag": "\"p2\""]))
         FakeServer.reply(save, .init(body: #"{"trips":[],"seen":["onboarding"]}"#, headers: ["etag": "\"p3\""]))
         let setup = OnboardingModel()
         await setup.load()
         setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
-        let imported = await setup.importTimetable()
-        XCTAssertTrue(imported)
+        await setup.importTimetable()
+        XCTAssertNotNil(setup.importer.imported)
         FakeServer.forget()
         setup.finish()
         await FakeServer.until("saved") { !FakeServer.asked(save).isEmpty }
@@ -24,7 +24,7 @@ import XCTest
 
     func testImportingAnEndedSemesterStillAsksForTheNewOne() async {
         let model = SettingsModel.shared
-        let line = "POST /api/me/import"
+        let line = FakeServer.applyImport
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         func me(_ due: Bool, _ term: String) -> FakeServer.Reply {
             .init(body: #"{"devices":1,"needsReimport":\#(due),"term":"\#(term)"}"#)
@@ -32,8 +32,8 @@ import XCTest
         func importing(_ extra: String) async {
             FakeServer.reply(line, .init(body: #"{"profile":{"trips":[]},"term":"Semester 1"\#(extra)}"#, headers: ["etag": "\"p2\""]))
             FakeServer.forget()
-            model.importTimetable(link)
-            await FakeServer.until("imported") { model.imported != nil }
+            await model.importer.start(link)
+            XCTAssertNotNil(model.importer.imported)
             await FakeServer.quiet()
         }
         FakeServer.reply(FakeServer.me, me(true, "Special term"))
@@ -53,7 +53,7 @@ import XCTest
             FakeServer.Reply(body: #"{"devices":1,"needsReimport":\#(due),"term":"\#(term)"}"#)
         }
         FakeServer.reply(
-            "POST /api/me/import",
+            FakeServer.applyImport,
             .init(
                 body: #"{"profile":{"trips":[]},"term":"Semester 2","needsReimport":false,"reimportReason":null}"#,
                 headers: ["etag": "\"p2\""]))
@@ -71,8 +71,8 @@ import XCTest
                 late = Task { await model.refresh() }
                 await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.me) == 1 }
             }
-            model.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1")
-            await FakeServer.until("imported") { model.imported != nil }
+            await model.importer.start("https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1")
+            XCTAssertNotNil(model.importer.imported)
             FakeServer.release(FakeServer.me, nth: 0)
             await late.value
             XCTAssertNotEqual(model.me?.term, "Semester 1", "known: \(known)")
@@ -103,7 +103,7 @@ import XCTest
     }
 
     func testSkippingSetupDuringAnImportIsRememberedWhetherOrNotItWorks() async throws {
-        let (line, save) = ("POST /api/me/import", "PUT /api/me/profile")
+        let (line, save) = (FakeServer.applyImport, "PUT /api/me/profile")
         let was = Lang.pref
         defer { Lang.pref = was }
         Lang.pref = "en"
@@ -127,9 +127,16 @@ import XCTest
             setup.finish(by: .skip)
             await FakeServer.whileHeld()
             FakeServer.release(line)
-            let worked = await done.value
-            XCTAssertEqual(worked, works)
-            await FakeServer.until("saved") { !FakeServer.asked(save).isEmpty }
+            await done.value
+            XCTAssertEqual(setup.importer.imported != nil, works)
+            if !works {
+                await FakeServer.until("still in setup") { setup.leaving == nil }
+                await FakeServer.quiet()
+                XCTAssertFalse(FakeServer.asked(save).contains { $0.body?.contains("onboarding") == true }, "setup goes on")
+                XCTAssertNotNil(setup.importer.error)
+                setup.finish(by: .skip)
+            }
+            await FakeServer.until("saved") { FakeServer.asked(save).contains { $0.body?.contains("onboarding") == true } }
             await FakeServer.quiet()
             let sent = FakeServer.asked(save).compactMap { $0.body.flatMap { ProfileDoc(data: Data($0.utf8)) } }
             XCTAssertTrue(sent.contains { $0.json["seen"] as? [String] == ["onboarding"] }, "works: \(works), \(sent.map(\.json))")
@@ -137,47 +144,51 @@ import XCTest
         }
     }
 
-    private func stepAfterImport(_ reply: String) async -> OnboardingModel {
+    private func stepAfterImport(unresolved: String = "", leftOut: String...) async -> OnboardingModel {
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+        FakeServer.reply(FakeServer.previewImport, .previewThatAdds(leftOut))
         FakeServer.reply(
-            "POST /api/me/import",
-            .init(body: #"{"profile":{"trips":[],"share":"\#(link)"}\#(reply)}"#, headers: ["etag": "\"p2\""]))
+            FakeServer.applyImport,
+            .init(
+                body: #"{"profile":{"trips":[],"share":"\#(link)","unresolved":[\#(unresolved)]}}"#, headers: ["etag": "\"p2\""]))
         let setup = OnboardingModel(at: 1)
         await setup.load()
         setup.link = link
         await setup.importTimetable()
-        XCTAssertNotNil(setup.imported)
+        XCTAssertNotNil(setup.importer.imported)
         XCTAssertFalse(setup.linkPending, "the next Continue moves on")
         return setup
     }
 
-    func testSuccessfulImportStaysOnTheTimetableAndKeepsNotices() async {
-        let unplaced = await stepAfterImport(
-            #","unresolved":[{"module":"CS2030S","venue":"MYSTERY-1","day":1,"arriveByMin":600}]"#)
+    func testSuccessfulImportStaysOnTheTimetableAndKeepsTheServersNotices() async {
+        let unplaced = await stepAfterImport(unresolved: #"{"module":"CS2030S","venue":"MYSTERY-1","day":1,"arriveByMin":600}"#)
         XCTAssertEqual(unplaced.step, 1)
         XCTAssertEqual(unplaced.unplaced.map(\.venue), ["MYSTERY-1"])
-        let missing = await stepAfterImport(#","missing":["CS2040S"]"#)
-        XCTAssertEqual(missing.step, 1)
-        let partial = await stepAfterImport(#","outsideNetwork":1,"dropped":3"#)
+        let partial = await stepAfterImport(
+            leftOut: group("missing", 1, "1 module not found", "CS2040S has no classes in Semester 1"),
+            group("dropped", 3, "3 classes not added", "Your timetable is full"), group("needsStop", 1, "1 class needs a stop", "CS2030S"))
         XCTAssertEqual(partial.step, 1)
-        XCTAssertEqual(partial.imported?.notices.count, 2)
-        let clean = await stepAfterImport("")
+        XCTAssertEqual(
+            partial.importer.imported?.leftOut.map(\.said),
+            ["1 module not found. CS2040S has no classes in Semester 1.", "3 classes not added. Your timetable is full."])
+        let clean = await stepAfterImport()
         XCTAssertEqual(clean.step, 1)
+        XCTAssertEqual(clean.importer.imported?.leftOut, [])
     }
 
     func testAFailedImportIsKeptApartFromWhatEveryStepSays() async {
-        let line = "POST /api/me/import"
+        let line = FakeServer.applyImport
         FakeServer.reply(line, .init(status: 400, body: #"{"error":"that is not a share link"}"#))
         let setup = OnboardingModel()
         await setup.load()
         setup.link = "https://example.com"
-        let failed = await setup.importTimetable()
-        XCTAssertFalse(failed)
-        XCTAssertNotNil(setup.importError)
+        await setup.importTimetable()
+        XCTAssertNil(setup.importer.imported)
+        XCTAssertNotNil(setup.importer.error)
         XCTAssertNil(setup.message)
         FakeServer.reply(line, .init(body: #"{"profile":{"trips":[]}}"#, headers: ["etag": "\"p2\""]))
-        let imported = await setup.importTimetable()
-        XCTAssertTrue(imported)
-        XCTAssertNil(setup.importError)
+        await setup.importTimetable()
+        XCTAssertNotNil(setup.importer.imported)
+        XCTAssertNil(setup.importer.error)
     }
 }

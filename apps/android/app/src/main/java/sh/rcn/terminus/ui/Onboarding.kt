@@ -90,7 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.Campus
-import sh.rcn.terminus.ImportResult
+import sh.rcn.terminus.Imported
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Leaving
@@ -125,6 +125,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     val taps = remember { StepTaps() }
     val go = { to: Int ->
         if (to != step) {
+            account.cancelImport()
             moves.start(if (still) null else Move.Step(step, to))
             step = to
             taps.stepChanged(SystemClock.uptimeMillis())
@@ -144,7 +145,8 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         account.saveNow()
         if (step > 0) go(step - 1) else if (canPause) account.pauseSetup()
     }
-    BackHandler(enabled = (step > 0 || canPause) && !leaves) { if (state.leaving == null) back() }
+    val backWaits = state.leaving != null || state.savingImport
+    BackHandler(enabled = (step > 0 || canPause) && !leaves) { if (!backWaits) back() }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
     if (step != 0) NotShown(Seen(Wait.StartTap))
@@ -234,7 +236,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 }
             }
         }
-        StepButtons(state.leaving, late, bar, taps)
+        StepButtons(state.leaving, late, backWaits, state.savingImport, bar, taps)
     }
 }
 
@@ -353,7 +355,7 @@ private fun StepPage(state: AccountState, account: AccountViewModel, content: @C
 }
 
 @Composable
-private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?>, taps: StepTaps) {
+private fun StepButtons(leaving: Leaving?, late: Leaving?, backWaits: Boolean, saving: Boolean, shown: State<StepBar?>, taps: StepTaps) {
     val bar = shown.value ?: return
     val busy = late == Leaving.LAST_BUTTON
     val c = MaterialTheme.colorScheme
@@ -377,7 +379,7 @@ private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?
             Box(Modifier.slidIn(back, 8.dp).inert(bar.back == null)) {
                 TextButton(
                     onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.back?.invoke() },
-                    modifier = Modifier.outOfUse(leaving != null, dimmed = late != null),
+                    modifier = Modifier.outOfUse(backWaits, dimmed = late != null || saving),
                 ) {
                     Text(stringResource(R.string.back))
                 }
@@ -627,7 +629,10 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     LaunchedEffect(state.importError, leaves) { if (state.importError != null && !leaves) account.importErrorSeen() }
     StepPage(state, account) {
         Title(stringResource(R.string.your_timetable), stringResource(R.string.your_timetable_sub))
-        LinkField(state, link, Modifier.stepBlock(2).fillMaxWidth()) { link = it }
+        LinkField(state, link, Modifier.stepBlock(2).fillMaxWidth()) {
+            account.cancelImport()
+            link = it
+        }
         Hint(stringResource(R.string.nusmods_hint), Modifier.stepBlock(3).padding(top = 4.dp))
         Box(Modifier.stepBlock(3).padding(top = 8.dp)) { OpenNusmods() }
         state.importError?.let {
@@ -709,20 +714,14 @@ internal fun StopChip(name: String) {
 internal fun unplacedCount(n: Int) = if (n == 1) stringResource(R.string.unplaced_one) else stringResource(R.string.unplaced_n, n)
 
 @Composable
-internal fun importedText(r: ImportResult?) =
+internal fun importedText(r: Imported?) =
     when (r?.classes ?: 0) {
         0 -> stringResource(R.string.timetable_saved)
         1 -> stringResource(R.string.imported_one, r?.term.orEmpty())
         else -> stringResource(R.string.imported_n, r?.classes ?: 0, r?.term.orEmpty())
     }
 
-@Composable
-internal fun ImportNotices(r: ImportResult?) {
-    if (r == null) return
-    if (r.outsideNetwork > 0) Hint(stringResource(R.string.outside_network, r.outsideNetwork))
-    if (r.dropped > 0) Hint(stringResource(R.string.timetable_full))
-    if (r.missing.isNotEmpty()) Hint(stringResource(R.string.nusmods_missing, r.missing.joinToString(stringResource(R.string.list_sep))))
-}
+@Composable internal fun ImportNotices(r: Imported?) = r?.leftOut.orEmpty().forEach { Hint(it.said) }
 
 @Composable
 private fun TimetableSaved(state: AccountState, modifier: Modifier) {
@@ -749,7 +748,7 @@ internal fun LinkField(state: AccountState, link: String, modifier: Modifier, on
     OutlinedTextField(
         value = link,
         onValueChange = onLink,
-        readOnly = state.importing,
+        readOnly = state.savingImport,
         label = { Text(stringResource(R.string.nusmods_link)) },
         placeholder = { Text("https://nusmods.com/timetable/sem-1/share?…") },
         singleLine = true,

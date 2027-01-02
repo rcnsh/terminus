@@ -137,7 +137,7 @@ final class ResidenceInProfileTests: XCTestCase {
     }
 
     func testANearestStopFoundDuringAnImportIsNotSaidToBePicked() async {
-        let line = "POST /api/me/import"
+        let line = FakeServer.applyImport
         let setup = start()
         _ = await setup.haveAccount()
         let before = setup.homeStops
