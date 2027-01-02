@@ -166,6 +166,13 @@ class WiringTest {
     }
 
     @Test
+    fun aClosingHomeStopSearchTakesNoSecondStop() {
+        val choose = source("ui/HomeStopPicker").substringAfter("val choose = {").substringBefore("\n    }\n")
+        assertTrue(choose.indexOf("if (!closing && sheet.targetValue != SheetValue.Hidden)") in 0 until choose.indexOf("pick.stop(campus, code)"))
+        assertTrue("close()" in choose)
+    }
+
+    @Test
     fun aSectionSlideStartedByATapNeverChoosesAPageItPasses() {
         val buses = source("ui/BusesScreen")
         assertTrue("sections.settledPage.takeUnless { sections.isScrollInProgress || sectionPlace.led || swipe.movesPages }" in buses)

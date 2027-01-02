@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -124,13 +125,17 @@ internal fun HomeStopSheet(campus: Campus, selected: String?, pick: HomePick) {
         if (query != shown) list.scrollToItem(0)
         shown = query
     }
+    var closing by remember { mutableStateOf(false) }
     val close: () -> Unit = {
+        closing = true
         focus.clearFocus()
         scope.launch { sheet.hide() }.invokeOnCompletion { pick.searching = false }
     }
     val choose = { code: String? ->
-        pick.stop(campus, code)
-        close()
+        if (!closing && sheet.targetValue != SheetValue.Hidden) {
+            pick.stop(campus, code)
+            close()
+        }
     }
     ModalBottomSheet(
         onDismissRequest = { pick.searching = false },
