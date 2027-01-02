@@ -49,6 +49,9 @@ enum SearchRank {
         func same(_ a: String, _ b: String) -> Bool { a.utf16.elementsEqual(b.utf16) }
         func starts(_ a: some StringProtocol, _ p: String) -> Bool { a.utf16.starts(with: p.utf16) }
         func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
+        func bareWords(_ s: String) -> [String] {
+            words(fold(s)).map { $0.filter { !"'\"._".contains($0) } }.filter { !$0.isEmpty }
+        }
         func score(_ k: Key) -> Int {
             let names = ([k.code, k.label] + k.aliases).map(fold)
             let codes = nq.isEmpty ? [] : ([k.code] + k.codes).map(norm)
@@ -58,11 +61,23 @@ enum SearchRank {
             if names.contains(where: { contains($0, q) }) { return 3 }
             return -1
         }
-        return all.enumerated()
+        let bare = bareWords(q).joined(separator: " ")
+        func scoreBare(_ k: Key) -> Int {
+            guard !bare.isEmpty else { return -1 }
+            let found = ([k.code, k.label] + k.aliases + k.codes).compactMap { name -> Int? in
+                let words = bareWords(name)
+                return words.indices.first { starts(words[$0...].joined(separator: " "), bare) }
+            }
+            return found.contains(0) ? 4 : found.isEmpty ? -1 : 5
+        }
+        let shown = all.enumerated()
             .map { (i: $0.offset, t: $0.element, k: key($0.element)) }
             .filter { $0.k.kind != "room" || trimmed.utf16.count >= 2 }
-            .map { (i: $0.i, t: $0.t, k: $0.k, s: score($0.k)) }
-            .filter { $0.s >= 0 }
+        func scored(_ by: (Key) -> Int) -> [(i: Int, t: T, k: Key, s: Int)] {
+            shown.map { (i: $0.i, t: $0.t, k: $0.k, s: by($0.k)) }.filter { $0.s >= 0 }
+        }
+        let found = scored(score)
+        return (found.isEmpty ? scored(scoreBare) : found)
             .sorted { a, b in
                 if a.s != b.s { return a.s < b.s }
                 let ka = kindRank(a.k.kind)

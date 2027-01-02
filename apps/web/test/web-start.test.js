@@ -1126,7 +1126,7 @@ test('a last save that fails says so on Now, and the app opens anyway', async ()
   assert.equal(s.say(), 'Not saved. Something broke.');
 });
 
-test("a step's save that fails for the network goes again with the last one; one the server refuses is said", async () => {
+test("a step's save that fails is said; for the network it goes again with the last one, and a refused one does not", async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
@@ -1135,7 +1135,7 @@ test("a step's save that fails for the network goes again with the last one; one
   await s.puts()[0].fails();
   await s.reads()[0].fails();
   assert.equal(s.puts().length, 1);
-  assert.equal(s.$('.toast.show'), null);
+  assert.match(s.$('.toast.show').textContent, /Not saved. Check your connection./);
   await s.click(s.skipLink());
   assert.deepEqual([s.puts()[1].body.homeWalkMin, s.puts()[1].body.seen], [7, ['onboarding']]);
 
@@ -1146,6 +1146,8 @@ test("a step's save that fails for the network goes again with the last one; one
   await refused.next();
   await refused.puts()[0].answer({ error: 'bad walk' }, 400);
   assert.match(refused.$('.toast.show').textContent, /Not saved. Bad walk./);
+  await refused.click(refused.skipLink());
+  assert.equal(refused.puts()[1].body.homeWalkMin, MADE.profile.homeWalkMin);
 });
 
 test('setup that has not loaded at the tap leaves the form, and says why', async () => {
@@ -1561,12 +1563,111 @@ for (const way of ['Continue', 'Back'])
     await notSaved(s, s.puts()[1]);
     assert.equal(s.puts().length, 3);
     assert.equal(s.puts()[2].body.home.residence, 'PGP');
+    assert.equal(s.$('.toast.show'), null);
     await notSaved(s, s.puts()[2]);
     assert.equal(s.puts().length, 3, 'nothing pressed since');
+    assert.match(s.$('.toast.show').textContent, /Not saved. Broken./);
     await s.click(s.$('.ob-next'));
     assert.equal(s.puts().length, 4, 'the next press sends it');
     await saved(s.puts()[3]);
+    assert.equal(s.$('.toast.show'), null);
   });
+
+const LATER = {
+  'no reply': async (s, put) => {
+    await put.fails();
+    await s.reads().at(-1).fails();
+  },
+  'a broken server': notSaved,
+};
+const LATER_SAYS = { 'no reply': 'Check your connection', 'a broken server': 'Broken' };
+for (const [why, fails] of Object.entries(LATER))
+  for (const pressed of ['before', 'after'])
+    test(`a home that fails twice for ${why}, Continue pressed ${pressed} the first failure, is said and waits for the next press`, async () => {
+      const s = await openAccount();
+      const says = () => s.$('.toast.show p')?.textContent ?? null;
+      const words = `Not saved. ${LATER_SAYS[why]}.`;
+      await s.tapStart();
+      await landed(s);
+      await s.campus()[0].answer(CAMPUS);
+      await s.pickHome();
+      if (pressed === 'before') await s.next();
+      await fails(s, s.puts()[0]);
+      if (pressed === 'before') assert.equal(says(), null, 'it is being sent again');
+      else {
+        assert.equal(says(), words);
+        await pass(5_000);
+        assert.deepEqual([s.puts().length, says()], [1, words]);
+        await s.click(s.$('.toast-close'));
+        await s.next();
+      }
+      assert.equal(s.puts().length, 2);
+      await fails(s, s.puts()[1]);
+      await pass(5_000);
+      assert.deepEqual([s.puts().length, s.heading(), says()], [2, 'Your timetable', words]);
+      await s.click(s.$('.ob-back'));
+      assert.equal(s.puts().length, 3);
+      assert.equal(s.puts()[2].body.home.residence, 'PGP');
+      await saved(s.puts()[2]);
+      assert.equal(says(), null, 'it is saved now');
+      assert.equal(chosenHome(), 1);
+    });
+
+test('a home turned away as too many requests is said at once, and goes with the first press after the wait', async () => {
+  for (const pressed of ['before', 'after']) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    if (pressed === 'before') await s.next();
+    await s.puts()[0].answer({ error: 'slow down' }, 429);
+    if (pressed === 'after') await s.next();
+    assert.deepEqual([s.puts().length, s.$('.toast.show p').textContent], [1, 'Not saved. terminus is busy. Try again in a minute.']);
+    await pass(61_000);
+    assert.equal(s.puts().length, 1, 'nothing pressed since');
+    await s.click(s.$('.ob-back'));
+    assert.equal(s.puts()[1].body.home.residence, 'PGP');
+    await saved(s.puts()[1]);
+    assert.equal(s.$('.toast.show'), null);
+  }
+});
+
+test('a home the server refuses is said once and is not sent again', async () => {
+  for (const pressed of ['before', 'after']) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    if (pressed === 'before') await s.next();
+    await s.puts()[0].answer({ error: 'bad home' }, 400);
+    if (pressed === 'before') {
+      await s.puts()[1].answer({ error: 'bad home' }, 400);
+      await s.click(s.$('.ob-next'));
+      assert.equal(s.puts().length, 2, 'Continue sent the home it was on, and nothing waits');
+    }
+    assert.match(s.$('.toast.show').textContent, /Not saved. Bad home./);
+  }
+});
+
+test('a home that waits goes with the last save, which is said on Now when it fails too', async () => {
+  for (const works of [true, false]) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    await notSaved(s, s.puts()[0]);
+    await s.click(s.skipLink());
+    const last = s.puts()[1];
+    assert.deepEqual([last.body.home.residence, last.body.seen], ['PGP', ['onboarding']]);
+    if (works) await saved(last);
+    else await notSaved(s, last);
+    await pass(1_000);
+    assert.deepEqual([s.puts().length, s.left(), s.say()], [2, '/app/', works ? null : 'Not saved. Broken.']);
+  }
+});
 
 const homeAtTimetable = async () => {
   const s = await openAccount();

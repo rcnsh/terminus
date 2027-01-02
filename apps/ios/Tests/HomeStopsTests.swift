@@ -43,6 +43,17 @@ final class HomeStopsTests: XCTestCase {
         }
     }
 
+    func testThePickerMarksTheChosenStopAndCanRemoveIt() throws {
+        let picker = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../Sources/App/Settings/HomeStopPicker.swift")
+        let source = try String(contentsOf: picker, encoding: .utf8)
+        for line in [
+            "if chosen != nil, query.isEmpty {", #"Button(L("Remove home stop"), role: .destructive) { pick("") }"#,
+            #"if stop.code == chosen { Image(systemName: "checkmark")"#,
+            ".accessibilityAddTraits(stop.code == chosen ? .isSelected : [])",
+        ] { XCTAssertTrue(source.contains(line), line) }
+    }
+
     private let mono = UIFont.monospacedSystemFont(ofSize: 10, weight: .regular)
 
     private func lines(_ text: String, letters: Int) -> Int? {

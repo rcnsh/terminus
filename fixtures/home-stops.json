@@ -592,6 +592,28 @@
       "why": "A Chinese full stop at the end."
     },
     {
+      "q": "prince georges park",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "Without its apostrophe."
+    },
+    {
+      "q": "Kent-Ridge M.R.T.",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Hyphens and full stops a rider adds."
+    },
+    {
       "q": "zzz",
       "expect": [],
       "why": "No stop."

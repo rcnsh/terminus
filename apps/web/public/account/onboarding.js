@@ -25,6 +25,7 @@ import {
   ResidenceOptions,
   residenceFor,
   residencesByName,
+  notSavedText,
   saveNow,
   saveSoon,
   sendKept,
@@ -239,7 +240,7 @@ export function Onboarding({
     await dropSteps();
     isOver = true;
     window.scrollTo({ top: 0 });
-    onDone(failed && (failed.status ? t('Not saved. {0}', failed.message) : t('Not saved. Check your connection.')));
+    onDone(failed && notSavedText(failed));
   };
 
   const saveHomeOnBack = () => {

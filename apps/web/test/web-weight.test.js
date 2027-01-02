@@ -8,9 +8,9 @@ import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 const MOST = {
   '/app/': { files: 40, js: 288, css: 130 },
   '/': { files: 18, js: 69, css: 28 },
-  '/account/': { files: 27, js: 165, css: 71 },
+  '/account/': { files: 27, js: 166, css: 71 },
 };
-const MOST_KEPT = { files: 49, js: 493, css: 130 };
+const MOST_KEPT = { files: 49, js: 494, css: 130 };
 
 const FONTS = {
   '/assets/fonts/inter-latin.woff2': 48_432,

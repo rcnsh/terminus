@@ -232,10 +232,11 @@ test("what setup saves behind a step is not sent again once a read shows it was 
     s.reads.push(offline);
     P.saveSoon((p) => (p.clock = '24'));
     await settled();
-    assert.equal(P.toastText.get(), null);
+    assert.ok(says('Not saved. Check your connection.')());
     await P.saveNow((p) => (p.seen = ['onboarding']));
     assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
     assert.deepEqual([s.doc.clock, s.doc.seen], ['24', ['onboarding']]);
+    assert.equal(P.toastText.get(), null);
   });
 });
 
@@ -298,6 +299,23 @@ test('what the server will not take is said, and a press does not repeat it', ()
     await choosing(s, [REFUSED['a 400'][0]], () => P.sendKept());
     assert.deepEqual([homesIn(s), P.profile.get().home], [['KR-MRT'], null]);
     assert.ok(says('Not saved. Bad clock.')());
+  }));
+
+test('another setting that fails beside a home that waits is said, and stays said when the home is saved', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500'], LOST['a 500']], () => {});
+    assert.ok(says('Not saved. Something broke.')());
+    P.toastText.set(null);
+    P.edit((p) => (p.pace = 'fast'));
+    await settled();
+    assert.deepEqual([homesIn(s), s.puts[1].body.pace], [['KR-MRT', 'KR-MRT'], 'fast']);
+    assert.deepEqual([P.profile.get().home.stops[0], P.profile.get().pace], ['KR-MRT', s.doc.pace]);
+    assert.ok(says('Not saved. Something broke.')());
+    P.sendKept();
+    await settled();
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+    assert.ok(says('Not saved. Something broke.')(), 'the pace is still lost');
+    P.toastText.set(null);
   }));
 
 const CLASSES = [

@@ -16,6 +16,11 @@
       "3 contains: a name contains q.",
       "Otherwise no match. The first that holds is the score; labels and aliases are never normalised, so their spaces must match as typed."
     ],
+    "bare": [
+      "Only when no entry of the list matches: the same list is scored again without the small marks people leave out. bare(s): plain, lower-case, split into words as in score 2, drop ' \" . and _ from each word, drop empty words, join with one space.",
+      "4: bare(name) starts with bare(q), for a name or one of `codes`. 5: it does from a later word on. An empty bare(q) has no results.",
+      "So nothing that is found as typed changes its results or their order."
+    ],
     "rooms": "Entries of kind \"room\" are left out unless the trimmed query is at least 2 characters long (UTF-16 code units, before lower-casing).",
     "order": [
       "By score, lowest first.",
@@ -446,8 +451,10 @@
       },
       {
         "q": "utown auditorium",
-        "expect": [],
-        "why": "Labels are not normalised: \"utown  auditorium   1\" has two spaces, so this single-spaced query matches nothing."
+        "expect": [
+          "room:UT-AUD1"
+        ],
+        "why": "The label \"utown  auditorium   1\" has two spaces, so nothing matches as typed; bare has one space everywhere (4)."
       },
       {
         "q": "food",
@@ -760,6 +767,27 @@
           "landmark:ZIP"
         ],
         "why": "A curly apostrophe is a straight one: exact on the alias (0)."
+      },
+      {
+        "q": "zips",
+        "expect": [
+          "landmark:ZIP"
+        ],
+        "why": "No apostrophe: nothing matches as typed, then bare (4)."
+      },
+      {
+        "q": "lecture-theatre-19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Hyphens for spaces: nothing matches as typed, then bare (4)."
+      },
+      {
+        "q": "theatre  19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Two spaces: nothing matches as typed, then bare from the second word (5)."
       },
       {
         "q": "zzz",

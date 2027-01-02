@@ -31,6 +31,12 @@ export const plain = (s) =>
 
 const fold = (s) => plain(s).toLowerCase();
 const norm = (s) => fold(s).replace(/[\s\-_]+/g, '');
+const WORDS = /[\s()·,/&-]+/;
+const bareWords = (s) =>
+  fold(s)
+    .split(WORDS)
+    .map((w) => w.replace(/['"._]/g, ''))
+    .filter(Boolean);
 
 export function score(d, query) {
   const q = fold(query).trim();
@@ -40,17 +46,27 @@ export function score(d, query) {
   const codes = nq ? [d.code, ...(d.codes ?? [])].map(norm) : [];
   if (names.some((n) => n === q) || codes.includes(nq)) return 0;
   if (names.some((n) => n.startsWith(q)) || codes.some((c) => c.startsWith(nq))) return 1;
-  if (names.some((n) => n.split(/[\s()·,/&-]+/).some((w) => w && w.startsWith(q)))) return 2;
+  if (names.some((n) => n.split(WORDS).some((w) => w && w.startsWith(q)))) return 2;
   if (names.some((n) => n.includes(q))) return 3;
   return -1;
 }
 
+export function scoreBare(d, query) {
+  const q = bareWords(query).join(' ');
+  if (!q) return -1;
+  const starts = [d.code, d.label, ...(d.aliases ?? []), ...(d.codes ?? [])].map((name) =>
+    bareWords(name).findIndex((_, i, words) => words.slice(i).join(' ').startsWith(q)),
+  );
+  if (starts.includes(0)) return 4;
+  return starts.some((i) => i > 0) ? 5 : -1;
+}
+
 export function rank(dests, query, max = MAX) {
   const q = plain(query).trim();
-  return dests
-    .filter((d) => d.kind !== 'room' || q.length >= 2)
-    .map((d) => ({ d, s: score(d, q) }))
-    .filter((x) => x.s >= 0)
+  const shown = dests.filter((d) => d.kind !== 'room' || q.length >= 2);
+  const scored = (by) => shown.map((d) => ({ d, s: by(d, q) })).filter((x) => x.s >= 0);
+  const found = scored(score);
+  return (found.length ? found : scored(scoreBare))
     .sort((a, b) => a.s - b.s || kindRank(a.d.kind) - kindRank(b.d.kind) || a.d.label.length - b.d.label.length)
     .slice(0, max)
     .map((x) => x.d);

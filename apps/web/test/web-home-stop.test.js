@@ -12,6 +12,8 @@ const FIXTURE = read('home-stops.json');
 
 let visitAssets;
 let visitProfile;
+let visitSetup;
+let visitPages;
 
 async function open(home = null, campus = CAMPUS) {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
@@ -23,6 +25,8 @@ async function open(home = null, campus = CAMPUS) {
   };
   visitAssets = () => load('assets/ui.js');
   visitProfile = () => load('account/profile.js');
+  visitPages = () => load('account/settings-pages.js');
+  visitSetup = () => load('account/onboarding.js');
   const P = await load('account/profile.js');
   const H = await load('account/settings-pages.js');
   const { html, render } = await load('assets/ui.js');
@@ -314,6 +318,33 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
     },
   };
 }
+
+test('setup shows residences in one column, with the rest folded away, only where they do not fit in two', async (t) => {
+  for (const [width, one] of [
+    [220, true],
+    [900, false],
+  ]) {
+    await tiles(t, { width });
+    const { html, render } = await visitAssets();
+    const { Onboarding } = await visitSetup();
+    const pages = await visitPages();
+    render(null, document.getElementById('root'));
+    render(html`<${Onboarding} pages=${pages} onDone=${() => {}} />`, document.getElementById('root'));
+    await drawn();
+    assert.equal(document.querySelector('.ob-choices').classList.contains('one'), one);
+    const shown = [...document.querySelectorAll('.ob-rest .ob-tile strong')].map((el) => el.textContent);
+    assert.deepEqual(shown.slice(-2), ['All 15 halls and colleges', 'Off campus']);
+    assert.equal(shown.length > 2, !one);
+  }
+});
+
+test('the number of stops found is announced', async () => {
+  const s = await open();
+  await s.openSearch();
+  await s.type('kent ridge mrt');
+  const said = [...document.querySelectorAll('.home-stops [role="status"]')].map((el) => el.textContent).join('');
+  assert.equal(said, `${s.rows().length} results`);
+});
 
 test('one or two columns does not hang on the scroll bar that the choice itself brings', async (t) => {
   const s = await tiles(t, { width: 220 });

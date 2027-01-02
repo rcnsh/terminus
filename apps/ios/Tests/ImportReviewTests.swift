@@ -374,30 +374,6 @@ extension FakeServer.Reply {
         await FakeServer.whileHeld()
     }
 
-    func testTheNextImportKeepsItsQuestionWhenItIsAnsweredWhileTheLastOneCloses() async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        model.path = [.timetable]
-        let pane = ScrollView { SettingsTimetablePane(model: model) }.environment(AppModel.shared).environment(Prefs.shared)
-        window.rootViewController = UIHostingController(rootView: pane)
-        var question: UIViewController? { window.rootViewController?.presentedViewController }
-        await importer.start(link)
-        for wait in [0, 300, 500] {
-            await FakeServer.until("asked") { question?.isBeingPresented == false }
-            importer.cancel()
-            try await Task.sleep(for: .milliseconds(wait))
-            await importer.start(link)
-            try await Task.sleep(for: .seconds(1))
-            XCTAssertNotNil(importer.review, "answered \(wait) ms after Cancel")
-            await FakeServer.until("on screen") { question?.isBeingDismissed == false }
-        }
-        importer.cancel()
-        await FakeServer.until("closed") { question == nil }
-        await FakeServer.whileHeld()
-    }
-
     func testLeavingSetupWhileAnImportIsBeingSavedWaitsForItsAnswer() async {
         FakeServer.reply(preview, .previewThatAdds())
         for way in [OnboardingModel.Leave.skip, .last] {

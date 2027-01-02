@@ -25,3 +25,21 @@ private func shared<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
     #expect(Dictionary(uniqueKeysWithValues: names) == want.names)
     for x in want.queries { #expect(HomeStop.find(x.q, in: groups).map { $0.map(\.code) } == x.expect, "\(x.q)") }
 }
+
+@Test func theHomeStopSearchMarksTheChosenStopAndCanRemoveIt() throws {
+    let search = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../Sources/Terminus/HomeStopButton.swift")
+    let source = try String(contentsOf: search, encoding: .utf8)
+    for line in [
+        "if chosen != nil, query.isEmpty {", #"Button(L("Remove home stop")) { onPick("") }"#,
+        #"if stop.code == chosen { Image(systemName: "checkmark")"#,
+        ".accessibilityAddTraits(stop.code == chosen ? .isSelected : [])",
+    ] { #expect(source.contains(line), "\(line)") }
+}
+
+@Test func changingTheStepOfSetupSendsAHomeThatWaits() throws {
+    let setup = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Terminus/Setup.swift")
+    let source = try String(contentsOf: setup, encoding: .utf8)
+    let change = try #require(source.components(separatedBy: ".onChange(of: step) {").last?.components(separatedBy: "}").first)
+    #expect(change.contains("setup.sendNow()"))
+}

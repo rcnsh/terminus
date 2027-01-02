@@ -460,6 +460,30 @@ class SetupPauseTest {
     private fun FakeConn.doc() = ProfileDoc(JSONObject(body.toString()))
 
     @Test
+    fun continueOrBackBeforeTheSaveFailsSendsTheHomeOnceMoreAndASecondFailureIsSaid() =
+        phone(null) {
+            answer(startSetup(), 200, MADE)
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            val first = put()
+            vm.saveNow()
+            Net.settle()
+            fails(first)
+            assertNull("it is being sent again", state.saveNote)
+            val again = put()
+            assertEquals(listOf("UTOWN"), again.doc().homeStops)
+            fails(again)
+            assertTrue(state.saveNote is SaveNote.NotSaved)
+            assertTrue("it waits for the next press", Net.open().none { it.path == "/api/me/profile" })
+            vm.saveNow()
+            Net.settle()
+            val next = put()
+            answer(next, 200, next.body.toString())
+            assertNull(state.saveNote)
+            assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+        }
+
+    @Test
     fun importOrItsConfirmationBeforeTheSaveFailsSendsTheHomeOnceMoreAndSaysNothing() {
         for (confirms in listOf(false, true)) phone(null) {
             answer(startSetup(), 200, MADE)

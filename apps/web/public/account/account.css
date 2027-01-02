@@ -409,6 +409,7 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .ob-actions { position: sticky; bottom: 0; z-index: 1; padding: 12px 0 24px; background: var(--bg); }
 .ob-actions::before { content: ''; position: absolute; inset: -20px 0 100%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 @media (min-width: 600px) { .ob-actions { position: relative; padding: 32px 0 0; } .ob-actions::before { display: none; } }
+.onboard ~ .toast { bottom: calc(56px + max(52px, 2.6rem)); }
 .ob-ghost .ob-actions { position: absolute; right: 0; bottom: auto; left: 0; z-index: 2; background: none; }
 .ob-ghost .ob-actions::before { display: none; }
 .ob-actions .ob-back { padding: 14px 18px; }

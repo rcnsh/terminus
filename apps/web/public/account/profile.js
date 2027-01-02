@@ -33,6 +33,7 @@ const RUN_MS = 400;
 let toastTimer = null;
 let lostTimer = null;
 let lostToast = null;
+let waitsToast = null;
 const lostShows = () => Boolean(lostTimer && toastText.get()?.error);
 function sayLost(text) {
   lostToast = toast(text, { error: true });
@@ -284,6 +285,8 @@ function sendSave() {
         }
       }
       profile.set(withChanges(saved, pending));
+      if (waitsToast && toastText.get() === waitsToast) toastText.set(null);
+      waitsToast = null;
       if (!pending.length) {
         if (savingTimer && !lostTimer && lostToast && toastText.get() === lostToast) toastText.set(null);
         saidEnough();
@@ -303,7 +306,9 @@ function sendSave() {
       waiting = again.length > 0 && !sendsAgain;
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!again.length && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
+      const isLost = changes.some((c) => !again.includes(c) && (!awaited.has(c) || keeping.has(c)));
+      if (isLost || waiting) sayNotSaved(err);
+      if (waiting && !isLost) waitsToast = lostToast;
       throw err;
     } finally {
       if (isAccountNow(account)) sending = null;
