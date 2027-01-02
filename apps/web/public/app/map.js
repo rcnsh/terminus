@@ -14,7 +14,7 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { dropTiming, endTiming, quietMs, send, signedOut, startTiming, t } from '/account/dom.js';
+import { dropTiming, endTiming, quietMs, send, serverNow, signedOut, startTiming, t } from '/account/dom.js';
 import {
   campus as campusStore,
   haversineM,
@@ -39,6 +39,7 @@ import {
   Row,
   Starts,
   WaitingRows,
+  aged,
   colorOf,
   etaText,
   splitBoard,
@@ -1431,8 +1432,9 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
         const list = data.available || data.board.some((r) => r.running === false) ? data.board : [];
         const text = data.available ? t('No buses due') : t('No times right now');
         heardAt = Date.now();
-        last.current = { code, list: data.board, starts: data.starts };
-        setBoard(list.length ? { list, starts: data.starts, text: data.available ? null : text } : { text });
+        const got = serverNow();
+        last.current = { code, got, list: data.board, starts: data.starts };
+        setBoard(list.length ? { got, list, starts: data.starts, text: data.available ? null : text } : { text });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
         setBoard({
@@ -1487,7 +1489,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       setSaving(false);
     }
   };
-  const { running, stopped } = splitBoard(board?.list ?? [], now);
+  const { running, stopped } = splitBoard(board?.list?.map((r) => aged(r, board.got, now)) ?? [], now);
   const rows = board?.isLost ? [] : running;
   const unlisted = stop.services.filter((svc) => !board?.list || !stopped.some((r) => r.svc === svc));
   const more = beside ? rows.length - PEEK_ROWS : 0;
