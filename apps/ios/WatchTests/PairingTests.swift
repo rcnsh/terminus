@@ -553,7 +553,7 @@ private enum PairServer {
             model.choose(.nearby)
             await model.load()
             let (stops, got) = (try #require(model.nearby), try #require(model.nearbyAt))
-            func at(_ s: TimeInterval) -> [String] {
+            @MainActor func at(_ s: TimeInterval) -> [String] {
                 model.counted(stops, got.addingTimeInterval(s))[0].board.map { "\($0.etaS ?? -1) \($0.quality)" }
             }
             #expect(model.nextLoad() == 60)
