@@ -32,9 +32,10 @@ async function open(home = null, campus = CAMPUS) {
   render(html`<${Trips} />`, document.getElementById('root'));
   await drawn();
   const $ = (s) => document.querySelector(s);
-  const press = async (key) => {
-    $('.home-stops input').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const press = async (key, init = {}) => {
+    const isLeft = $('.home-stops input').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
     await drawn();
+    return isLeft;
   };
   return {
     H,
@@ -156,6 +157,20 @@ test('arrow keys and Enter choose a stop, Escape clears the search, and closing 
     [['KR-MRT-OPP']],
   );
 });
+
+for (const [name, init] of Object.entries({ isComposing: { isComposing: true }, 'keyCode 229': { keyCode: 229 } }))
+  test(`keys that belong to a Chinese keyboard choose, move and clear nothing: ${name}`, async () => {
+    const s = await open({ stops: ['UTOWN'], residence: null });
+    await s.openSearch();
+    await s.type('kent ridge');
+    const active = () => s.$('.home-stops input').getAttribute('aria-activedescendant');
+    const before = active();
+    for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'])
+      assert.equal(await s.press(key, init), true, `${key} is left to the keyboard`);
+    assert.deepEqual([active(), s.$('.home-stops input').value, s.puts.length], [before, 'kent ridge', 0]);
+    await s.press('Enter');
+    assert.equal(s.puts.length, 1);
+  });
 
 test('the keyboard stays closed on a touch screen until the search is tapped', async (t) => {
   const s = await open();

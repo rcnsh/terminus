@@ -239,6 +239,67 @@ test("what setup saves behind a step is not sent again once a read shows it was 
   });
 });
 
+const homeIs = (stop) => (p) => (p.home = { stops: [stop], residence: null });
+const homesIn = (s) => s.puts.map((put) => put.body.home?.stops[0] ?? null);
+
+async function choosing(s, answers, during) {
+  let fail;
+  s.answers.push(() => new Promise((ok) => (fail = () => ok(answers[0]()))), ...answers.slice(1));
+  P.saveSoon(homeIs('KR-MRT'));
+  await until(() => fail);
+  during();
+  fail();
+  await settled();
+}
+
+test('a press before the save fails sends what setup chose once more; the next failure waits for the next press', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500'], LOST['a 500'], LOST['a 500']], () => (P.sendKept(), P.sendKept()));
+    assert.deepEqual(homesIn(s), ['KR-MRT', 'KR-MRT']);
+    assert.equal(P.profile.get().home.stops[0], 'KR-MRT');
+    P.sendKept();
+    await settled();
+    assert.equal(s.puts.length, 3, 'a press that starts the save is not one made during it');
+    P.sendKept();
+    await settled();
+    assert.equal(s.puts.length, 4);
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+  }));
+
+test('a newer stop is sent when the first fails', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500']], () => P.saveSoon(homeIs('PGP')));
+    assert.deepEqual(homesIn(s), ['KR-MRT', 'PGP']);
+    assert.equal(s.doc.home.stops[0], 'PGP');
+  }));
+
+test('a home still being saved as setup ends goes once more with the end of setup, which hears if that fails', () =>
+  withServer(async (s) => {
+    let end;
+    await choosing(s, [LOST['a 500'], LOST['a 500']], () => (end = P.saveNow((p) => (p.seen = ['onboarding'])).catch((err) => err.status)));
+    assert.deepEqual([homesIn(s), s.puts[1].body.seen], [['KR-MRT', 'KR-MRT'], ['onboarding']]);
+    assert.equal(await end, 500);
+    P.sendKept();
+    await settled();
+  }));
+
+test('a server that asked for a pause is not asked again by a press until the pause is over', () =>
+  withServer(async (s) => {
+    await choosing(s, [REFUSED['a 429'][0]], () => P.sendKept());
+    assert.deepEqual([homesIn(s), P.profile.get().home.stops[0]], [['KR-MRT'], 'KR-MRT']);
+    later += 31_000;
+    P.sendKept();
+    await settled();
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+  }));
+
+test('what the server will not take is said, and a press does not repeat it', () =>
+  withServer(async (s) => {
+    await choosing(s, [REFUSED['a 400'][0]], () => P.sendKept());
+    assert.deepEqual([homesIn(s), P.profile.get().home], [['KR-MRT'], null]);
+    assert.ok(says('Not saved. Bad clock.')());
+  }));
+
 const CLASSES = [
   { day: 3, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000  @\u00a0UTown ', venue: ' ERC  ALR ' },
   { day: 1, arriveByMin: 540, endMin: 600, to: 'COM3', label: 'CS2030', venue: '' },

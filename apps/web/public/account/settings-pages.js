@@ -15,7 +15,7 @@ import {
   useStore,
 } from '../assets/ui.js';
 import { accountNow, isAccountNow } from './active-account.js';
-import { api, clockIn, endHere, forgetAccountHere, holdAccount, locale, locationError, serverNow, t, unpair } from './dom.js';
+import { api, clockIn, endHere, forgetAccountHere, holdAccount, isComposing, locale, locationError, serverNow, t, unpair } from './dom.js';
 import { CONTACT_MAX, contactIn } from './preview.js';
 import {
   campus,
@@ -185,7 +185,7 @@ export function LinkField({ id, value, box, canImport, isImporting, onText, onLi
         value=${value}
         readonly=${isImporting}
         onInput=${(e) => onText(e.currentTarget.value)}
-        onKeyDown=${(e) => e.key === 'Enter' && !e.isComposing && canImport && !isImporting && onImport()}
+        onKeyDown=${(e) => e.key === 'Enter' && !isComposing(e) && canImport && !isImporting && onImport()}
         onPaste=${(e) => {
           const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
           if (!link || isImporting) return;
@@ -1823,14 +1823,15 @@ function HomeStopDialog({ groups, value, onPick, onPicked, onClose }) {
     list.current.scrollTop = 0;
   };
   const keys = (e) => {
+    if (isComposing(e)) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step && rows.length) {
       e.preventDefault();
       setActive(Math.min(rows.length - 1, Math.max(0, active + step)));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (!e.isComposing && rows[active]) pick(rows[active].code);
-    } else if (e.key === 'Escape' && text && !e.isComposing) {
+      if (rows[active]) pick(rows[active].code);
+    } else if (e.key === 'Escape' && text) {
       e.preventDefault();
       search('');
     }

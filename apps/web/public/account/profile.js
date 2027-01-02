@@ -86,6 +86,7 @@ const onSaved = new WeakMap();
 let savingTimer = null;
 let savingToast = null;
 let edits = 0;
+let sendsAgain = false;
 
 const moved = (isSaved) => movedOn({ isMoved: true, isSaved });
 
@@ -229,6 +230,7 @@ function record(change) {
   change(next);
   profile.set(next);
   pending.push(change);
+  if (sending) sendsAgain = true;
   edits++;
 }
 
@@ -257,6 +259,7 @@ function sendSave() {
   if (noAccount || sending || importing || !pending.length) return sending?.done ?? Promise.resolve(null);
   const changes = pending;
   pending = [];
+  sendsAgain = false;
   let waiting = false;
   const batch = { changes };
   const account = accountNow();
@@ -296,10 +299,10 @@ function sendSave() {
       dropTiming('profile_save');
       saidEnough();
       const again = mayWork(err) ? changes.filter((c) => keeping.has(c)) : [];
-      waiting = again.length > 0;
+      waiting = again.length > 0 && !sendsAgain;
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
+      if (!again.length && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
       throw err;
     } finally {
       if (isAccountNow(account)) sending = null;
@@ -320,6 +323,11 @@ export function saveSoon(change) {
   keeping.add(change);
   record(change);
   sendSave().catch(() => {});
+}
+
+export function sendKept() {
+  if (sending) sendsAgain = true;
+  else sendSave().catch(() => {});
 }
 
 const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;

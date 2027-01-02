@@ -186,8 +186,8 @@ test('Enter on the saved link imports nothing until it is changed', async () => 
   clipboard(async () => LINK);
   await timetable({ trips: [LESSON], share: LINK });
   await click(change());
-  const enter = async () => {
-    $('#share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const enter = async (init = {}) => {
+    $('#share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
     await settle(10);
   };
   await enter();
@@ -195,6 +195,9 @@ test('Enter on the saved link imports nothing until it is changed', async () => 
   $('#share').value = `${LINK}&MA1521=LEC:1`;
   $('#share').dispatchEvent(new Event('input', { bubbles: true }));
   await settle(3);
+  await enter({ isComposing: true });
+  await enter({ keyCode: 229 });
+  assert.equal(imports(), 0, 'Enter still belongs to a Chinese keyboard');
   await enter();
   assert.equal(imports(), 1);
 });

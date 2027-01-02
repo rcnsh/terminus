@@ -81,6 +81,29 @@ extension TokenStoreTests {
         #expect(app.notSaved == nil)
     }
 
+    @MainActor @Test(arguments: [false, true]) func aHomeStillBeingSavedWhenSetupMovesOnIsSentOnceMore(_ finishes: Bool) async throws {
+        let app = await launched(holding: [])
+        defer { quit(app) }
+        let account = ProfileAccount(["seen": ["onboarding"]], breaking: [1], holding: true)
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
+        let setup = SetupModel(
+            profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+        setup.setFirstHomeStop("KR-MRT")
+        await until { account.waiting == 1 }
+        var finished: Task<Void, Never>?
+        if finishes {
+            finished = Task { await setup.finish(with: app) }
+            try await Task.sleep(for: .milliseconds(50))
+        } else {
+            setup.sendNow()
+        }
+        account.release()
+        await finished?.value
+        await until { !setup.saving }
+        #expect(account.puts.count == 2 && ProfileDoc(account.profile).homeStops == ["KR-MRT"])
+        #expect(setup.saveState == nil && app.notSaved == nil)
+    }
+
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {
         let app = signedOut()
         defer { quit(app) }

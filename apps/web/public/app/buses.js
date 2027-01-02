@@ -14,7 +14,7 @@ import {
   useStore,
   widthOf,
 } from '/assets/ui.js';
-import { clock, dropTiming, endTiming, hour12, send, serverNow, signedOut, t } from '/account/dom.js';
+import { clock, dropTiming, endTiming, hour12, isComposing, send, serverNow, signedOut, t } from '/account/dom.js';
 import { campus, loadCampus, profile, reloadProfile, togglePin } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
 import { Band, Celestial, Horizon } from '/account/sky.js';
@@ -791,6 +791,7 @@ function FindWide() {
         enterkeyhint="search"
         onInput=${(e) => findText.set(e.currentTarget.value)}
         onKeyDown=${(e) => {
+          if (isComposing(e)) return;
           if (e.key === 'Escape') findText.set('');
           if (e.key === 'Enter') document.querySelector('#bt-results .bt-result')?.click();
         }}

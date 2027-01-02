@@ -12,6 +12,7 @@ final class ProfileAccount: @unchecked Sendable {
         var puts: [(body: [String: Any], match: String?)] = []
         var gets = 0
         var refuse: Set<Int> = []
+        var breaking: Set<Int> = []
         var losing: ProfileLoss?
         var saveFails: (error: any Error, kept: Bool, from: Int)?
         var readFails: (any Error)?
@@ -31,8 +32,8 @@ final class ProfileAccount: @unchecked Sendable {
     private let lock = NSLock()
     private var state: State
 
-    init(_ profile: [String: Any] = ProfileAccount.start, refusing: Set<Int> = [], holding: Bool = false) {
-        state = State(profile: profile, refuse: refusing, holding: holding)
+    init(_ profile: [String: Any] = ProfileAccount.start, refusing: Set<Int> = [], breaking: Set<Int> = [], holding: Bool = false) {
+        state = State(profile: profile, refuse: refusing, breaking: breaking, holding: holding)
     }
 
     private func locked<T>(_ f: (inout State) throws -> T) rethrows -> T {
@@ -42,6 +43,7 @@ final class ProfileAccount: @unchecked Sendable {
     }
 
     var profile: [String: Any] { locked { $0.profile } }
+    var waiting: Int { locked { $0.held.count } }
     var tag: String { locked { $0.tag } }
     var puts: [(body: [String: Any], match: String?)] { locked { $0.puts } }
     var gets: Int { locked { $0.gets } }
@@ -121,6 +123,7 @@ final class ProfileAccount: @unchecked Sendable {
         }
         return try locked { s in
             if s.refuse.contains(n) { throw ApiError(status: 400, message: "Broken.") }
+            if s.breaking.contains(n) { throw ApiError(status: 500, message: "Broken.") }
             if !s.elsewhere.isEmpty {
                 s.elsewhere.removeFirst()(&s.profile)
                 s.version += 1
@@ -666,12 +669,86 @@ private func favourites(_ n: Int) -> [[String: Any]] {
 
     @Test func aFailedEditTheAppKeepsStaysShownAndIsSentAgain() async {
         let rider = Rider(ProfileAccount(refusing: [1]))
-        rider.saver.keepsFailedEdits = { _ in true }
+        rider.saver.keeps = { .everything }
         await rider.saved { $0.walkPace = "fast" }
         #expect(rider.heard == [.failed("Broken.")] && rider.doc.walkPace == "fast" && rider.saver.saving && !rider.saver.hasLost)
         rider.saver.resume()
         await rider.saver.flush()
         #expect(rider.kept.walkPace == "fast" && !rider.saver.saving)
+    }
+
+    private func choosing(
+        breaking: Set<Int>, keeps: ProfileSaver.Keeps = .whatMayWorkLater, _ during: (Rider) -> Void
+    ) async -> Rider {
+        let rider = Rider(ProfileAccount(breaking: breaking, holding: true), wait: .seconds(600))
+        rider.saver.keeps = { keeps }
+        rider.tap { $0.setHomeStops(["KR-MRT"]) }
+        await until { rider.account.waiting == 1 }
+        during(rider)
+        rider.account.release()
+        await rider.saver.flush()
+        return rider
+    }
+
+    private func homes(_ rider: Rider) -> [[String]] { rider.account.puts.map { ProfileDoc($0.body).homeStops } }
+
+    @Test func aPressBeforeTheSaveFailsSendsItOnceMoreAndSaysNothing() async {
+        let rider = await choosing(breaking: [1]) { $0.saver.sendNow() }
+        #expect(homes(rider) == [["KR-MRT"], ["KR-MRT"]])
+        #expect(rider.heard == saved && rider.kept.homeStops == ["KR-MRT"] && !rider.saver.saving)
+    }
+
+    @Test func theSecondFailureIsSaidAndWaitsForTheNextPress() async {
+        let rider = await choosing(breaking: [1, 2, 3]) {
+            $0.saver.sendNow()
+            $0.saver.sendNow()
+        }
+        #expect(rider.account.puts.count == 2 && rider.heard == [.failed("Broken.")])
+        #expect(rider.doc.homeStops == ["KR-MRT"] && rider.saver.saving && !rider.saver.hasLost)
+        rider.saver.sendNow()
+        await rider.saver.flush()
+        #expect(rider.account.puts.count == 3, "a press that starts the save is not one made during it")
+        rider.saver.sendNow()
+        await rider.saver.flush()
+        #expect(rider.account.puts.count == 4 && rider.kept.homeStops == ["KR-MRT"] && !rider.saver.saving)
+    }
+
+    @Test(arguments: [ProfileSaver.Change.whole, .partOfRun]) func aNewerStopIsSentWhenTheFirstFails(_ kind: ProfileSaver.Change) async {
+        let rider = await choosing(breaking: [1]) { $0.saver.edit(as: kind) { $0.setHomeStops(["PGP"]) } }
+        #expect(homes(rider) == [["KR-MRT"], ["PGP"]])
+        #expect(rider.heard == saved && rider.kept.homeStops == ["PGP"] && !rider.saver.saving)
+    }
+
+    @Test(arguments: [false, true]) func aPressInSetupCountsThoughSetupIsOverWhenTheSaveFails(_ failsAgain: Bool) async {
+        let rider = await choosing(breaking: failsAgain ? [1, 2] : [1]) {
+            $0.saver.sendNow()
+            $0.saver.keeps = { .nothing }
+        }
+        #expect(homes(rider) == [["KR-MRT"], ["KR-MRT"]] && !rider.saver.saving)
+        #expect(rider.heard == (failsAgain ? [.failed("Broken.")] : saved))
+        #expect(rider.doc.homeStops == (failsAgain ? [] : ["KR-MRT"]) && rider.saver.hasLost == failsAgain)
+    }
+
+    @Test func aPressNeverRepeatsWhatTheServerWillNotTake() async {
+        for keeps in [ProfileSaver.Keeps.whatMayWorkLater, .everything] {
+            let rider = await choosing(breaking: [], keeps: keeps) {
+                $0.account.failSaves(broken(400), kept: false)
+                $0.saver.sendNow()
+            }
+            #expect(rider.account.puts.count == 1 && rider.heard == [.failed("Broken.")])
+            #expect(rider.doc.homeStops == (keeps == .everything ? ["KR-MRT"] : []))
+        }
+    }
+
+    @Test func aPressSendsNothingAgainOnceSignedOutOrForAnotherAccount() async throws {
+        for token in [nil, "another"] {
+            let rider = await choosing(breaking: [1]) {
+                $0.saver.sendNow()
+                $0.token = token
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(rider.account.puts.count == 1 && rider.heard.isEmpty)
+        }
     }
 
     @Test func aClassTheServerSortedAndTidiedIsSavedThoughTheReplyWasLost() async {

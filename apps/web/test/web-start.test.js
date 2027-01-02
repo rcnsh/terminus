@@ -1410,6 +1410,31 @@ test('a home chosen and left without Continue is saved once', async () => {
   assert.equal(s.puts().length, 1, 'a saved choice is not sent again');
 });
 
+const notSaved = async (s, put) => {
+  await put.answer({ error: 'broken' }, 500);
+  await s.reads().at(-1).answer(MADE.profile, 200, { etag: '"0"' });
+};
+for (const way of ['Continue', 'Back'])
+  test(`${way} on a later step, before the home's save fails, sends it once more`, async () => {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    await s.next();
+    await notSaved(s, s.puts()[0]);
+    assert.equal(s.puts().length, 2, 'Continue on the first step counts too');
+    await s.click(s.$(way === 'Back' ? '.ob-back' : '.ob-next'));
+    await notSaved(s, s.puts()[1]);
+    assert.equal(s.puts().length, 3);
+    assert.equal(s.puts()[2].body.home.residence, 'PGP');
+    await notSaved(s, s.puts()[2]);
+    assert.equal(s.puts().length, 3, 'nothing pressed since');
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 4, 'the next press sends it');
+    await saved(s.puts()[3]);
+  });
+
 test('a walk time alone is not setup to resume, before a reload or after', async () => {
   const s = await openAccount();
   await s.tapStart();

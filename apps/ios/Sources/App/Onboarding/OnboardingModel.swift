@@ -149,8 +149,9 @@ final class OnboardingModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver { [weak self] in self?.stillIn == true ? self?.account : nil }
-        s.keepsFailedEdits = { [weak self] in
-            AppModel.shared.starting === self && (AppModel.shared.setupPaused || ProfileWire.mayWorkLater($0))
+        s.keeps = { [weak self] in
+            guard AppModel.shared.starting === self else { return .nothing }
+            return AppModel.shared.setupPaused ? .everything : .whatMayWorkLater
         }
         s.tell = { [weak self] in self?.heard($0) }
         return s
@@ -226,7 +227,6 @@ final class OnboardingModel {
         guard !finishing, step + 1 < Self.steps else { return }
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
-        saver.resume()
         forward = true
         moved = true
         taps.stepChanged()
@@ -271,6 +271,7 @@ final class OnboardingModel {
             saysInTheApp = true
             let onlySeen = !saver.saving
             markSeen()
+            saver.sendNow()
             let saves = Task { await saver.flush() }
             guard onlySeen else {
                 app.setupDone(

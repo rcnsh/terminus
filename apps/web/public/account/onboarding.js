@@ -28,6 +28,7 @@ import {
   residencesByName,
   saveNow,
   saveSoon,
+  sendKept,
   stopName,
   toast,
 } from './profile.js';
@@ -238,6 +239,7 @@ export function Onboarding({
 
   const saveHomeOnBack = () => {
     if (draft && pendingHome.current) saveSoon(pendingHome.current);
+    else sendKept();
   };
 
   const go = (to, d) => {
@@ -277,6 +279,7 @@ export function Onboarding({
     pendingHome,
     next: async (work) => {
       if (work) await work();
+      else sendKept();
       if (ending.current || !nav.isShown()) return;
       if (n + 1 >= STEPS.length) return finish('last');
       pushStep(n + 1);

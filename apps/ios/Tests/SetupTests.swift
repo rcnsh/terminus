@@ -107,6 +107,45 @@ private let save = "PUT /api/me/profile"
         XCTAssertEqual(setup.homeStops, ["PGP"])
     }
 
+    private func choosingAHome(then press: (OnboardingModel) -> Void) async -> OnboardingModel {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.hold(save)
+        FakeServer.reply(save, .init(status: 503))
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("the home is out") { FakeServer.waiting(save) == 1 }
+        press(setup)
+        FakeServer.release(save, nth: 0)
+        await FakeServer.until("sent once more") { FakeServer.waiting(save) == 1 && FakeServer.asked(save).count == 2 }
+        XCTAssertEqual((sent(1)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+        XCTAssertNil(setup.message)
+        return setup
+    }
+
+    func testContinueOrBackBeforeTheSaveFailsSendsTheHomeOnceMore() async {
+        for press in [{ $0.next() }, { $0.back() }] as [(OnboardingModel) -> Void] {
+            let setup = await choosingAHome(then: press)
+            FakeServer.release(save)
+            await FakeServer.until("the second failure is said") { setup.message != nil }
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(FakeServer.asked(save).count, 2)
+            XCTAssertEqual(setup.homeStops, ["PGP"])
+            app.clearLocal()
+        }
+    }
+
+    func testFinishingBeforeTheSaveFailsSendsTheHomeOnceMoreWithTheMark() async {
+        _ = await choosingAHome { $0.finish() }
+        XCTAssertFalse(app.inSetup)
+        XCTAssertEqual(sent(1)["seen"] as? [String], ["onboarding"])
+        XCTAssertNil(app.note)
+        FakeServer.release(save)
+        await FakeServer.until("the second failure is said on Now") { app.note != nil }
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertEqual(FakeServer.asked(save).count, 2)
+    }
+
     func testAChoiceRefusedDuringSetupDoesNotHoldUpTheMarkThatItIsDone() async {
         let setup = start()
         await FakeServer.quiet(for: 0.6)

@@ -41,6 +41,7 @@ internal class ProfileSaver(
     private var owner: String? = null
     private val pending = mutableListOf<ProfileChange>()
     private var sent = emptyList<ProfileChange>()
+    private var sendsAgain = false
 
     var held = false
 
@@ -55,6 +56,7 @@ internal class ProfileSaver(
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
+        askAgain()
         events.shown(next)
         if (!inARun) return flush()
         timer?.cancel()
@@ -80,6 +82,15 @@ internal class ProfileSaver(
         confirmed = doc
         this.version = version
         return withPending(doc)
+    }
+
+    fun press() {
+        askAgain()
+        flush()
+    }
+
+    private fun askAgain() {
+        if (sending != null && keepsFailed()) sendsAgain = true
     }
 
     fun flush() {
@@ -124,6 +135,7 @@ internal class ProfileSaver(
         val changes = pending.toList()
         pending.clear()
         sent = changes
+        sendsAgain = false
         val from = version
         events.sent()
         sending = saves.launch {
@@ -149,11 +161,12 @@ internal class ProfileSaver(
                     confirmed = ProfileDoc(it.json)
                     version = it.version
                 }
-                val keeps = keepsFailed() && mayWorkLater(e)
+                val again = sendsAgain && mayWorkLater(e)
+                val keeps = again || (keepsFailed() && mayWorkLater(e))
                 if (keeps) pending.addAll(0, changes)
-                events.refused(e, to)
+                if (!again) events.refused(e, to)
                 events.shown(withPending(confirmed ?: return@launch))
-                if (timer == null && !keeps) send()
+                if (timer == null && (again || !keeps)) send()
             }
         }
     }

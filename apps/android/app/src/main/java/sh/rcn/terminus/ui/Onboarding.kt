@@ -210,9 +210,9 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         }
         val next: () -> Unit = {
             main.forgetPairError()
-            account.saveNow()
             if (step + 1 >= STEPS) leave(Leaving.LAST_BUTTON)
             else {
+                account.saveNow()
                 go(step + 1)
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
             }

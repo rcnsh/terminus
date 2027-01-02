@@ -59,7 +59,7 @@ final class SetupModel {
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver(wire: wire) { [weak self] in self?.accountToken() }
         s.tell = { [weak self] in self?.heard($0) }
-        s.keepsFailedEdits = { [weak self] in self?.keepsFailedEdits == true && ProfileWire.mayWorkLater($0) }
+        s.keeps = { [weak self] in self?.keepsFailedEdits == true ? .whatMayWorkLater : .nothing }
         return s
     }()
 
@@ -374,10 +374,7 @@ final class SetupModel {
         }
     }
 
-    func sendNow() {
-        saver.sendNow()
-        saver.resume()
-    }
+    func sendNow() { saver.sendNow() }
 
     func flush() async { await saver.flush() }
 
@@ -487,8 +484,8 @@ final class SetupModel {
 
     func finish(with app: AppModel) async {
         let mine = session()
-        keepsFailedEdits = false
         sendNow()
+        keepsFailedEdits = false
         var notSaved = saveState?.failure
         if saving {
             await flush()
