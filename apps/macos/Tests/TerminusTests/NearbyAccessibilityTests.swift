@@ -139,6 +139,8 @@ struct NearbyAccessibilityTests {
             #expect(evening.contains { $0.hasPrefix("Bus \(svc), ") && $0.hasSuffix("No live times") }, "\(evening)")
         }
         #expect(try await popover([later], available: true, nil).contains("Nothing due"), "an older server sends no start times")
+        let night = try await popover([later], available: true, starts())
+        #expect(!night.contains("Nothing due") && night.contains { $0.hasPrefix("Bus R1, ") }, "\(night)")
 
         let stop = MapStop(code: "UTOWN", name: "UTown", lat: 1.3, lon: 103.77, services: ["R1"])
         let map = MapModel()

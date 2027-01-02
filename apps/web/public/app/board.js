@@ -138,7 +138,6 @@ function look(r, cls, chevron, picked) {
 }
 
 const COUNTED_FROM_MS = 30_000;
-const OLD_MS = COUNTED_FROM_MS;
 const isNewDay = (got, now) => sgtDate(got) < sgtDate(now);
 export const hasPassed = (at, now) => Date.parse(at) <= now;
 
@@ -147,31 +146,31 @@ export function stoppedOn(x, got, now) {
   return { ...x, stopped: x.resumesAt && sgtDate(Date.parse(x.resumesAt)) === sgtDate(now) ? 'notYet' : 'noService' };
 }
 
-export function aged(r, got, now, oldMs = OLD_MS) {
+export function aged(r, got, now, oldMs = COUNTED_FROM_MS) {
   const isOld = now - got > oldMs;
+  const noTime = isOld ? 'unknown' : 'scheduled';
   if (r?.running === false) {
     if (!hasPassed(r.resumesAt, now)) return stoppedOn(r, got, now);
-    return { ...r, running: true, quality: isOld ? 'unknown' : 'scheduled' };
+    return { ...r, running: true, quality: noTime };
   }
   if (!r || (!isOld && (now - got <= COUNTED_FROM_MS || r.etaS == null))) return r;
   const s = (now - got) / 1000;
-  const on = (x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(isOld && x.quality === 'live' ? { quality: 'stale' } : {}) });
+  const on = (x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(isOld && x.quality === 'live' && { quality: 'stale' }) });
   const later = r.later?.map(on).filter((x) => x.etaS > 0);
-  const counted = { ...r, old: isOld, eta: null, laterText: null, later };
+  const row = { ...on(r), old: isOld, laterText: null, later };
   const goesWhileLive = r.quality === 'live' && oldMs > COUNTED_FROM_MS && r.etaS * 1000 <= oldMs;
-  if (r.etaS != null && r.etaS - s > (goesWhileLive ? 0 : -60))
-    return { ...counted, etaS: Math.max(0, r.etaS - s), quality: on(r).quality };
+  if (r.etaS != null && row.etaS > (goesWhileLive ? 0 : -60)) return { ...row, etaS: Math.max(0, row.etaS) };
   const next = later?.shift();
-  return { ...counted, etaS: next?.etaS ?? null, quality: next?.quality ?? (isOld ? 'unknown' : 'scheduled'), crowd: null, ends: false };
+  return { ...row, etaS: next?.etaS ?? null, quality: next?.quality ?? noTime, crowd: null, ends: false };
 }
 
 const startsAt = (r) => Date.parse(r.resumesAt) || Number.MAX_SAFE_INTEGER;
-const isStopped = (r, now) => r.running === false && !(Date.parse(r.resumesAt) <= now);
+const isStopped = (r, now) => r.running === false && !hasPassed(r.resumesAt, now);
 
 export function splitBoard(board, now) {
-  const due = board.filter((r) => !isStopped(r, now));
+  const starts = (r) => (r.running === false ? { ...r, running: true, quality: 'scheduled' } : r);
   return {
-    running: due.map((r) => (r.running === false ? { ...r, running: true, quality: 'scheduled' } : r)),
+    running: board.filter((r) => !isStopped(r, now)).map(starts),
     stopped: board.filter((r) => isStopped(r, now)).sort((a, b) => startsAt(a) - startsAt(b)),
   };
 }
@@ -208,7 +207,7 @@ export function Starts({ starts, rows, now, alone, onPick, picked }) {
   const id = useId();
   const words = starts?.words.findLast((w) => Date.parse(w.from) <= now) ?? starts?.words[0];
   if (!rows.length || !words) return null;
-  const dayOf = (r) => words.days.find(({ until }) => !until || (r.resumesAt && Date.parse(r.resumesAt) < Date.parse(until)));
+  const dayOf = (r) => words.days.find(({ until }) => !until || Date.parse(r.resumesAt) < Date.parse(until));
   const shown = alone || open;
   return html`
     ${starts.note && html`<p class="st-note">${starts.note}</p>`}
