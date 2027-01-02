@@ -185,18 +185,25 @@ class TodayOrderTest {
 
     @Test
     fun theCardAfterAPressOrAnUndoSaysArrivedBeforeTheNextList() {
-        for (isUndo in listOf(false, true)) {
+        val presses =
+            mapOf<String, (RealPhone) -> Unit>(
+                "a class taken off" to { it.vm.signal(CardAction("skipped", "Skip", KEYS[1])) },
+                "a card's Undo" to { it.vm.signal(CardAction("reset", "Undo", KEYS[1])) },
+                "a row's Undo" to
+                    {
+                        it.remove(KEYS[1])
+                        it.answerAll()
+                        it.undo()
+                    },
+            )
+        for ((name, press) in presses) {
             val p = RealPhone()
-            if (isUndo) {
-                p.remove(KEYS[1])
-                p.answerAll()
-                p.undo()
-            } else p.vm.signal(CardAction("skipped", "Skip", KEYS[1]))
+            press(p)
             Net.settle()
-            assertEquals("undo: $isUndo", leaves, row(p).line)
+            assertEquals(name, leaves, row(p).line)
             p.signals().last().gets(p, card(p, "arrived"))
-            assertEquals("undo: $isUndo", text, row(p).line)
-            assertTrue(row(p).arrived)
+            assertEquals(name, text, row(p).line)
+            assertTrue(name, row(p).arrived)
             close(p.vm)
         }
     }
