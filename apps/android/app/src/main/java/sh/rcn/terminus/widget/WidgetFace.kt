@@ -36,6 +36,7 @@ internal data class Face(
     val isUpdating: Boolean = false,
     val headSaysIt: Boolean = false,
     val short: String? = null,
+    val isOldTrip: Boolean = false,
 ) {
     val isNoted: Boolean
         get() = notes.isNotEmpty() && !headSaysIt
@@ -56,9 +57,6 @@ internal data class Face(
             heading,
             headline,
             leg?.let { listOfNotNull(bus, it.text).joinToString(comma).replace(" → ", comma) },
-            sub.takeIf { !isNoted || !journeyLeads(this) },
-            pill?.text,
-            tile?.let { listOfNotNull(it.label, it.title, it.where).joinToString(comma) },
             notes.firstOrNull()?.takeIf { isNoted }?.trimEnd('…'),
         )
     }
@@ -185,6 +183,7 @@ internal data class Face(
                         Leg(it.svc, it.color, it.paid, if (leaveBy != null) "$from $due" else from, dim = true)
                     },
                 short = due.takeIf { leaveBy == null },
+                isOldTrip = true,
             )
         }
 

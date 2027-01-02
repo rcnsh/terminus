@@ -35,6 +35,7 @@ import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.WidgetShape
 import sh.rcn.terminus.widget.badgeText
 import sh.rcn.terminus.widget.holdsWrapped
+import sh.rcn.terminus.widget.spokenTrip
 
 class NextBusEveryAnswerTest {
     private class Sized(private val scale: Float) : ContextWrapper(App()) {
@@ -255,36 +256,71 @@ class NextBusEveryAnswerTest {
         assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
     }
 
+    private fun heard(a: NextAnswer, now: Long, error: String? = null) = spokenTrip(face(a, now, error), true, a, error, now, ::clock)
+
     @Test
-    fun whatIsHeardIsWhatIsSeen() = inEveryLanguage { words, answers ->
+    fun anOldTripIsHeardAsItIsSeenOnEveryWidget() = inEveryLanguage { words, answers ->
         val wrong = mutableListOf<String>()
+        var trips = 0
         for ((name, a) in answers) {
-            val stale = a.card!!.staleAtMs!!
-            val states =
-                listOf(null, UPDATING, L.s(R.string.offline)).map { face(a, stale - 1, it) } +
-                    a.whenOld().map { face(a, it) } +
-                    face(a, stale, UPDATING)
-            for (f in states) {
-                val heard = f.spoken()
-                val seen =
-                    sizes.filter { WidgetShape.of(it.first, it.second) != WidgetShape.DAY }.associateWith { (w, h) -> drawn(f, a, w, h) }
-                val all = seen.values.flatMap { it.words }.joinToString(" ")
+            val moments = a.whenOld().flatMap { now -> listOf(null, UPDATING, L.s(R.string.offline)).map { now to it } }
+            for ((now, error) in moments) {
+                val f = face(a, now, error)
+                if (!f.isOldTrip) continue
+                trips++
+                val heard = heard(a, now, error)
+                val all = sizes.flatMap { (w, h) -> drawn(f, a, w, h).words }.joinToString(" ")
                 fun times(text: String) = time.findAll(text).map { it.value }.toSet()
                 val at = "$name, ${f.notes}, $words"
                 if (times(heard) != times(all)) wrong += "$at: heard ${times(heard)}, seen ${times(all)}"
-                val services =
-                    listOfNotNull(a.card.journey?.bus?.svc, a.card.ride?.svc, a.title.substringBefore(" · ").takeIf { " · " in a.title })
+                val services = listOfNotNull(a.card!!.journey?.bus?.svc, a.title.substringBefore(" · ").takeIf { " · " in a.title })
                 for (svc in services.distinct()) {
                     fun names(text: String) = Regex("(?<![A-Za-z0-9])${Regex.escape(svc)}(?![A-Za-z0-9])").containsMatchIn(text)
                     if (names(heard) != names(all)) wrong += "$at: $svc heard ${names(heard)}, seen ${names(all)}: $heard"
                 }
-                f.notes.firstOrNull()?.let {
-                    if (Spoken.spell(it.trimEnd('…').replace(" · ", L.s(R.string.clause_sep))) !in heard) wrong += "$at: $heard"
-                }
+                if (Spoken.spell(f.notes.first().trimEnd('…').replace(" · ", L.s(R.string.clause_sep))) !in heard) wrong += "$at: $heard"
                 if ("…" in heard || "→" in heard) wrong += "$at: $heard"
             }
         }
         assertEquals("${wrong.size} differ", "", wrong.take(20).joinToString("\n"))
+        assertTrue("$trips", trips > 100)
+    }
+
+    @Test
+    fun aTripThatIsNotOldIsHeardInFullWithItsNote() = inEveryLanguage { words, answers ->
+        val stop = L.s(R.string.sentence_sep)
+        for ((name, a) in answers) {
+            val now = a.card!!.staleAtMs!! - 1
+            val said = Spoken.summary(true, a, null, now, clock = ::clock)
+            assertEquals("$name, $words", said, heard(a, now))
+            for (error in listOf(UPDATING, L.s(R.string.offline), L.s(R.string.unexpected_answer))) {
+                val note = face(a, now, error).notes.first().trimEnd('…', '.', '。')
+                assertEquals("$name, $words", said.trimEnd('.', '。') + stop + note + stop.trimEnd(), heard(a, now, error))
+            }
+        }
+    }
+
+    @Test
+    fun theChangeTheWalkTheRoadToCrossAndTheCrowdingAreHeard() {
+        val sentences =
+            mapOf(
+                "change-class" to
+                    ("Catch the 09:23 K at PGP, change at Kent Vale to P, arrive 09:55" to "在 PGP 搭 09:23 的 K，在 Kent Vale 换乘 P，09:55 到达"),
+                "class-walk" to ("Leave by 09:53. Walk there, arrive 09:57" to "09:53 前出发。走过去，09:57 到达"),
+                "cross-road" to ("Opp KR MRT, cross the road, COM 3" to "Opp KR MRT，过马路"),
+                "missed" to ("Missed it. Here's the next way there. " to "错过了。还可以这样去。"),
+                "evening-home" to ("walking 15 min, crowding: high" to "步行要 15 分钟，拥挤程度：高"),
+                "assumed-riding" to ("Estimated time" to "估计时间"),
+            )
+        for ((words, folder) in languages) {
+            TestStrings.install(words)
+            val all = answers(folder) { it }
+            for ((name, said) in sentences) for (error in listOf(null, UPDATING, L.s(R.string.offline))) {
+                val a = all.getValue(name)
+                val heard = heard(a, a.card!!.staleAtMs!! - 1, error)
+                assertTrue("$name, $error: $heard", (if (folder.isEmpty()) said.first else said.second) in heard)
+            }
+        }
     }
 
     @Test

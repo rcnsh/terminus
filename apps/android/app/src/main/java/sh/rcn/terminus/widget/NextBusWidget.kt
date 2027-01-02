@@ -134,6 +134,8 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val h = size.height.value
         val shape = WidgetShape.of(w, h)
         val look = WidgetLook.now(ctx)
+        val localClock = LocalClock.current
+        val clock = { ms: Long -> localClock(ctx, ms) }
 
         val now0 = System.currentTimeMillis()
         val chipsWanted = paired && WidgetModes.rowWanted(shape, large)
@@ -166,7 +168,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                     is Tap.Stop -> MainActivity.intentFor(ctx, to = t.code, label = t.label)
                 }
             )
-        val face = Face.of(paired, mode, answer, frame.error, frame.offline, ServerClock.now()) { clock(ctx, it) }
+        val face = Face.of(paired, mode, answer, frame.error, frame.offline, ServerClock.now(), clock)
         val scene =
             Scene(
                 look = look,
@@ -184,9 +186,9 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val spoken =
             when {
                 mode == Mode.Nearby -> nearbySpoken(ctx, board(chosen.page), now0)
-                !paired || (answer == null && frame.offline == null) ->
-                    Spoken.summary(paired, null, frame.error, ServerClock.now()) { clock(ctx, it) }
-                else -> face.spoken()
+                frame.offline != null ->
+                    OfflineDay.lines(frame.offline, clock).let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
+                else -> spokenTrip(face, paired, answer, frame.error, ServerClock.now(), clock)
             }
         Box(
             modifier =
@@ -252,6 +254,12 @@ internal fun chipAction(ctx: Context, mode: Mode, appWidgetId: Int): Action =
     } else {
         actionRunCallback<ModeAction>(actionParametersOf(ModeAction.MODE_ID to mode.id, ModeAction.MODE_LABEL_PARAM to mode.label))
     }
+
+internal fun spokenTrip(face: Face, paired: Boolean, answer: NextAnswer?, error: String?, now: Long, clock: (Long) -> String): String {
+    if (face.isOldTrip) return face.spoken()
+    val said = Spoken.summary(paired, answer, error, now, clock = clock)
+    return if (face.isUpdating) Spoken.sentences(said, face.notes.first().trimEnd('…')) else said
+}
 
 internal class Latest<K, V : Any> {
     private var key: K? = null

@@ -32,10 +32,13 @@ import androidx.glance.semantics.SemanticsProperties
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.EmittableText
 import androidx.glance.unit.ColorProvider
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.EmptyCoroutineContext
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.widget.BaseWidget
+import sh.rcn.terminus.widget.LocalClock
 import sh.rcn.terminus.widget.LocalHasSky
 import sh.rcn.terminus.widget.LocalTextRoom
 import sh.rcn.terminus.widget.NearbyWidget
@@ -68,6 +71,7 @@ internal fun drawnBy(phone: Context, font: Float, widget: @Composable () -> Unit
             LocalContext provides phone,
             LocalTextRoom provides estimatedRoom(font),
             LocalHasSky provides false,
+            LocalClock provides { _, ms -> "%tR".format(Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Singapore"))) },
             content = widget,
         )
     }

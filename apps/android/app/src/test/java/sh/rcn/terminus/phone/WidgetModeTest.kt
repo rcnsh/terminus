@@ -8,6 +8,7 @@ import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import java.io.File
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyShared
 import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.NearbyWidget
+import sh.rcn.terminus.widget.NextBusWidget
 import sh.rcn.terminus.widget.PlacesWidget
 import sh.rcn.terminus.widget.RefreshReceiver
 import sh.rcn.terminus.widget.Refresher
@@ -658,6 +660,22 @@ class WidgetModeTest {
                 for (text in listOf(drawn.words.joinToString(), drawn.spoken!!)) assertTrue("${mode.id}: $text", "No buses today" in text)
                 assertFalse("${calm.words}", calm.words.any { "No buses today" in it })
             }
+        }
+    }
+
+    @Test
+    fun aPlanForTheDayShownOfflineIsHeard() = widget {
+        HomeScreen(app, NextBusWidget() to id).use {
+            val moment = Regex("2026-08-[\\dT:.-]+Z")
+            val now = System.currentTimeMillis()
+            val later = now + 3_600_000 - Instant.parse(ROWS.first().getString("startsAt")).toEpochMilli()
+            val day = moment.replace(Server().list().toString()) { Instant.parse(it.value).plusMillis(later).toString() }
+            Store(app).saveDay(JSONObject(day), 1, now, "A", "en", null)
+            Store(app).refreshFailed(now, "A", "Offline")
+            val drawn = runBlocking { draw(id) }
+            val title = Store(app).lastDay()!!.first.items.first().title
+            assertTrue("${drawn.words}", drawn.words.any { title in it })
+            assertTrue("${drawn.spoken}", drawn.spoken!!.startsWith("Offline. ") && title in drawn.spoken)
         }
     }
 

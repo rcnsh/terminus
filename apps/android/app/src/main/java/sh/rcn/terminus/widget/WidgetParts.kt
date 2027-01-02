@@ -1,5 +1,6 @@
 package sh.rcn.terminus.widget
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -36,6 +37,8 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 
 internal val LocalHasSky = staticCompositionLocalOf { true }
+
+internal val LocalClock = staticCompositionLocalOf<(Context, Long) -> String> { ::clock }
 
 @Composable
 internal fun SkyImage(height: Dp, draw: () -> Bitmap) {
