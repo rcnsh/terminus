@@ -484,7 +484,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     var walkS: Int?
     let available: Bool
     var board: [BoardRow]
-    let starts: Starts?
+    var starts: Starts?
     var id: String { stop.code }
 
     enum CodingKeys: String, CodingKey { case stop, walkS, available, board, starts }

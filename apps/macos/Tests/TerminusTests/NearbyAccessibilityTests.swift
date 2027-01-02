@@ -104,6 +104,69 @@ struct NearbyAccessibilityTests {
         #expect(!tree(card, width: 320).contains { $0.text == "No buses due" })
     }
 
+    private func starts(_ note: String? = nil) -> Starts {
+        let days = [Starts.Day(label: "Tomorrow", until: nil)]
+        return Starts(
+            heading: "Service starts", words: [.init(from: .distantPast, title: "1 service starts later", days: days)], note: note)
+    }
+    private let later = BoardRow(svc: "R1", etaS: nil, quality: "unknown", runs: false, resumesAt: "2126-08-27T23:15:00.000Z")
+
+    @Test func aStartListSaysWhatItLacksAndWhetherItIsOpen() throws {
+        let list = StartsList(starts: starts("No live data for some services"), rows: [later], now: .now, alone: false) { Text($0.svc) }
+        func more(_ open: Bool) throws -> Element {
+            let all = tree(list.environment(\.startsOpen, open), width: 320)
+            #expect(all.contains { $0.text == "No live data for some services" })
+            #expect(all.contains { $0.label.hasPrefix("Bus R1, ") } == open)
+            return try #require(all.first { $0.label == "1 service starts later" })
+        }
+        #expect(try more(false).value == "Collapsed")
+        #expect(try more(true).value == "Expanded")
+    }
+
+    @Test func withTheFeedDownEveryServiceIsStillListed() throws {
+        let running = ["D1", "D2"].map { BoardRow(svc: $0, etaS: nil, quality: "unknown", runs: true) }
+        func popover(_ board: [BoardRow], available: Bool, _ starts: Starts?) throws -> [String] {
+            let json = #"{"stop":{"code":"UTOWN","name":"UTown"},"available":\#(available),"board":[]}"#
+            var stop = try JSONDecoder().decode(NearbyStop.self, from: Data(json.utf8))
+            (stop.board, stop.starts) = (board, starts)
+            return tree(NearbyList(stops: [stop], got: nil), width: 336).map(\.text)
+        }
+        let evening = try popover(running + [later], available: false, starts())
+        #expect(evening.contains("No live data") && evening.contains("1 service starts later"), "\(evening)")
+        for svc in ["D1", "D2"] {
+            #expect(evening.contains { $0.hasPrefix("Bus \(svc), ") && $0.hasSuffix("No live times") }, "\(evening)")
+        }
+        #expect(try popover([later], available: true, nil).contains("Nothing due"), "an older server sends no start times")
+
+        let stop = MapStop(code: "UTOWN", name: "UTown", lat: 1.3, lon: 103.77, services: ["R1"])
+        let map = MapModel()
+        map.board = StopBoard(available: false, rows: [later], starts: starts())
+        let card = StopCard(
+            stop: stop, map: map, campus: CampusMap(stops: [stop], routes: [:], core: ["UTOWN"]), app: AppModel(snapshot: true))
+        let said = tree(card, width: 320).map(\.text)
+        #expect(said.contains("No times right now") && said.contains { $0.hasPrefix("Bus R1, ") }, "\(said)")
+    }
+
+    @Test func aBusThatEndsHereSaysSoUntilItHasGone() throws {
+        let ending = BoardRow(
+            svc: "D2", etaS: 120, quality: "live", later: [.init(etaS: 900, quality: "live", eta: "15 min")], eta: "2 min", dest: "to PGP",
+            destPlace: "PGP", ends: true)
+        let got = Date.now
+        #expect(NearbyBoard.dest(ending.aged(got: got, now: got.addingTimeInterval(90))).lead == "Ends here")
+        #expect(NearbyBoard.dest(ending.aged(got: got, now: got.addingTimeInterval(300))).place == "PGP", "the next one goes on")
+        func image(_ row: BoardRow) throws -> Data {
+            let stop = MapStop(code: "UTOWN", name: "UTown", lat: 1.3, lon: 103.77, services: ["D2"])
+            let map = MapModel()
+            map.board = StopBoard(available: true, rows: [row], starts: nil)
+            let campus = CampusMap(stops: [stop], routes: [:], core: ["UTOWN"])
+            let card = StopCard(stop: stop, map: map, campus: campus, app: AppModel(snapshot: true)).frame(width: 320)
+            return try #require(ImageRenderer(content: card).nsImage?.tiffRepresentation)
+        }
+        var on = ending
+        on.ends = false
+        #expect(try image(ending) != image(on))
+    }
+
     private func check(_ elements: [Element]) throws -> [Element] {
         let board = stops.flatMap(\.board)
         let rows = elements.filter { e in
@@ -125,7 +188,7 @@ struct NearbyAccessibilityTests {
         return rows
     }
 
-    private func tree(width: CGFloat) -> [Element] { tree(NearbyList(stops: stops), width: width) }
+    private func tree(width: CGFloat) -> [Element] { tree(NearbyList(stops: stops, got: nil), width: width) }
 
     private func tree(_ view: some View, width: CGFloat) -> [Element] {
         let app = NSApplication.shared

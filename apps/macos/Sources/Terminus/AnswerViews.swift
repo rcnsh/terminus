@@ -381,7 +381,7 @@ struct NearHomeLabel: View {
 struct NearbyList: View {
     let stops: [NearbyStop]?
     var home: NearHome?
-    var got: Date?
+    let got: Date?
     @State private var rowWidth: CGFloat? = nil
     @Environment(\.fixedNow) private var fixedNow
 
@@ -455,7 +455,8 @@ struct NearbyList: View {
                         Text(L("No live data")).font(.caption).foregroundStyle(.secondary)
                     } else if s.board.isEmpty, stopped.isEmpty || s.starts == nil {
                         Text(L("Nothing due")).font(.caption).foregroundStyle(.secondary)
-                    } else if !s.board.isEmpty {
+                    }
+                    if !s.board.isEmpty {
                         NearbyBoard(rows: s.board, layout: layout)
                             .onGeometryChange(for: CGFloat.self) {
                                 $0.size.width
@@ -514,7 +515,7 @@ struct NearbyLayout {
     static var badgeMin: CGFloat { width("D2", badgeFont()) + 2 * badgePadding }
 
     init(_ stops: [NearbyStop], stopped: [BoardRow] = [], rowWidth: CGFloat?) {
-        let rows = stops.filter(\.available).flatMap(\.board)
+        let rows = stops.flatMap(\.board)
         badge = max(Self.badgeMin, (rows + stopped).map { Self.width($0.pillID, Self.badgeFont()) + 2 * Self.badgePadding }.max() ?? 0)
         let heads = [L("Next"), L("Then"), L("After")].map {
             Self.width($0.uppercased(with: Lang.locale), Self.heading(), tracking: Self.headingTracking)
@@ -751,7 +752,7 @@ struct NearbyBoard: View {
     }
 
     nonisolated static func foot(_ stops: [NearbyStop]) -> [String] {
-        let cells = stops.filter(\.available).flatMap(\.board).flatMap { r in
+        let cells = stops.flatMap(\.board).flatMap { r in
             let b = r.buses
             return (0..<3).map { cell(b[$0], first: $0 == 0) }
         }
