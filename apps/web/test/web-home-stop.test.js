@@ -268,7 +268,7 @@ function wrapped(text, room, letter) {
 
 async function tiles(t, { width, rulerLies = false, names = ['Residences'], lines = 1 }) {
   const { H } = await open();
-  const { html, render } = await visitAssets();
+  const { html, render, useState } = await visitAssets();
   const proto = HTMLElement.prototype;
   const size = { width, passes: 0, letter: LETTER };
   const isOne = () => document.querySelector('.ob-choices').classList.contains('one');
@@ -299,8 +299,12 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
   for (const [name, fake] of Object.entries(fakes)) Object.defineProperty(proto, name, { configurable: true, ...fake });
   globalThis.innerWidth = width;
   t.after(() => delete globalThis.innerWidth);
+  let show;
   const Tiles = () => {
+    const [isShown, setIsShown] = useState(true);
+    show = setIsShown;
     const [box, one] = H.useOneColumn([{ of: 'strong', lines, rows: names.map((x) => [x]) }]);
+    if (!isShown) return html`<p>Gone</p>`;
     return html`<div ref=${box} class=${`ob-choices ${one ? 'one' : ''}`}><div class="ob-tiles" style="column-gap:10px"><button class="ob-tile"><strong>${names[0]}</strong></button></div></div>`;
   };
   render(null, document.getElementById('root'));
@@ -311,6 +315,7 @@ async function tiles(t, { width, rulerLies = false, names = ['Residences'], line
     isOne,
     enlarge: () => (size.letter *= 2),
     leave: () => render(null, document.getElementById('root')),
+    show: (is) => show(is),
     resize: async (to) => {
       size.width = globalThis.innerWidth = to;
       dispatchEvent(new Event('resize'));
@@ -460,4 +465,25 @@ test('nothing is measured once the page has gone', async (t) => {
   const before = s.passes();
   await s.frame();
   assert.equal(s.passes(), before);
+});
+
+test('tiles that leave the page are not measured, and are measured again when they return', async (t) => {
+  const s = await watchedTiles(t);
+  s.show(false);
+  await settle();
+  s.show(true);
+  await settle();
+  await s.frame();
+  const before = s.passes();
+  s.enlarge();
+  await s.resized();
+  s.show(false);
+  await settle();
+  assert.equal(document.querySelector('.ob-choices'), null);
+  dispatchEvent(new Event('resize'));
+  await s.frame();
+  assert.equal(s.passes(), before);
+  s.show(true);
+  await settle();
+  assert.equal(s.isOne(), true);
 });

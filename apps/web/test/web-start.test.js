@@ -1759,6 +1759,47 @@ test('a new stop does not carry the walk, and takes one typed before it', async 
   }
 });
 
+const giveWidth = (t, width) => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
+  t.after(() => delete HTMLElement.prototype.clientWidth);
+};
+const removeStop = async (s) => {
+  await s.click(s.$('.home-stop-field'));
+  await s.click([...document.querySelectorAll('.home-stops button')].find((el) => el.textContent === 'Remove home stop'));
+};
+const homeShown = (s) => ({
+  tile: [...document.querySelectorAll('.ob-tile[aria-checked="true"] strong')].map((el) => el.textContent),
+  field: s.$('.home-stop-field')?.dataset.stop ?? null,
+  signs: [...document.querySelectorAll('.ob-signs .plate-name')].map((el) => el.textContent),
+});
+
+for (const width of [390, 320])
+  test(`${width} px wide, with the home stop removed the step still shows each choice and saves the walk`, async (t) => {
+    const s = await homeStep();
+    giveWidth(t, width);
+    await pickStop(s, 'Museum');
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: 'MUSEUM', signs: ['Museum'] });
+    await saved(s.puts()[0]);
+    await removeStop(s);
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: '', signs: [] });
+    await saved(s.puts()[1], 2);
+    await typeWalk('9');
+    await s.next();
+    assert.equal(s.heading(), 'Your timetable');
+    assert.deepEqual([s.puts().length, s.puts()[2]?.body.home, s.puts()[2]?.body.homeWalkMin], [3, null, 9]);
+    await saved(s.puts()[2], 3);
+    await s.click(s.$('.ob-back'));
+    await pickStop(s, 'Museum');
+    await saved(s.puts()[3], 4);
+    await removeStop(s);
+    await saved(s.puts()[4], 5);
+    await pickStop(s, 'COM 3');
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: 'COM3', signs: ['COM 3'] });
+    await s.pickHome();
+    assert.equal(homeShown(s).tile.length, 1);
+    assert.notDeepEqual(homeShown(s).tile, ['Off campus']);
+  });
+
 const homeAtTimetable = async () => {
   const s = await openAccount();
   await s.tapStart();

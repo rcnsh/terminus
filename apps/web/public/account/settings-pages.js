@@ -1947,7 +1947,7 @@ export function useOneColumn(texts) {
   const shown = useRef({ isOne: false, turns: 0, given: '' });
   const latest = useRef(null);
   latest.current = () => {
-    const width = box && besideScrollbar();
+    const width = box?.isConnected && besideScrollbar();
     if (!width) return;
     const now = shown.current;
     const given = JSON.stringify([window.innerWidth, getComputedStyle(document.documentElement).fontSize, texts]);
