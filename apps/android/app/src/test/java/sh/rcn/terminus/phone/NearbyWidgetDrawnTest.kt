@@ -81,6 +81,32 @@ class NearbyWidgetDrawnTest {
     }
 
     @Test
+    fun aNearbyWidgetSpeaksTheStopTheBusesAndTheNoteItDraws() {
+        for ((language, isOld) in mapOf("values" to "are old", "values-zh" to "已过时")) {
+            TestStrings.install(language)
+            val old = L.s(R.string.nearby_old_short) to isOld
+            val updating = L.s(R.string.updating)
+            for (home in listOf(false, true)) for (rows in listOf(listOf(live("D2"), live("A2")), emptyList())) {
+                for ((state, notes) in
+                    mapOf((0 to null) to null, (300 to null) to old, (0 to "Offline") to ("Offline" to "Offline")) +
+                        mapOf((0 to UPDATING) to (updating to updating.trimEnd('…')))) {
+                    val v = view(home, state.first, state.second, rows)
+                    val drawn = words(1f) { NearbyLayout(look, 320f, 200f, v, NearbyControls(null, null)) { _, _ -> } }
+                    val said = nearbySpoken(phone, v, now)
+                    val at = "$language, home=$home, $notes, ${rows.size} buses: $said, drawn $drawn"
+                    assertTrue(at, drawn.any { "PGP Foyer" in it || "Park Foyer" in it } && "PGP Foyer" in said)
+                    for (svc in rows.map { it.svc }) assertTrue(at, drawn.any { it == svc } && svc in said)
+                    for ((shown, heard) in listOf(old, "Offline" to "Offline", updating to updating.trimEnd('…'))) {
+                        assertEquals(at, notes?.first == shown, drawn.any { shown in it })
+                        assertEquals(at, notes?.first == shown, heard in said)
+                    }
+                }
+            }
+        }
+        TestStrings.install()
+    }
+
+    @Test
     fun aHomeWidgetWithNoBusesIsFittedToo() {
         for ((shape, widget) in shapes) {
             if (shape == "combined") continue

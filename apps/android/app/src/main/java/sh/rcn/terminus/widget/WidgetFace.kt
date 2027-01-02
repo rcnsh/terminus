@@ -8,6 +8,7 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.ui.Road
 import sh.rcn.terminus.ui.RoadBus
 import sh.rcn.terminus.ui.roadFor
@@ -44,6 +45,20 @@ internal data class Face(
 
     val bigLabel: String?
         get() = big?.let { headline.replace(it, "").trim(' ', ',', '·').ifEmpty { null } }
+
+    fun spoken(): String {
+        val comma = L.s(R.string.clause_sep)
+        val bus = leg?.svc?.let { L.s(if (leg.paid) R.string.a11y_bus_paid else R.string.a11y_bus, it) }
+        return Spoken.sentences(
+            heading,
+            headline,
+            leg?.let { listOfNotNull(bus, it.text).joinToString(comma).replace(" → ", comma) },
+            sub.takeIf { !isNoted || !journeyLeads(this) },
+            pill?.text,
+            tile?.let { listOfNotNull(it.label, it.title, it.where).joinToString(comma) },
+            notes.firstOrNull()?.takeIf { isNoted }?.trimEnd('…'),
+        )
+    }
 
     val bigFirst: Boolean
         get() = big?.let { headline.trimStart().startsWith(it) } ?: false

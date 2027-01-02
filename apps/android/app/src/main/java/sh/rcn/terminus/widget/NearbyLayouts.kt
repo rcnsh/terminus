@@ -922,10 +922,10 @@ internal fun shortClock(ctx: Context, deviceMs: Long): String =
         .format(Date(ServerClock.fromDevice(deviceMs)))
 
 internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
-    val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
+    val failed = if (v.error == UPDATING) L.s(R.string.updating).trimEnd('…') else v.error
+    val first = v.first ?: return L.s(R.string.a11y_nearby_none, failed ?: L.s(R.string.a11y_checking))
     val buses = v.buses(now).take(3)
     val old = v.old(now)
-    val failed = v.error?.takeIf { it != UPDATING }
     val (at, oldAt) =
         when {
             v.home != null -> R.string.a11y_near_home to R.string.a11y_near_home_old

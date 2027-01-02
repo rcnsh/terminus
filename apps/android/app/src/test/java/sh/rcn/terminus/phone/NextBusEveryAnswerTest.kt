@@ -15,6 +15,7 @@ import org.junit.Test
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
 import sh.rcn.terminus.widget.BarLayout
@@ -41,8 +42,22 @@ class NextBusEveryAnswerTest {
     private val look = WidgetLook(Phase.entries.first(), dark = false)
     private val languages = listOf("values" to "", "values-zh" to "zh")
     private val notAnswers = setOf("day.json", "day-needs-stop.json", "nearby-home.json", "nearby-list.json", "setup.json")
+    private val time = Regex("\\d{1,2}:\\d{2}")
+
+    private val bars = listOf(110f to 50f, 130f to 60f, 220f to 50f, 276f to 51f, 373f to 100f, 412f to 129f)
+    private val squares = listOf(130f to 130f, 146f to 146f, 146f to 178f, 178f to 300f, 219f to 140f)
+    private val trips = listOf(220f to 130f, 276f to 158f, 300f to 178f, 373f to 220f)
+    private val days = listOf(250f to 290f, 373f to 420f)
+    private val sizes = bars + squares + trips + days
 
     @After fun english() = TestStrings.install()
+
+    private fun inEveryLanguage(test: (words: String, answers: Map<String, NextAnswer>) -> Unit) {
+        for ((words, folder) in languages) {
+            TestStrings.install(words)
+            test(words, answers(folder) { it })
+        }
+    }
 
     private fun answers(folder: String, change: (String) -> String): Map<String, NextAnswer> =
         File("../../../fixtures/answers", folder)
@@ -76,6 +91,44 @@ class NextBusEveryAnswerTest {
                 WidgetShape.DAY -> DayLayout(s, w, h)
             }
         }
+    }
+
+    private fun NextAnswer.whenOld(): List<Long> {
+        val stale = card!!.staleAtMs!!
+        val moments = listOfNotNull(leaveAtMs, card.journey?.boardAtMs).flatMap { listOf(it - 1, it) }
+        return (listOf(stale) + moments).filter { it >= stale }.distinct()
+    }
+
+    @Test
+    fun whatIsHeardIsWhatIsSeen() = inEveryLanguage { words, answers ->
+        val wrong = mutableListOf<String>()
+        for ((name, a) in answers) {
+            val stale = a.card!!.staleAtMs!!
+            val states =
+                listOf(null, UPDATING, L.s(R.string.offline)).map { face(a, stale - 1, it) } +
+                    a.whenOld().map { face(a, it) } +
+                    face(a, stale, UPDATING)
+            for (f in states) {
+                val heard = f.spoken()
+                val seen =
+                    sizes.filter { WidgetShape.of(it.first, it.second) != WidgetShape.DAY }.associateWith { (w, h) -> drawn(f, a, w, h) }
+                val all = seen.values.flatMap { it.words }.joinToString(" ")
+                fun times(text: String) = time.findAll(text).map { it.value }.toSet()
+                val at = "$name, ${f.notes}, $words"
+                if (times(heard) != times(all)) wrong += "$at: heard ${times(heard)}, seen ${times(all)}"
+                val services =
+                    listOfNotNull(a.card.journey?.bus?.svc, a.card.ride?.svc, a.title.substringBefore(" · ").takeIf { " · " in a.title })
+                for (svc in services.distinct()) {
+                    fun names(text: String) = Regex("(?<![A-Za-z0-9])${Regex.escape(svc)}(?![A-Za-z0-9])").containsMatchIn(text)
+                    if (names(heard) != names(all)) wrong += "$at: $svc heard ${names(heard)}, seen ${names(all)}: $heard"
+                }
+                f.notes.firstOrNull()?.let {
+                    if (Spoken.spell(it.trimEnd('…').replace(" · ", L.s(R.string.clause_sep))) !in heard) wrong += "$at: $heard"
+                }
+                if ("…" in heard || "→" in heard) wrong += "$at: $heard"
+            }
+        }
+        assertEquals("${wrong.size} differ", "", wrong.take(20).joinToString("\n"))
     }
 
     @Test

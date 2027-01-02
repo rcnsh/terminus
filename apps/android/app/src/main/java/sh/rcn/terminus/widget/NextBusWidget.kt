@@ -184,10 +184,9 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val spoken =
             when {
                 mode == Mode.Nearby -> nearbySpoken(ctx, board(chosen.page), now0)
-                frame.offline != null ->
-                    OfflineDay.lines(frame.offline) { clock(ctx, it) }
-                        .let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
-                else -> spokenSummary(ctx, paired, answer, frame.error)
+                !paired || (answer == null && frame.offline == null) ->
+                    Spoken.summary(paired, null, frame.error, ServerClock.now()) { clock(ctx, it) }
+                else -> face.spoken()
             }
         Box(
             modifier =
@@ -253,9 +252,6 @@ internal fun chipAction(ctx: Context, mode: Mode, appWidgetId: Int): Action =
     } else {
         actionRunCallback<ModeAction>(actionParametersOf(ModeAction.MODE_ID to mode.id, ModeAction.MODE_LABEL_PARAM to mode.label))
     }
-
-fun spokenSummary(ctx: Context, paired: Boolean, answer: NextAnswer?, error: String?): String =
-    Spoken.summary(paired, answer, error, ServerClock.now()) { clock(ctx, it) }
 
 internal class Latest<K, V : Any> {
     private var key: K? = null

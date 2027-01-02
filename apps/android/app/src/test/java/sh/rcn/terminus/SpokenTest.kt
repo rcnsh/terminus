@@ -235,9 +235,10 @@ class SpokenTest {
                 assertEquals(lang, Spoken.summary(true, null, null, 0, clock = clock), place)
                 assertEquals(lang, L.s(R.string.a11y_loading, L.s(R.string.a11y_loading_word)), place)
                 val said = nearby(phone, null, UPDATING)
-                assertEquals(lang, nearby(phone, emptyList(), null), said)
-                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.a11y_checking)), said)
-                for (words in listOf(place, said)) assertFalse("$lang: $words", UPDATING.trimEnd('…') in words)
+                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.updating).trimEnd('…')), said)
+                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.a11y_checking)), nearby(phone, emptyList(), null))
+                assertFalse("$lang: $place", UPDATING.trimEnd('…') in place)
+                assertEquals("$lang: $said", lang == "values", UPDATING.trimEnd('…') in said)
             } finally {
                 TestStrings.install()
             }
