@@ -24,14 +24,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Destinations
+import sh.rcn.terminus.FakePrefs
 import sh.rcn.terminus.L
+import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.sessionFor
 import sh.rcn.terminus.widget.Face
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyShared
+import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.RefreshReceiver
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.TapsOut
@@ -422,6 +426,110 @@ class WidgetModeTest {
             taps(com3)
             found()
             assertEquals(emptyList<FakeConn>(), nearbyAsks())
+        }
+    }
+
+    private val earlier = JSONObject(nearby).put("earlier", true).toString()
+
+    private fun Widget.updatesFromAnEarlierVersion(
+        board: String?,
+        at: Long,
+        error: String? = null,
+        on: GlanceId = id,
+        mode: Mode = Mode.Nearby,
+    ) {
+        app.prefs.values.remove("nearby-moved")
+        runBlocking {
+            updateAppWidgetState(app, on) {
+                it[WidgetModes.MODE] = mode.id
+                it[WidgetModes.MODE_LABEL] = mode.label
+                it[WidgetModes.MODE_AT] = at
+                if (board != null) it[WidgetModes.MODE_JSON] = board
+                it[WidgetModes.MODE_FETCHED] = at
+                if (error != null) it[WidgetModes.MODE_ERROR] = error else it.remove(WidgetModes.MODE_ERROR)
+            }
+        }
+    }
+
+    private fun Widget.moves(vararg ids: GlanceId = arrayOf(id)) = runBlocking { WidgetModes.moveNearby(app, ids.toList()) }
+
+    private val Widget.shared
+        get() = Store(app).run { Triple(nearbyJson, nearbyFetchedAt, nearbyError) }
+
+    @Test
+    fun aBoardKeptByTheEarlierVersionIsSharedOnceWithItsOwnTime() = widget {
+        val at = System.currentTimeMillis() - 600_000
+        for ((said, kept) in listOf(null to null, "Offline" to "Offline", UPDATING to null)) {
+            app.prefs.values.keys.removeAll { it.startsWith("nearby") }
+            updatesFromAnEarlierVersion(nearby, at, said)
+            moves()
+            assertEquals("$said", Triple(nearby, at, kept), shared)
+            val view = NearbyView.of(true, NearbyReply.kept(nearby), null, at, NearbyShared.says(Store(app)), 0, at + 600_000)
+            assertTrue("it is marked as old", view.old(at + 600_000))
+            runBlocking { updateAppWidgetState(app, id) { it[WidgetModes.MODE_FETCHED] = at + 1 } }
+            moves()
+            assertEquals("once", at, shared.second)
+        }
+    }
+
+    @Test
+    fun theNewestBoardOfAllWidgetsIsKept() = widget {
+        val now = System.currentTimeMillis()
+        val other = widgetId(42)
+        val store = Store(app)
+        for ((first, second, already) in listOf(Triple(3, 2, 1), Triple(2, 3, 1), Triple(1, 2, 3))) {
+            app.prefs.values.keys.removeAll { it.startsWith("nearby") }
+            store.saveNearby(JSONObject("""{"stops":[]}"""), now - 600_000 + already, "Offline", sentWith = "A")
+            updatesFromAnEarlierVersion(nearby, now - 600_000 + first)
+            updatesFromAnEarlierVersion(earlier, now - 600_000 + second, on = other)
+            moves(id, other)
+            val newest = listOf(first to nearby, second to earlier, already to """{"stops":[]}""").maxBy { it.first }
+            assertEquals(Triple(newest.second, now - 600_000 + newest.first, "Offline"), shared)
+        }
+    }
+
+    @Test
+    fun aPlacesAnswerIsNotTakenForABoard() = widget {
+        updatesFromAnEarlierVersion(answer, System.currentTimeMillis(), mode = com3)
+        moves()
+        assertEquals(Triple(null, 0L, null), shared)
+    }
+
+    @Test
+    fun aKeptBoardIsNeverSharedWithAnotherAccount() {
+        val at = System.currentTimeMillis() - 1_000
+        val switches =
+            mapOf<String, Widget.() -> Unit>(
+                "signed out and in" to
+                    {
+                        Store(app).clear()
+                        Store(app).startWith("B")
+                    },
+                "replaced" to { Store(app).pairWith("B") },
+                "signed out before the update" to
+                    {
+                        Store(app).clear()
+                        app.prefs.values.remove("nearby-moved")
+                        Store(app).startWith("B")
+                    },
+            )
+        for ((how, switch) in switches) widget {
+            updatesFromAnEarlierVersion(nearby, at)
+            switch()
+            moves()
+            assertEquals(how, Triple(null, 0L, null), shared)
+        }
+        val prefs = FakePrefs()
+        prefs.edit().putString("token", "sealed").commit()
+        prefs.sessionFor("http://localhost:1", "https://example.test")
+        assertEquals("another server", true, prefs.values["nearby-moved"])
+    }
+
+    @Test
+    fun everyWidgetMovesTheKeptBoardBeforeItReadsTheSharedOne() {
+        for (file in listOf("NextBusWidget", "NearbyWidget")) {
+            val draws = File("src/main/java/sh/rcn/terminus/widget/$file.kt").readText().substringAfter("fun provideGlance(")
+            assertEquals(file, "WidgetModes.moveNearby(context)", draws.lines()[1].trim())
         }
     }
 

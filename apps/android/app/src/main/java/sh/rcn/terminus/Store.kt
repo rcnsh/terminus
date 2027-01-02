@@ -204,6 +204,7 @@ internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -
         if (menu) putBoolean(Servers.KEY_MENU, true)
         if (!crashReports) putBoolean(CrashReports.KEY_ENABLED, false)
         if (opened) putBoolean(FirstLaunch.KEY, true)
+        putBoolean(Store.KEY_NEARBY_MOVED, true)
         then()
     }
 }
@@ -405,6 +406,7 @@ class Store(context: Context) {
             prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
                 if (pending != null) putString(pending, leaving)
                 (ANSWER_KEYS + KEY_PUSH + KEY_STEP).forEach { remove(it) }
+                putBoolean(KEY_NEARBY_MOVED, true)
                 putBoolean(KEY_NEEDS_SETUP, unfinished)
                 putBoolean(KEY_SETUP_UNKNOWN, unknown)
                 putBoolean(KEY_PAUSED, paused)
@@ -480,6 +482,21 @@ class Store(context: Context) {
                 putString(KEY_NEARBY_ERROR, error)
             }
             true
+        }
+
+    val hasMovedNearby: Boolean
+        get() = prefs.getBoolean(KEY_NEARBY_MOVED, false)
+
+    fun moveNearby(board: String?, fetchedAtMs: Long, error: String?, sentWith: String) =
+        synchronized(Store) {
+            if (token != sentWith || hasMovedNearby) return@synchronized
+            prefs.edit {
+                putBoolean(KEY_NEARBY_MOVED, true)
+                if (board != null && fetchedAtMs > nearbyFetchedAt) {
+                    putString(KEY_NEARBY, board).putLong(KEY_NEARBY_AT, fetchedAtMs)
+                    putString(KEY_NEARBY_ERROR, nearbyError?.takeIf { it != UPDATING } ?: error)
+                }
+            }
         }
 
     val nearbyJson: String?
@@ -751,6 +768,7 @@ class Store(context: Context) {
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
+        internal const val KEY_NEARBY_MOVED = "nearby-moved"
         private const val KEY_ANSWER = "answer"
         private const val KEY_FETCHED = "fetched"
         private const val KEY_ERROR = "error"

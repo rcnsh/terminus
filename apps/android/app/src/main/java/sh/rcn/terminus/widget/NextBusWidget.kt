@@ -57,6 +57,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetModes.moveNearby(context)
         val store = Store(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val snaps = Latest<Long, Snap>()

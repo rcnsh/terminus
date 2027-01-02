@@ -322,7 +322,21 @@ object WidgetModes {
         }
     }
 
+    suspend fun moveNearby(ctx: Context) {
+        if (Store(ctx).hasMovedNearby) return
+        val mgr = GlanceAppWidgetManager(ctx)
+        moveNearby(ctx, mgr.getGlanceIds(NextBusWidget::class.java) + mgr.getGlanceIds(PlacesWidget::class.java))
+    }
+
+    internal suspend fun moveNearby(ctx: Context, ids: List<GlanceId>) {
+        val store = Store(ctx)
+        val token = store.token ?: return
+        val newest = ids.map { state(ctx, it) }.filter { modeOf(it) == Mode.Nearby }.maxByOrNull { it[MODE_FETCHED] ?: 0 }
+        store.moveNearby(newest?.get(MODE_JSON), newest?.get(MODE_FETCHED) ?: 0, newest?.get(MODE_ERROR)?.takeIf { it != UPDATING }, token)
+    }
+
     private suspend fun chosen(ctx: Context, now: Long): List<Chosen> {
+        moveNearby(ctx)
         val mgr = GlanceAppWidgetManager(ctx)
         val store = Store(ctx)
         val plan = store.lastAnswer()?.first
