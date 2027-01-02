@@ -1,12 +1,14 @@
 package sh.rcn.terminus.phone
 
 import android.content.Intent
+import android.location.Location
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,6 +96,11 @@ class WidgetModeTest {
 
         fun taps(mode: Mode, on: GlanceId = id) {
             taps += service.launch { WidgetModes.show(app, on, mode, fresh = false) }
+            Net.settle()
+        }
+
+        fun tapsNearbyWidget() {
+            taps += service.launch { NearbyShared.refresh(app, fresh = true, tapped = true) }
             Net.settle()
         }
 
@@ -323,6 +330,99 @@ class WidgetModeTest {
         answers("/api/me/nearby", 200, nearby)
         assertNull(says)
         assertEquals(JSONObject(nearby).toString(), Store(app).nearbyJson)
+    }
+
+    private fun Widget.whileLocating(test: (answerAll: () -> Unit) -> Unit) {
+        val real = NearbyShared.locate
+        val waiting = mutableListOf<CompletableDeferred<Location?>>()
+        NearbyShared.locate = { _, _ -> CompletableDeferred<Location?>().also { synchronized(waiting) { waiting += it } }.await() }
+        try {
+            test {
+                synchronized(waiting) { waiting.toList() }.forEach { it.complete(null) }
+                Net.settle()
+            }
+        } finally {
+            NearbyShared.locate = real
+            close()
+        }
+    }
+
+    private fun nearbyAsks() = Net.open().filter { it.path == "/api/me/nearby" }
+
+    @Test
+    fun aNearbyTapLeftForAnotherChoiceWhileLocatingAsksForNothing() {
+        for (next in listOf(com3, Mode.Timetable)) widget {
+            whileLocating { found ->
+                taps(Mode.Nearby)
+                assertEquals(UPDATING, NearbyShared.says(Store(app)))
+                taps(next)
+                found()
+                assertEquals("$next", emptyList<FakeConn>(), nearbyAsks())
+                assertNull("$next: no widget waits for it", NearbyShared.says(Store(app)))
+                assertEquals("$next: its own request still goes", 1, Net.open().count { it.path == "/api/me/next" })
+            }
+        }
+    }
+
+    @Test
+    fun twoNearbyTapsOnOneWidgetWhileLocatingAskOnce() = widget {
+        whileLocating { found ->
+            taps(Mode.Nearby)
+            taps(Mode.Nearby)
+            found()
+            nearbyAsks().single().gets(200, nearby)
+            assertEquals(JSONObject(nearby).toString(), Store(app).nearbyJson)
+            assertNull(says)
+        }
+    }
+
+    @Test
+    fun aNearbyTapLeftWhileLocatingDoesNotStopAnotherWidgetsTap() {
+        val other = widgetId(42)
+        val asks = listOf<Widget.() -> Unit>({ taps(Mode.Nearby, on = other) }, { tapsNearbyWidget() })
+        for (ask in asks) for (isFirst in listOf(true, false)) widget {
+            whileLocating { found ->
+                if (isFirst) ask()
+                taps(Mode.Nearby)
+                if (!isFirst) ask()
+                taps(com3)
+                found()
+                val sent = nearbyAsks().single()
+                assertEquals("the other widget still waits", UPDATING, NearbyShared.says(Store(app)))
+                sent.gets(200, nearby)
+                assertEquals(JSONObject(nearby).toString(), Store(app).nearbyJson)
+                assertNull(NearbyShared.says(Store(app)))
+            }
+        }
+    }
+
+    @Test
+    fun twoWidgetsThatTapNearbyEachAskOnce() = widget {
+        whileLocating { found ->
+            taps(Mode.Nearby)
+            taps(Mode.Nearby, on = widgetId(42))
+            found()
+            assertEquals(2, nearbyAsks().size)
+        }
+    }
+
+    @Test
+    fun aNearbyReplyThatWasSentCountsThoughItsWidgetHasLeft() = widget {
+        val sent = sends { taps(Mode.Nearby) }
+        taps(com3)
+        sent.gets(200, nearby)
+        assertEquals(JSONObject(nearby).toString(), Store(app).nearbyJson)
+    }
+
+    @Test
+    fun aNearbyRefreshWhoseWidgetLeavesWhileLocatingAsksForNothing() = widget {
+        sends { taps(Mode.Nearby) }.gets(200, nearby)
+        whileLocating { found ->
+            refreshes(Mode.Nearby)
+            taps(com3)
+            found()
+            assertEquals(emptyList<FakeConn>(), nearbyAsks())
+        }
     }
 
     @Test

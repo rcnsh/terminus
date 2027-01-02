@@ -228,7 +228,7 @@ object WidgetModes {
                 } finally {
                     withContext(NonCancellable) { armChosen(ctx) }
                 }
-            Mode.Nearby -> NearbyShared.refresh(ctx, fresh, tapped = true)
+            Mode.Nearby -> NearbyShared.refresh(ctx, fresh, tapped = true) { state(ctx, id)[MODE_TAP] == tap }
             is Mode.To -> {
                 redrawWidgets(ctx)
                 Store(ctx).noteDestination(mode.dest, now)
@@ -373,12 +373,13 @@ object WidgetModes {
         }
     }
 
-    private suspend fun modeOf(ctx: Context, id: GlanceId): Mode =
-        getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id).let { prefs: Preferences -> Mode.of(prefs[MODE], prefs[MODE_LABEL]) }
+    private suspend fun state(ctx: Context, id: GlanceId): Preferences = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
+
+    private fun modeOf(prefs: Preferences): Mode = Mode.of(prefs[MODE], prefs[MODE_LABEL])
 
     internal suspend fun refresh(ctx: Context, ids: List<GlanceId>, mode: Mode): Boolean {
         if (mode !is Mode.To) {
-            if (mode == Mode.Nearby && ids.any { modeOf(ctx, it) == mode }) NearbyShared.refresh(ctx, fresh = false, tapped = false)
+            if (mode == Mode.Nearby) NearbyShared.refresh(ctx, fresh = false, tapped = false) { ids.any { modeOf(state(ctx, it)) == mode } }
             return Store(ctx).token != null
         }
         val asks = mutableMapOf<GlanceId, Ask>()

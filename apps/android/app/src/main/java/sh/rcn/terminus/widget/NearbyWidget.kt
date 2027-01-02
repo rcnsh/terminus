@@ -186,7 +186,7 @@ internal object NearbyShared {
         return NearbyBoard.boardRefetchAt(board(store) ?: return null, at, sh.rcn.terminus.ServerClock.skewMs)
     }
 
-    suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean) {
+    suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean, isWanted: suspend () -> Boolean = { true }) {
         val store = Store(ctx)
         val token = store.token ?: return
         val ask = Ask(token, tapped)
@@ -198,6 +198,7 @@ internal object NearbyShared {
                 redrawWidgets(ctx)
             }
             val loc = locate(ctx, fresh)
+            if (!isWanted()) return
             synchronized(this) { ask.place = ++asked }
             reply =
                 try {
