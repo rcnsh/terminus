@@ -134,6 +134,11 @@ async function feed(input, init = {}) {
       lesson('Lecture', 'Wednesday', '0900', mod[1].startsWith('GMS') ? 'DUKE-04-18' : 'LT19'),
       { ...lesson('Seminar-Style Module Class', 'Thursday', '1100', 'E-Hybrid_B'), weeks: [3, 4, 5] },
     ];
+    if (mod[1] === 'TBA1000') {
+      timetable[0].venue = 'TBA';
+      timetable[1].weeks = [1, 3, 5, 7, 9, 11, 13];
+      timetable[2].venue = '';
+    }
     if (mod[1] === 'BIG1000')
       timetable.push(
         ...Array.from({ length: 120 }, (_, i) => ({

@@ -27,23 +27,25 @@ academic years into one import.
 | --- | --- |
 | Missing | A 404 or no timetable for that semester. Check the year and module |
 | Failed | A request error, unreadable reply or other unsuccessful HTTP status. Preserve the working timetable |
-| Online | Empty venue, or one starting E-LEARN, ONLINE, TBA or ZOOM. No campus trip |
+| Online | A venue starting E-LEARN, ONLINE or ZOOM. Kept in `listOnly`, listed in Today, never a trip |
+| Venue TBA | An empty venue, or one starting TBA. Kept and listed the same way |
 | Outside the shuttle network | Duke-NUS at Outram. Count separately and leave out of campus planning and stop review |
 | Unresolved | A hybrid placeholder, no mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
 | Matched | Keep day, start and optional end, venue, stop and any lesson week rules |
 
 The times are `HHMM` strings. Store minutes from Singapore midnight.
 Sort by weekday, start time and destination before applying the
-100-entry limit across imported and unresolved lessons. Choosing a stop
+100-entry limit across imported, unresolved and list-only lessons, in
+that order, so an online lesson never takes a trip's place. Choosing a stop
 moves a lesson into the imported trips with its week rules. `dropped`
-counts the excess, including unresolved lessons that would leave too
+lists the excess, including unresolved lessons that would leave too
 little room to save a stop choice. The whole
 [profile](accounts.md) also has a byte limit. A module with no matching
 lesson selection can yield no trips even if its timetable downloaded.
-A failed fetch returns 502. If there are neither resolved trips nor
-unresolved venues, the import returns 422 without saving. Missing
-modules alone need not prevent a save. Even a list of only unresolved
-venues can replace the imported trips with an empty list. Check
+A failed fetch returns 502. If there is no lesson to save, the
+import returns 422 without saving. Missing
+modules alone need not prevent a save. Even a list of only unresolved or
+online lessons can replace the imported trips with an empty list. Check
 [the save path](../../apps/api/src/accounts/importing.ts) as well as
 [import tests](../../apps/api/test/nusmods.test.js) before
 changing the interpretation of a link.

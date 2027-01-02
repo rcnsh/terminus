@@ -1902,7 +1902,7 @@ test('import: conflicting manual and imported stops cannot claim the same change
   const saved = { term, manual: [row], trips: [{ ...row, to: 'KV', chosenStop: true }], unresolved: [] };
   const unresolved = [{ ...base, module: 'CS2030', endMin: 780 }];
   const result = importedLessons(saved, { term, trips: [], unresolved });
-  assert.deepEqual(result, { manual: [row], trips: [], choices: unresolved });
+  assert.deepEqual(result, { manual: [row], trips: [], choices: unresolved, byHand: false });
 });
 
 test('import: a skip between two ambiguous placements survives a profile reload', () => {
@@ -2236,21 +2236,19 @@ test('import: a changed end is carried only when one lesson and one placed class
   }
 });
 
-test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
+test('import: a timetable that is all online, or all without venues, is saved', async () => {
   const { env } = setup();
   const cookie = await signIn(env);
   withNusmods({ CS2030: lessonAt('E-Learn_C') });
-  const en = await importing(env, cookie);
-  assert.deepEqual(
-    [en.status, en.error],
-    [422, 'Nothing imported: the classes in that link are online or have no venue yet. Your timetable was not changed.'],
-  );
-  const zh = await importing(env, cookie, 'CS2030=LAB:B1', '?lang=zh');
-  assert.equal(zh.error, '没有导入任何课：这个链接里的课是线上课，或还没有上课地点。你的课表没有改动。');
+  const online = await importing(env, cookie);
+  assert.deepEqual([online.status, online.profile.trips, online.profile.listOnly.map((u) => u.kind)], [200, [], ['online']]);
+  withNusmods({ CS2030: lessonAt('TBA') });
+  const tba = await importing(env, cookie);
+  assert.deepEqual([tba.status, tba.profile.trips, tba.profile.listOnly.map((u) => u.kind)], [200, [], ['venueTba']]);
   const none = await importing(env, cookie, 'CS2030=LAB:B9');
   assert.match(none.error, /no classes in that link run in Sem 1 2026\/27/);
-  const half = await importing(env, cookie, 'CS2030=LAB:B1&CS9999=LEC:1');
-  assert.match(half.error, /CS9999 has no classes/);
+  const missing = await importing(env, cookie, 'CS2030=LAB:B9&CS9999=LEC:1');
+  assert.match(missing.error, /CS9999 has no classes/);
 });
 
 test('import: a link for a semester that has ended still needs a re-import', async () => {
