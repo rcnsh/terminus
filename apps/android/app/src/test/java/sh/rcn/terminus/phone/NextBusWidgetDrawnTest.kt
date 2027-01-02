@@ -79,8 +79,13 @@ class NextBusWidgetDrawnTest {
             backdrop = { height, _ -> sky(height) },
         )
 
-    private fun drawn(s: Scene, w: Float, h: Float, font: Float): List<String> =
-        drawnWords(Sized(font), font) {
+    private fun drawn(s: Scene, w: Float, h: Float, font: Float): List<String> = whole(s, w, h, font).words
+
+    private fun Drawn.marksTheBusOf(face: Face): Boolean =
+        face.leg?.svc?.let { badgeText(it, face.leg!!.paid) in words } == true && (icon(R.drawable.ic_warning) != null || "…" in words)
+
+    private fun whole(s: Scene, w: Float, h: Float, font: Float): Drawn =
+        drawnBy(Sized(font), font) {
             when (WidgetShape.of(w, h)) {
                 WidgetShape.BAR -> BarLayout(s, w, h)
                 WidgetShape.SQUARE -> SquareLayout(s, w, h)
@@ -112,14 +117,18 @@ class NextBusWidgetDrawnTest {
                 val stale = a.card!!.staleAtMs!!
                 for ((w, h) in sizes) for (font in listOf(0.85f, 1f, 1.3f, 2f)) for (chips in listOf(false, true)) {
                     if (chips && h < 130f) continue
-                    fun text(error: String?, now: Long) = drawn(scene(face(a, error, now), a, chips), w, h, font)
+                    fun text(error: String?, now: Long) = whole(scene(face(a, error, now), a, chips), w, h, font)
                     for ((state, said) in states) {
                         val text = text(state.second, if (state.first == "old") stale else stale - 1)
                         val any = said?.let(::listOf) ?: listOf(L.s(R.string.unexpected_answer), L.s(R.string.couldnt_load))
-                        if (text.none { t -> any.any { it in t } })
-                            missing += "$name, ${state.first}, $w x $h at $font, chips=$chips, $words: $text"
+                        val isSaid = text.words.any { t -> any.any { it in t } }
+                        if (
+                            !isSaid &&
+                                !(h >= 130f && text.marksTheBusOf(face(a, state.second, if (state.first == "old") stale else stale - 1)))
+                        )
+                            missing += "$name, ${state.first}, $w x $h at $font, chips=$chips, $words: ${text.words}"
                     }
-                    val calm = text(null, stale - 1)
+                    val calm = text(null, stale - 1).words
                     val warnings = states.mapNotNull { it.second } + L.s(R.string.couldnt_load)
                     assertTrue("$name, $w x $h: $calm", calm.none { t -> warnings.any { it in t } })
                 }
@@ -232,7 +241,8 @@ class NextBusWidgetDrawnTest {
                 val faces = listOf(face(a, null, stale)) + listOf(UPDATING, L.s(R.string.offline)).map { face(a, it, stale - 1) }
                 for (f in faces) for ((w, h) in trips + days) for (font in listOf(1f, 1.3f, 1.5f, 2f)) for (chips in listOf(false, true)) {
                     var sky = 0f
-                    val text = drawn(scene(f, a, chips, sky = { sky = it }), w, h, font)
+                    val drawn = whole(scene(f, a, chips, sky = { sky = it }), w, h, font)
+                    val text = drawn.words
                     val head = text.indexOfFirst { f.headline.startsWith(it) && it.isNotBlank() }
                     val note = text.indexOfFirst { it in f.notes }
                     if (note in 0 until head) continue
@@ -296,6 +306,15 @@ class NextBusWidgetDrawnTest {
                             is SquareNote.Foot -> {
                                 assertTrue(at, room.holds(note.line.text, note.line.sp, across))
                                 assertTrue("$at: ${note.line}", room.tall(note.line.sp) <= 30f)
+                            }
+                            is SquareNote.Beside -> {
+                                val bus = note.bus
+                                val edges = 12f + 7f * (listOfNotNull(bus.words, bus.note).size + if (bus.isMarked) 1 else 0)
+                                val lines = room.wide(listOfNotNull(bus.words, bus.note))
+                                val mark = if (bus.isMarked) room.dp(13f * bus.scale) else 0f
+                                val badge = room.wide(badgeText(bus.leg.svc!!, bus.leg.paid), 12f * bus.scale, true)
+                                assertTrue("$at: $bus", edges + lines + mark + badge <= across || width < 110)
+                                assertTrue("$at: $bus", bus.isMarked != (bus.note != null))
                             }
                         }
                     }

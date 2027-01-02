@@ -29,6 +29,7 @@ import sh.rcn.terminus.widget.TripLayout
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.WidgetShape
+import sh.rcn.terminus.widget.badgeText
 
 class NextBusEveryAnswerTest {
     private class Sized(private val scale: Float) : ContextWrapper(App()) {
@@ -129,6 +130,26 @@ class NextBusEveryAnswerTest {
             }
         }
         assertEquals("${wrong.size} differ", "", wrong.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun aSmallSquareKeepsTheBusAndShortensTheWarning() = inEveryLanguage { words, answers ->
+        val lost = mutableListOf<String>()
+        for ((name, a) in answers.filterValues { it.card?.journey?.bus != null && it.card?.phase != "riding" }) {
+            val bus = a.card!!.journey!!.bus!!
+            for (error in listOf(UPDATING, L.s(R.string.offline), L.s(R.string.unexpected_answer))) {
+                val f = face(a, a.card.staleAtMs!! - 1, error)
+                for ((w, h) in squares) for (font in listOf(1f, 1.3f, 1.5f, 2f)) {
+                    val drawn = drawn(f, a, w, h, font)
+                    if (badgeText(bus.svc, bus.paid) !in drawn.words) lost += "$name, $error, $w x $h at $font, $words: ${drawn.words}"
+                    val isMarked = drawn.icon(R.drawable.ic_warning) != null
+                    val isSaid = drawn.words.any { it in f.notes || it == "…" }
+                    if (isMarked == isSaid)
+                        lost += "$name, $error, $w x $h at $font, $words: marked $isMarked, said $isSaid, ${drawn.words}"
+                }
+            }
+        }
+        assertEquals("${lost.size} lost", "", lost.take(20).joinToString("\n"))
     }
 
     @Test

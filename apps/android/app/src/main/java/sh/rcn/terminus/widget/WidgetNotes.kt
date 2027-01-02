@@ -56,24 +56,65 @@ internal sealed interface SquareNote {
 
     data class Head(val rows: List<List<Line>>) : SquareNote
 
-    data class Foot(val line: Line, val isBesideBus: Boolean) : SquareNote
+    data class Foot(val line: Line) : SquareNote
+
+    data class Beside(val bus: BusRow) : SquareNote
 
     companion object {
         fun of(room: TextRoom, face: Face, head: String?, width: Float, button: Float, under: Float, foot: Leg?): SquareNote {
             val line =
                 room.fitWhole(face.noteLines()) { line, k -> room.holds(line.text, line.sp * k, width) && room.tall(line.sp * k) <= under }
             if (line != null) return Under(line.first.at(line.second))
-            if (foot == null) return Foot(noteAlone(room, face, width, FOOT_DP), isBesideBus = false)
+            if (foot == null) return Foot(noteAlone(room, face, width, FOOT_DP))
             headWithNote(room, face, head, width - button, HEAD_ROW_DP)?.let {
                 return Head(it)
             }
-            val badge = foot.svc?.let { room.wide(badgeText(it, foot.paid), HEAD_SP, true) + LEG_EDGES_DP } ?: width
-            val beside =
-                room.fitWhole(face.noteLines()) { note, k ->
-                    room.holds(note.text, note.sp * k, width - badge) && room.tall(note.sp * k) <= FOOT_DP
+            return if (foot.svc != null) Beside(BusRow.of(room, face, foot, width, FOOT_DP, isNoted = true))
+            else Foot(noteAlone(room, face, width, FOOT_DP))
+        }
+    }
+}
+
+internal fun Face.shortUpdating(): Line? = Line("…", HEAD_SP).takeIf { isUpdating }
+
+internal data class BusRow(val leg: Leg, val words: Line?, val note: Line?, val isMarked: Boolean, val scale: Float) {
+    companion object {
+        private class Form(val words: Line?, val note: Line?, val isMarked: Boolean)
+
+        fun of(room: TextRoom, face: Face, leg: Leg, width: Float, height: Float, isNoted: Boolean): BusRow {
+            val badge = badgeText(leg.svc.orEmpty(), leg.paid)
+            val words = Line(leg.text, HEAD_SP, Tone.Ink)
+            val isMarked = isNoted && !face.isUpdating
+            val mark = face.shortUpdating().takeIf { isNoted }
+            val named = words.copy(text = "${words.text} · ")
+            val notes = face.noteLines().filter { isNoted }
+            val forms =
+                notes.map { Form(named, it, isMarked = false) } +
+                    notes.map { Form(null, it, isMarked = false) } +
+                    Form(if (mark == null) words else named, mark, isMarked) +
+                    Form(null, mark, isMarked)
+            val (form, scale) =
+                room.fitNoted(forms) { form, k ->
+                    val lines = listOfNotNull(form.words, form.note)
+                    val edges = BADGE_EDGES_DP + LEG_GAP_DP * listOf(lines.isNotEmpty(), form.isMarked).count { it }
+                    val mark = if (form.isMarked) room.dp(BarFit.MARK_SP * k) else 0f
+                    val across = room.wide(badge, HEAD_SP * k, true) + lines.map { room.wide(it.text, it.sp * k, it.bold) }.sum() + mark
+                    across + edges <= width && room.tall(HEAD_SP * k) + 2f <= height
                 }
-            return if (beside != null) Foot(beside.first.at(beside.second), isBesideBus = true)
-            else Foot(noteAlone(room, face, width, FOOT_DP), isBesideBus = false)
+            return BusRow(leg, form.words?.at(scale), form.note?.at(scale), form.isMarked, scale)
+        }
+    }
+}
+
+@Composable
+internal fun BusRowOf(bus: BusRow, inks: Inks, modifier: GlanceModifier = GlanceModifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        bus.leg.svc?.let { Badge(it, bus.leg.color, bus.leg.paid, scale = bus.scale) }
+        if (bus.words != null || bus.note != null) Spacer(GlanceModifier.width(LEG_GAP_DP.dp))
+        listOfNotNull(bus.words, bus.note).forEach { Words(it, inks) }
+        if (bus.isMarked) {
+            Spacer(GlanceModifier.width(LEG_GAP_DP.dp))
+            WarningMark(inks, textRoom().dp(BarFit.MARK_SP * bus.scale))
         }
     }
 }
@@ -81,7 +122,8 @@ internal sealed interface SquareNote {
 internal const val HEAD_ROW_DP = 36f
 internal const val FOOT_DP = 30f
 private const val SUB_TOP_DP = 4f
-private const val LEG_EDGES_DP = 19f
+private const val BADGE_EDGES_DP = 12f
+private const val LEG_GAP_DP = 7f
 
 @Composable
 internal fun NoteRows(rows: List<List<Line>>, inks: Inks, modifier: GlanceModifier = GlanceModifier) {

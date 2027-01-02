@@ -277,18 +277,8 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
                     face.sub?.let { Small(it, sky.muted, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 4.dp)) }
             }
             Box(GlanceModifier.fillMaxWidth().height(footH.dp), contentAlignment = Alignment.CenterStart) {
-                if (note is SquareNote.Foot)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        foot
-                            ?.svc
-                            ?.takeIf { note.isBesideBus }
-                            ?.let {
-                                Badge(it, foot.color, foot.paid)
-                                Spacer(GlanceModifier.width(7.dp))
-                            }
-                        Words(note.line, s.look.ground)
-                    }
-                else foot?.let { LegRow(it, s.look.ground, 12.sp) }
+                if (note is SquareNote.Foot) Words(note.line, s.look.ground)
+                else if (note is SquareNote.Beside) BusRowOf(note.bus, s.look.ground) else foot?.let { LegRow(it, s.look.ground, 12.sp) }
             }
         }
     }
