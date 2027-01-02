@@ -1,6 +1,7 @@
 package sh.rcn.terminus.widget
 
 import android.content.Context
+import android.location.Location
 import androidx.compose.runtime.Composable
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -51,10 +52,15 @@ class NearbyWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetModes.moveNearby(context)
         val store = Store(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent(drawing(store, appWidgetId))
+    }
+
+    internal fun drawing(store: Store, appWidgetId: Int): @Composable () -> Unit {
         val boards = Latest<Long, Board>()
-        provideContent {
+        return {
             val version = currentState(VERSION) ?: 0L
             val board = boards.get(version) { Board(store) }
             val swap =
@@ -112,9 +118,8 @@ class NearbyRefreshAction : ActionCallback {
 
 internal object NearbyShared {
     private const val REFETCH_MS = 60_000L
-    const val LONGEST_TAP_MS = 17_000L
 
-    internal var armTapEnd: (Context, Long?) -> Unit = Refresher::armTapEnd
+    var locate: suspend (Context, Boolean) -> Location? = { ctx, fresh -> if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx) }
 
     suspend fun boardsFrom(ctx: Context, api: Api, fix: Fix?): JSONObject {
         val from = fix?.takeUnless { it.wornOut }
@@ -171,7 +176,7 @@ internal object NearbyShared {
         return store.paired &&
             now - store.nearbyFetchedAt >= REFETCH_MS &&
             (!onRedraw || now >= (refetchAt(store) ?: 0L)) &&
-            Locator.lastKnown(ctx) != null &&
+            locate(ctx, false) != null &&
             wanted(ctx)
     }
 
@@ -186,20 +191,19 @@ internal object NearbyShared {
         return NearbyBoard.boardRefetchAt(board(store) ?: return null, at, sh.rcn.terminus.ServerClock.skewMs)
     }
 
-    suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean) {
+    suspend fun refresh(ctx: Context, fresh: Boolean, tapped: Boolean, isWanted: suspend () -> Boolean = { true }) {
         val store = Store(ctx)
         val token = store.token ?: return
         val ask = Ask(token, tapped)
         var reply: Reply? = null
+        val tap = if (tapped) Tap(ctx) else null
         try {
-            if (tapped) {
-                synchronized(this) {
-                    tapsOut += ask
-                    armTapEnd(ctx, System.currentTimeMillis() + LONGEST_TAP_MS)
-                }
+            if (tap != null) {
+                synchronized(this) { tapsOut += ask }
                 redrawWidgets(ctx)
             }
-            val loc = if (fresh) Locator.current(ctx) else Locator.lastKnown(ctx)
+            val loc = locate(ctx, fresh)
+            if (!isWanted()) return
             synchronized(this) { ask.place = ++asked }
             reply =
                 try {
@@ -218,8 +222,8 @@ internal object NearbyShared {
         } finally {
             withContext(NonCancellable) {
                 settle(store, ask, reply)
+                tap?.end()
                 redrawWidgets(ctx)
-                if (tapped) synchronized(NearbyShared) { if (tapsOut.isEmpty()) armTapEnd(ctx, null) }
                 WidgetModes.armChosen(ctx)
             }
         }

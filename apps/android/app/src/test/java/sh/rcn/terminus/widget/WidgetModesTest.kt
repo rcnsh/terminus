@@ -129,12 +129,12 @@ class WidgetModesTest {
 
     @Test
     fun aChosenWidgetIsRedrawnAsItsTimesAgeAndItsChoiceRunsOut() {
-        assertEquals(now + WidgetModes.NEARBY_OLD_MS, WidgetModes.redrawAt(Mode.Nearby, now, now, null, now))
+        assertEquals(now + WidgetModes.KEEP_MS, WidgetModes.redrawAt(now, null, now))
         val leaveAt = now + 10 * 60_000
         val place = NextAnswer.parse(JSONObject(answer(leaveAt, "idle")))
-        assertEquals(leaveAt, WidgetModes.redrawAt(utown, now, now, place, now))
-        assertEquals(now + WidgetModes.KEEP_MS, WidgetModes.redrawAt(utown, now, now, place, leaveAt))
-        assertEquals(null, WidgetModes.redrawAt(utown, now, now, place, now + WidgetModes.KEEP_MS))
+        assertEquals(leaveAt, WidgetModes.redrawAt(now, place, now))
+        assertEquals(now + WidgetModes.KEEP_MS, WidgetModes.redrawAt(now, place, leaveAt))
+        assertEquals(null, WidgetModes.redrawAt(now, place, now + WidgetModes.KEEP_MS))
     }
 
     @Test

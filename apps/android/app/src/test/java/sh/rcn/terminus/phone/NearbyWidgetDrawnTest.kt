@@ -1,17 +1,9 @@
 package sh.rcn.terminus.phone
 
+import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Composition
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
-import androidx.glance.Applier
-import androidx.glance.Emittable
-import androidx.glance.EmittableWithChildren
-import androidx.glance.LocalContext
-import androidx.glance.appwidget.RemoteViewsRoot
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.text.EmittableText
-import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +15,6 @@ import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
-import sh.rcn.terminus.widget.LocalTextRoom
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyControls
 import sh.rcn.terminus.widget.NearbyLayout
@@ -34,23 +25,11 @@ import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.nearbySpoken
 
-internal fun drawnWords(phone: App, font: Float, widget: @Composable () -> Unit): List<String> =
+internal fun drawnWords(phone: Context, font: Float, widget: @Composable () -> Unit): List<String> =
     drawnTexts(phone, font, widget).map { it.text }
 
-private fun drawnTexts(phone: App, font: Float, widget: @Composable () -> Unit): List<EmittableText> {
-    val root = RemoteViewsRoot(50)
-    val drawn = Composition(Applier(root), Recomposer(EmptyCoroutineContext))
-    drawn.setContent {
-        CompositionLocalProvider(LocalContext provides phone, LocalTextRoom provides estimatedRoom(font), content = widget)
-    }
-    fun read(e: Emittable): List<EmittableText> =
-        when (e) {
-            is EmittableText -> listOf(e)
-            is EmittableWithChildren -> e.children.flatMap(::read)
-            else -> emptyList()
-        }
-    return read(root).also { drawn.dispose() }
-}
+private fun drawnTexts(phone: Context, font: Float, widget: @Composable () -> Unit): List<EmittableText> =
+    drawnBy(phone, font, widget).texts
 
 class NearbyWidgetDrawnTest {
     init {
@@ -99,6 +78,32 @@ class NearbyWidgetDrawnTest {
             assertTrue("$shape: $text", states.keys.none { said -> text.any { said in it } })
             assertEquals("$shape: $text", home, text.any { "Near home" in it })
         }
+    }
+
+    @Test
+    fun aNearbyWidgetSpeaksTheStopTheBusesAndTheNoteItDraws() {
+        for ((language, isOld) in mapOf("values" to "are old", "values-zh" to "已过时")) {
+            TestStrings.install(language)
+            val old = L.s(R.string.nearby_old_short) to isOld
+            val updating = L.s(R.string.updating)
+            for (home in listOf(false, true)) for (rows in listOf(listOf(live("D2"), live("A2")), emptyList())) {
+                for ((state, notes) in
+                    mapOf((0 to null) to null, (300 to null) to old, (0 to "Offline") to ("Offline" to "Offline")) +
+                        mapOf((0 to UPDATING) to (updating to updating.trimEnd('…')))) {
+                    val v = view(home, state.first, state.second, rows)
+                    val drawn = words(1f) { NearbyLayout(look, 320f, 200f, v, NearbyControls(null, null)) { _, _ -> } }
+                    val said = nearbySpoken(phone, v, now)
+                    val at = "$language, home=$home, $notes, ${rows.size} buses: $said, drawn $drawn"
+                    assertTrue(at, drawn.any { "PGP Foyer" in it || "Park Foyer" in it } && "PGP Foyer" in said)
+                    for (svc in rows.map { it.svc }) assertTrue(at, drawn.any { it == svc } && svc in said)
+                    for ((shown, heard) in listOf(old, "Offline" to "Offline", updating to updating.trimEnd('…'))) {
+                        assertEquals(at, notes?.first == shown, drawn.any { shown in it })
+                        assertEquals(at, notes?.first == shown, heard in said)
+                    }
+                }
+            }
+        }
+        TestStrings.install()
     }
 
     @Test

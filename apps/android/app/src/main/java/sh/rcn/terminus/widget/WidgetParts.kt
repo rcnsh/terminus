@@ -1,7 +1,9 @@
 package sh.rcn.terminus.widget
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -34,10 +36,15 @@ import sh.rcn.terminus.Ink
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 
+internal val LocalHasSky = staticCompositionLocalOf { true }
+
+internal val LocalClock = staticCompositionLocalOf<(Context, Long) -> String> { ::clock }
+
 @Composable
-internal fun SkyImage(bitmap: Bitmap, height: Dp) {
+internal fun SkyImage(height: Dp, draw: () -> Bitmap) {
+    if (!LocalHasSky.current) return
     Image(
-        ImageProvider(bitmap),
+        ImageProvider(draw()),
         contentDescription = null,
         contentScale = ContentScale.FillBounds,
         modifier = GlanceModifier.fillMaxWidth().height(height),
@@ -45,7 +52,7 @@ internal fun SkyImage(bitmap: Bitmap, height: Dp) {
 }
 
 @Composable
-internal fun Headline(face: Face, inks: Inks, size: TextUnit) {
+internal fun Headline(face: Face, inks: Inks, size: TextUnit, lines: Int = headLines()) {
     val base =
         when {
             face.dim -> inks.muted
@@ -59,7 +66,7 @@ internal fun Headline(face: Face, inks: Inks, size: TextUnit) {
     fun style(c: ColorProvider) = TextStyle(color = c, fontWeight = FontWeight.Bold, fontSize = size)
     val accent = face.big?.takeIf { !face.dim && !face.late }
     if (accent == null) {
-        Text(face.headline, style = style(base), maxLines = headLines())
+        Text(face.headline, style = style(base), maxLines = lines)
         return
     }
     val at = face.headline.indexOf(accent)
@@ -106,13 +113,13 @@ internal fun badgeText(svc: String, paid: Boolean): String = if (paid) "$svc $" 
 @Composable
 internal fun PillText(text: String, color: ColorProvider, inks: Inks) {
     Box(GlanceModifier.cornerRadius(10.dp).background(inks.chip).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(text, style = TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(text, style = TextStyle(color = color, fontSize = PILL_SP.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }
 
-@Composable
-internal fun PillOf(pill: Pill, inks: Inks) =
-    PillText(if (pill.good) "● ${pill.text}" else pill.text, if (pill.good) inks.good else inks.muted, inks)
+@Composable internal fun PillOf(pill: Pill, inks: Inks) = PillText(pillWords(pill), if (pill.good) inks.good else inks.muted, inks)
+
+internal fun pillWords(pill: Pill): String = if (pill.good) "● ${pill.text}" else pill.text
 
 @Composable
 internal fun Small(
@@ -132,25 +139,24 @@ internal fun Small(
 }
 
 @Composable
-internal fun SubLine(face: Face, inks: Inks) {
-    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        face.sub?.let { Small(it, inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight()) }
-        face.pill?.let {
-            if (face.sub != null) Spacer(GlanceModifier.width(6.dp))
-            PillOf(it, inks)
-        }
-    }
-}
-
-@Composable
-internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
+internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         leg.svc?.let {
             Badge(it, leg.color, leg.paid)
             Spacer(GlanceModifier.width(7.dp))
         }
-        Small(leg.text, inks.ink, size)
+        if (leg.text.isNotEmpty()) Small(leg.text, if (leg.dim) inks.muted else inks.ink, size)
     }
+}
+
+@Composable
+internal fun WarningMark(inks: Inks, side: Float) {
+    Image(
+        ImageProvider(R.drawable.ic_warning),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(inks.late),
+        modifier = GlanceModifier.size(side.dp),
+    )
 }
 
 @Composable

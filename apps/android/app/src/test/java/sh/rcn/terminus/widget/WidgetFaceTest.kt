@@ -32,6 +32,31 @@ class WidgetFaceTest {
     private fun face(a: NextAnswer, error: String? = null, now: Long = fresh(a)) =
         Face.of(true, Mode.Timetable, a, error, null, now) { "%tR".format(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Singapore"))) }
 
+    private fun asked(a: NextAnswer) = "%tR".format(Instant.parse(a.asOf).atZone(ZoneId.of("Asia/Singapore")))
+
+    @Test
+    fun everyAnswerSaysWhenItIsOldOrWasNotRefreshed() {
+        for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
+            TestStrings.install(words)
+            val old = L.s(R.string.nearby_old_short)
+            val couldnt = L.s(R.string.couldnt_load)
+            for ((name, a) in answers(folder)) {
+                val good = fresh(a)
+                assertEquals("$name: nothing is wrong", emptyList<String>(), face(a).notes)
+                assertEquals("$name: the app's own refresh failed", listOf(couldnt), face(a.copy(refreshFailed = true)).notes)
+                assertEquals(name, listOf(L.s(R.string.updating)), face(a.copy(refreshFailed = true), error = UPDATING).notes)
+                val long = L.s(R.string.unexpected_answer)
+                assertEquals(name, listOf(long, couldnt), face(a, error = long).notes)
+                val stale = a.card?.staleAtMs ?: continue
+                val f = face(a, now = stale)
+                assertEquals(name, old, f.notes.last())
+                assertTrue("$name: dimmed", f.dim)
+                assertFalse("$name: not yet", face(a, now = good).dim)
+            }
+        }
+        TestStrings.install()
+    }
+
     private fun load(name: String, sub: String = "") = NextAnswer.parse(JSONObject(File(File(dir, sub), name).readText()))
 
     @Test
@@ -141,7 +166,7 @@ class WidgetFaceTest {
                 assertEquals("$name: headline", a.card.title, f.headline)
                 assertTrue("$name: dimmed", f.dim)
                 assertEquals("$name: heading", a.card.heading, f.heading)
-                assertEquals("$name: under it", L.s(R.string.old_times), f.sub)
+                assertEquals("$name: under it", listOf(L.s(R.string.nearby_old, asked(a)), L.s(R.string.nearby_old_short)), f.notes)
                 assertNull("$name: a time in the accent colour", f.accent)
                 assertNull("$name: the next stop", f.leg)
                 assertEquals("$name: the bus on the road", Road(), f.road)
@@ -161,28 +186,28 @@ class WidgetFaceTest {
     }
 
     @Test
-    fun anOldRideSaysWhyItIsNotRefreshedAndThatItIsOld() {
+    fun anOldRideSaysWhyItIsNotRefreshed() {
         TestStrings.install()
         val a = load("assumed-riding.json")
         val old = a.card!!.staleAtMs!!
-        assertEquals("Updating…", face(a, error = UPDATING, now = old).sub)
-        assertEquals("Offline · These times are old", face(a, error = "Offline", now = old).sub)
+        assertEquals(listOf("Updating…"), face(a, error = UPDATING, now = old).notes)
+        assertEquals(listOf("Offline"), face(a, error = "Offline", now = old).notes)
+        assertEquals(listOf("Times may be old · 09:10", "Times may be old"), face(a, now = old).notes)
     }
 
     @Test
-    fun anOldTripSaysWhyItIsNotRefreshedAndThatItIsOld() {
-        for ((words, folder, said) in
-            listOf(Triple("values", "", "Offline · These times are old"), Triple("values-zh", "zh", "离线 · 这些时间已过时"))) {
+    fun anOldTripSaysWhyItIsNotRefreshed() {
+        for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
             TestStrings.install(words)
             val offline = L.s(R.string.offline)
             val trips = answers(folder).filterValues { it.card?.phase != "riding" && it.card?.journey != null }
             assertTrue(trips.size > 5 && trips.values.any { it.isClassPlan } && trips.values.any { !it.isClassPlan })
             for ((name, a) in trips) {
                 val old = a.card!!.staleAtMs!!
-                assertEquals(name, said, face(a, error = offline, now = old).sub)
-                assertEquals(name, L.s(R.string.old_times), face(a, now = old).sub)
-                assertEquals(name, L.s(R.string.updating), face(a, error = UPDATING, now = old).sub)
-                assertEquals("$name: still good", offline, face(a, error = offline, now = old - 1).sub)
+                assertEquals(name, listOf(offline), face(a, error = offline, now = old).notes)
+                assertEquals(name, listOf(L.s(R.string.nearby_old, asked(a)), L.s(R.string.nearby_old_short)), face(a, now = old).notes)
+                assertEquals(name, listOf(L.s(R.string.updating)), face(a, error = UPDATING, now = old).notes)
+                assertEquals("$name: still good", listOf(offline), face(a, error = offline, now = old - 1).notes)
             }
         }
         TestStrings.install()
@@ -202,7 +227,7 @@ class WidgetFaceTest {
                 assertEquals("$name: being checked", marked, face(a, error = UPDATING).pill)
                 for (error in listOf(L.s(R.string.offline), L.s(R.string.couldnt_load))) {
                     val f = face(a, error = error)
-                    assertEquals(name, error, f.sub)
+                    assertEquals(name, listOf(error), f.notes)
                     assertEquals("$name: $error", estimate.takeIf { marked == estimate }, f.pill)
                 }
             }

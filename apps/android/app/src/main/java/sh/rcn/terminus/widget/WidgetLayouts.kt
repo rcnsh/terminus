@@ -1,8 +1,8 @@
 package sh.rcn.terminus.widget
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
@@ -63,6 +63,7 @@ internal class Scene(
     val day: () -> DayPlan?,
     val dayOld: (Long) -> Boolean,
     val nearby: () -> NearbyView? = { null },
+    val backdrop: @Composable (height: Float, draw: () -> Bitmap) -> Unit = { height, draw -> SkyImage(height.dp, draw) },
 )
 
 private val PAD = 14.dp
@@ -70,46 +71,70 @@ private val PAD = 14.dp
 private fun strip(skyH: Float, textH: Float, min: Float, max: Float): Float = (skyH - textH + 10f).coerceIn(min, max)
 
 @Composable
-private fun HeadRow(text: String?, s: Scene, inks: Inks, side: Dp = 32.dp) {
-    Row(GlanceModifier.fillMaxWidth().height(side + 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Small(text.orEmpty(), inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight())
-        s.refresh?.let { RefreshButton(it, inks, side) }
+private fun HeadRow(text: String?, s: Scene, inks: Inks, noted: List<List<Line>>?, bus: BusRow? = null) {
+    Row(GlanceModifier.fillMaxWidth().height(HEAD_ROW_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (bus != null) BusRowOf(bus, inks, GlanceModifier.defaultWeight())
+        else if (noted != null) NoteRows(noted, inks, GlanceModifier.defaultWeight())
+        else Small(text.orEmpty(), inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight())
+        s.refresh?.let { RefreshButton(it, inks, HEAD_BUTTON_DP.dp) }
     }
 }
+
+private const val HEAD_BUTTON_DP = 28f
+private const val TRIP_TOP_DP = 6f
+private const val TRIP_SP = 26f
+private const val DAY_SP = 28f
+private const val LEG_SP = 13f
+private const val LEG_ROW_DP = 28f
+
+private fun Scene.buttonDp(side: Float): Float = if (refresh == null) 0f else side + 8f
 
 @Composable
 internal fun TripLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
-    val sky = s.look.sky
+    val across = w - 2 * PAD.value
     val chipsH = if (s.chips.isNotEmpty()) 44f else 0f
+    val (face, headSp) = textRoom().fitOldTrip(s.face, TRIP_SP, across, h - chipsH - 8f - TRIP_TOP_DP - HEAD_ROW_DP)
+    val sky = s.look.sky
     val textFull = 6f + 36f + 32f
     var leg = face.leg != null
-    var sub = face.sub != null || face.pill != null
+    var sub = face.isNoted || face.sub != null || face.pill != null
     val tileH = if (face.tile != null) 54f else 0f
-    fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) 28f else 0f) + chipsH + 8f
+    fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) LEG_ROW_DP else 0f) + chipsH + 8f
+    val textTall = TRIP_TOP_DP + HEAD_ROW_DP + textRoom().headlineAndNoteTall(face, headSp, across, headLines()) + tileH
     if (need() > h) leg = false
     if (need() > h) sub = false
-    val groundH = (if (leg) 28f else 0f) + chipsH + 8f
+    if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) LEG_ROW_DP else 0f)) sub = false
+    val beside = across - s.buttonDp(HEAD_BUTTON_DP)
+    val bus = face.leg?.takeIf { face.dim && !leg && it.svc != null }?.let { BusRow.of(textRoom(), face, it, beside, HEAD_ROW_DP, !sub) }
+    val noted =
+        if (sub || !face.isNoted || bus != null) null
+        else {
+            val room = textRoom()
+            headWithNote(room, face, face.heading, beside, HEAD_ROW_DP) ?: listOf(listOf(noteAlone(room, face, beside)))
+        }
+    val groundH = (if (leg) LEG_ROW_DP else 0f) + chipsH + 8f
     val skyH = h - groundH
     val textH = textFull + (if (sub) 22f else 0f) + tileH
     val stripDp = strip(skyH, textH, 26f, 52f)
-    val bitmap = skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(34f, 58f))
     Box(GlanceModifier.fillMaxSize()) {
-        SkyImage(bitmap, skyH.dp)
+        s.backdrop(skyH) { skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(34f, 58f)) }
         Column(GlanceModifier.fillMaxSize().padding(horizontal = PAD)) {
-            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = 6.dp)) {
-                HeadRow(face.heading, s, sky, side = 28.dp)
-                Headline(face, sky, 26.sp)
-                if (sub) SubLine(face, sky)
+            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = TRIP_TOP_DP.dp)) {
+                HeadRow(face.heading, s, sky, noted, bus)
+                Headline(face, sky, headSp.sp)
+                if (sub) SubLine(face, sky, across)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
                     TileBox(it, sky)
                 }
             }
             if (leg)
-                Box(GlanceModifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.CenterStart) {
-                    face.leg?.let { LegRow(it, s.look.ground) }
+                Box(GlanceModifier.fillMaxWidth().height(LEG_ROW_DP.dp), contentAlignment = Alignment.CenterStart) {
+                    face.leg?.let {
+                        val (whole, sp) = textRoom().wholeLeg(it, LEG_SP, across, LEG_ROW_DP)
+                        LegRow(whole, s.look.ground, sp.sp)
+                    }
                 }
             if (s.chips.isNotEmpty()) ModeChips(s.chips, s.showing, s.look.ground, s.chipAction)
         }
@@ -119,13 +144,15 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
 @Composable
 internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
+    val room = textRoom()
+    val (face, headSp) = room.fitOldTrip(s.face, DAY_SP, w - 2 * PAD.value)
     val sky = s.look.sky
     val ground = s.look.ground
-    val sub = face.sub != null || face.pill != null
+    val sub = face.isNoted || face.sub != null || face.pill != null
     val textH = 10f + 40f + (if (face.heading != null) 18f else 0f) + 36f + (if (sub) 24f else 0f) + (if (face.tile != null) 58f else 0f)
-    val skyH = textH + 40f
-    val bitmap = skyBitmap(ctx, s.look, w, skyH, 50f / 92f, face.road, moon = Offset(34f, 80f))
+    val headingH = if (face.heading != null) room.tall(HEAD_SP) + 2f else 0f
+    val textTall = 10f + 40f + headingH + room.headlineAndNoteTall(face, headSp, w - 2 * PAD.value, headLines())
+    val skyH = maxOf(textH + 40f, if (face.isNoted) textTall + 8f else 0f)
     val journey = face.journey?.takeIf { s.answer?.card?.phase != "riding" }
     val bodyH = journey?.let { journeyHeight(it).value } ?: if (face.leg != null) 30f else 0f
     var left = h - skyH - bodyH - 12f
@@ -138,7 +165,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val today = upcoming.take(rows)
     val nearbyRows = if (nearby != null && today.isEmpty() && left >= NEARBY_PAIR_DP && nearby.buses(wall).size > 2) 2 else 1
     Box(GlanceModifier.fillMaxSize()) {
-        SkyImage(bitmap, skyH.dp)
+        s.backdrop(skyH) { skyBitmap(ctx, s.look, w, skyH, 50f / 92f, face.road, moon = Offset(34f, 80f)) }
         Column(GlanceModifier.fillMaxSize().padding(horizontal = PAD)) {
             Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = 10.dp)) {
                 Row(GlanceModifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,8 +176,8 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
                     s.refresh?.let { RefreshButton(it, sky) }
                 }
                 face.heading?.let { Small(it, sky.muted, 12.sp, modifier = GlanceModifier.padding(top = 2.dp)) }
-                Headline(face, sky, 28.sp)
-                if (sub) SubLine(face, sky)
+                Headline(face, sky, headSp.sp)
+                if (sub) SubLine(face, sky, w - 2 * PAD.value)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
                     TileBox(it, sky)
@@ -159,7 +186,10 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
             Spacer(GlanceModifier.height(6.dp))
             when {
                 journey != null -> WidgetJourney(journey, ground, s.look.pageColor)
-                face.leg != null -> LegRow(face.leg, ground)
+                face.leg != null -> {
+                    val (whole, sp) = room.wholeLeg(face.leg, LEG_SP, w - 2 * PAD.value)
+                    LegRow(whole, ground, sp.sp)
+                }
             }
             nearby?.let { NearbyPair(it, w - 2 * PAD.value, ground, wall, nearbyRows) }
             if (today.isNotEmpty()) Today(today, s.dayOld(now), ground)
@@ -198,13 +228,14 @@ private fun Today(items: List<DayItem>, old: Boolean, inks: Inks) {
 @Composable
 internal fun SquareLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
-    val sky = s.look.sky
-    val footH = 30f
+    val room = textRoom()
+    val across = w - 2 * SQUARE_PAD_DP
+    val footH = FOOT_DP
     val skyH = h - footH - 4f
+    val (face, headSp) = room.fitOldTrip(s.face, if (s.face.headline.length <= 12) 28f else 20f, across, skyH - TOP_DP - HEAD_ROW_DP)
+    val sky = s.look.sky
     val big = face.big
     val stripDp = (skyH * 0.32f).coerceIn(24f, 44f)
-    val bitmap = skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(30f, 100f))
     val color =
         when {
             face.dim -> sky.muted
@@ -213,19 +244,28 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
         }
     val foot =
         face.journey?.bus?.let { Leg(it.svc, it.color, it.paid, "${it.stop} ${it.board}") }
-            ?: face.leg
+            ?: face.leg?.withoutFrom()
             ?: face.tile?.let { Leg(null, 0, false, it.title) }
+    val head = if (big != null && !face.bigFirst) face.bigLabel else face.tile?.label ?: face.journey?.text?.place ?: face.heading
+    val bigSp = if (big == null) headSp else if (big.length > 6) 30f else 38f
+    val note =
+        if (!face.isNoted) null
+        else {
+            val bigH =
+                if (big != null) room.digitsTall(bigSp) else room.tall(bigSp) * if (room.holds(face.headline, bigSp, across, true)) 1 else 2
+            val under = skyH - TOP_DP - HEAD_ROW_DP - bigH - stripDp * HILLS
+            SquareNote.of(room, face, head, across, s.buttonDp(HEAD_BUTTON_DP), under, foot)
+        }
     Box(GlanceModifier.fillMaxSize()) {
-        SkyImage(bitmap, skyH.dp)
-        Column(GlanceModifier.fillMaxSize().padding(horizontal = 12.dp)) {
-            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = 6.dp)) {
-                val head = face.tile?.label ?: face.journey?.text?.place ?: face.heading
-                HeadRow(if (big != null && !face.bigFirst) face.bigLabel else head, s, sky, side = 28.dp)
+        s.backdrop(skyH) { skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(30f, 100f)) }
+        Column(GlanceModifier.fillMaxSize().padding(horizontal = SQUARE_PAD_DP.dp)) {
+            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = TOP_DP.dp)) {
+                HeadRow(head, s, sky, (note as? SquareNote.Head)?.rows)
                 if (big != null) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             big,
-                            style = TextStyle(color = color, fontWeight = FontWeight.Bold, fontSize = if (big.length > 6) 30.sp else 38.sp),
+                            style = TextStyle(color = color, fontWeight = FontWeight.Bold, fontSize = bigSp.sp),
                             maxLines = 1,
                         )
                         if (face.bigFirst)
@@ -238,43 +278,65 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
                 } else {
                     Text(
                         face.headline,
-                        style =
-                            TextStyle(
-                                color = color,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = if (face.headline.length <= 12) 28.sp else 20.sp,
-                            ),
+                        style = TextStyle(color = color, fontWeight = FontWeight.Bold, fontSize = bigSp.sp),
                         maxLines = 2,
                     )
                 }
-                if (foot == null) face.sub?.let { Small(it, sky.muted, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 4.dp)) }
+                if (note is SquareNote.Under) Words(note.line, sky)
+                else if (foot == null && note == null)
+                    face.sub?.let { Small(it, sky.muted, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 4.dp)) }
             }
             Box(GlanceModifier.fillMaxWidth().height(footH.dp), contentAlignment = Alignment.CenterStart) {
-                foot?.let { LegRow(it, s.look.ground, 12.sp) }
+                if (note is SquareNote.Foot) Words(note.line, s.look.ground)
+                else if (note is SquareNote.Beside) BusRowOf(note.bus, s.look.ground)
+                else
+                    foot?.let {
+                        val (whole, sp) = room.wholeLeg(it, HEAD_SP, across, footH)
+                        LegRow(whole, s.look.ground, sp.sp)
+                    }
             }
         }
     }
 }
+
+private const val SQUARE_PAD_DP = 12f
+private const val TOP_DP = 6f
+private const val HILLS = 0.6f
 
 @Composable
 internal fun BarLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
     val face = s.face
     val sky = s.look.sky
-    val bitmap = barBitmap(ctx, s.look, w, h, minOf(110f, w * 0.3f))
     val leg = face.leg
+    val fit = BarFit.of(textRoom(), face, w, h, s.buttonDp(BarFit.BUTTON_DP))
     Box(GlanceModifier.fillMaxSize()) {
-        SkyImage(bitmap, h.dp)
-        Row(GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            leg?.svc?.let {
-                Badge(it, leg.color, leg.paid, big = true)
-                Spacer(GlanceModifier.width(10.dp))
-            }
+        s.backdrop(h) { barBitmap(ctx, s.look, w, h, minOf(110f, w * 0.3f)) }
+        Row(
+            GlanceModifier.fillMaxSize().padding(start = BarFit.START_DP.dp, end = BarFit.END_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leg?.svc
+                ?.takeIf { !fit.isBadgeUnder }
+                ?.let {
+                    Badge(it, leg.color, leg.paid, big = true)
+                    Spacer(GlanceModifier.width(BarFit.BADGE_GAP_DP.dp))
+                }
             Column(GlanceModifier.defaultWeight()) {
-                Headline(face, sky, if (h < 70f) 18.sp else 20.sp)
-                (if (face.journey?.bus != null || face.sub == null) leg?.text else face.sub)?.let { Small(it, sky.muted, 12.sp) }
+                Headline(face.copy(headline = fit.headline), sky, fit.headSp.sp, lines = fit.headRows)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    leg?.svc
+                        ?.takeIf { fit.isBadgeUnder }
+                        ?.let {
+                            Badge(it, leg.color, leg.paid, scale = fit.smallScale)
+                            Spacer(GlanceModifier.width(BarFit.SMALL_GAP_DP.dp))
+                        }
+                    fit.small.forEach { Words(it, sky) }
+                    if (fit.isMarked && fit.small.isNotEmpty()) Spacer(GlanceModifier.width(BarFit.SMALL_GAP_DP.dp))
+                    if (fit.isMarked) WarningMark(sky, textRoom().dp(BarFit.MARK_SP * fit.smallScale))
+                }
             }
-            s.refresh?.let { RefreshButton(it, sky) }
+            s.refresh?.takeIf { fit.hasButton }?.let { RefreshButton(it, sky, BarFit.BUTTON_DP.dp) }
         }
     }
 }
