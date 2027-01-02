@@ -13,7 +13,19 @@ import sh.rcn.terminus.ui.Road
 import sh.rcn.terminus.ui.RoadBus
 import sh.rcn.terminus.ui.roadFor
 
-internal data class Leg(val svc: String?, val color: Long, val paid: Boolean, val text: String, val dim: Boolean = false)
+internal data class Leg(
+    val svc: String?,
+    val color: Long,
+    val paid: Boolean,
+    val text: String,
+    val dim: Boolean = false,
+    val shorter: List<String> = emptyList(),
+) {
+    val texts: List<String>
+        get() = listOf(text) + shorter
+
+    fun withoutFrom(): Leg = if (shorter.isEmpty()) this else copy(text = shorter.first(), shorter = shorter.drop(1))
+}
 
 internal data class Pill(val text: String, val good: Boolean)
 
@@ -180,7 +192,8 @@ internal data class Face(
                 leg =
                     bus?.let {
                         val from = L.s(R.string.journey_from, it.stop)
-                        Leg(it.svc, it.color, it.paid, if (leaveBy != null) "$from $due" else from, dim = true)
+                        if (leaveBy == null) Leg(it.svc, it.color, it.paid, from, dim = true, shorter = listOf(it.stop))
+                        else Leg(it.svc, it.color, it.paid, "$from $due", dim = true, shorter = listOf("${it.stop} $due", "$due", ""))
                     },
                 short = due.takeIf { leaveBy == null },
                 isOldTrip = true,

@@ -170,7 +170,7 @@ class NextBusEveryAnswerTest {
             val all = answers(folder, if (is12) twelveHour(folder) else { it -> it })
             for ((name, a) in all.filterValues { it.card?.phase != "riding" && it.card?.journey?.bus != null }) for (now in a.whenOld()) {
                 val f = face(a, now)
-                for ((w, h) in squares + trips + days) for (font in listOf(1f, 1.3f, 2f)) {
+                for ((w, h) in squares + trips + days + (110f to 130f) + (220f to 130f)) for (font in listOf(1f, 1.3f, 2f)) {
                     val room = estimatedRoom(font)
                     val across = w - if (WidgetShape.of(w, h) == WidgetShape.SQUARE) 24f else 28f
                     val figure = time.find(f.headline)!!.value
@@ -180,6 +180,9 @@ class NextBusEveryAnswerTest {
                         line != null &&
                             (room.holds(line.text, line.sp, across, bold = true) || (line.rows > 1 && room.holdsWrapped(line, across)))
                     if (!isWhole) cut += "$name, ${f.headline}, $w x $h at $font: $line"
+                    val isWrapped = line != null && !room.holds(line.text, line.sp, across, bold = true)
+                    val height = h - if (WidgetShape.of(w, h) == WidgetShape.SQUARE) 76f else 50f
+                    if (isWrapped && 2 * room.tall(line!!.sp) > height) cut += "too tall: $name, $w x $h at $font: $line"
                 }
             }
         }
@@ -324,6 +327,51 @@ class NextBusEveryAnswerTest {
                 assertTrue("$name, $error: $heard", (if (folder.isEmpty()) said.first else said.second) in heard)
             }
         }
+    }
+
+    @Test
+    fun theBusTimeOfAnOldTripIsWholeOrLeftOutBesideItsBadge() {
+        val wrong = mutableListOf<String>()
+        val small = listOf(110f to 130f, 118f to 146f, 130f to 130f, 146f to 146f, 146f to 178f, 164f to 178f, 192f to 178f, 208f to 178f)
+        for ((words, folder) in languages) for (is12 in listOf(false, true)) for (stop in
+            listOf(null, "Opp KR MRT", "Coll of Design & Engrg")) {
+            TestStrings.install(words)
+            val trips =
+                answers(folder, if (is12) twelveHour(folder) else { it -> it }).filterValues {
+                    it.card?.phase != "riding" && it.card?.journey?.bus != null
+                }
+            for ((name, trip) in trips) {
+                val journey = trip.card!!.journey!!
+                val bus = journey.bus!!.let { it.copy(stop = stop ?: it.stop) }
+                val a = trip.copy(card = trip.card.copy(journey = journey.copy(bus = bus)))
+                val now = a.card!!.staleAtMs!!
+                val f = face(a, now)
+                if (f.headline != a.card.leaveBy) continue
+                val figure = time.find(bus.board)!!.value
+                for ((w, h) in small + squares + this.trips + days) for (font in listOf(1f, 1.3f, 1.5f, 2f)) {
+                    val room = estimatedRoom(font)
+                    val isSquare = WidgetShape.of(w, h) == WidgetShape.SQUARE
+                    val texts = drawn(f, a, w, h, font).texts
+                    val at = "$name, $w x $h at $font, $words: ${texts.map { it.text }}"
+                    val i = texts.indexOfLast { figure in it.text && it.text != f.headline }
+                    if (i < 0) {
+                        if (font == 1f && h > 130f && w >= (if (is12) 164f else 146f)) wrong += "left out: $at"
+                        continue
+                    }
+                    val isInHead = i < texts.indexOfFirst { it.text == f.headline }
+                    val row = texts.subList(i, if (texts[i].text.endsWith(" · ")) i + 2 else i + 1)
+                    val badge = room.wide(badgeText(bus.svc, bus.paid), texts[i - 1].style!!.fontSize!!.value, true) + 19f
+                    val across = w - (if (isSquare) 24f else 28f) - (if (isInHead) 36f else 0f) - badge
+                    if (row.map { room.wide(it.text, it.style!!.fontSize!!.value, false) }.sum() > across) wrong += "cut: $at"
+                    if (WidgetShape.of(w, h) != WidgetShape.DAY && !isInHead) {
+                        val isTall = row.any { room.tall(it.style!!.fontSize!!.value) > if (isSquare) 30f else 28f }
+                        if (isTall) wrong += "too tall: $at"
+                    }
+                    if (isSquare && L.s(R.string.journey_from, bus.stop) in texts[i].text) wrong += "longer than a new trip's: $at"
+                }
+            }
+        }
+        assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
     }
 
     @Test

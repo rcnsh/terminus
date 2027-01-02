@@ -139,13 +139,13 @@ internal fun Small(
 }
 
 @Composable
-internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
+internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         leg.svc?.let {
             Badge(it, leg.color, leg.paid)
             Spacer(GlanceModifier.width(7.dp))
         }
-        Small(leg.text, if (leg.dim) inks.muted else inks.ink, size)
+        if (leg.text.isNotEmpty()) Small(leg.text, if (leg.dim) inks.muted else inks.ink, size)
     }
 }
 

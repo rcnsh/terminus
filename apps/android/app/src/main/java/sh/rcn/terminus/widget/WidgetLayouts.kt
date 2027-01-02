@@ -84,6 +84,8 @@ private const val HEAD_BUTTON_DP = 28f
 private const val TRIP_TOP_DP = 6f
 private const val TRIP_SP = 26f
 private const val DAY_SP = 28f
+private const val LEG_SP = 13f
+private const val LEG_ROW_DP = 28f
 
 private fun Scene.buttonDp(side: Float): Float = if (refresh == null) 0f else side + 8f
 
@@ -98,11 +100,11 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
     var leg = face.leg != null
     var sub = face.isNoted || face.sub != null || face.pill != null
     val tileH = if (face.tile != null) 54f else 0f
-    fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) 28f else 0f) + chipsH + 8f
+    fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) LEG_ROW_DP else 0f) + chipsH + 8f
     val textTall = TRIP_TOP_DP + HEAD_ROW_DP + textRoom().headlineAndNoteTall(face, headSp, across, headLines()) + tileH
     if (need() > h) leg = false
     if (need() > h) sub = false
-    if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) 28f else 0f)) sub = false
+    if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) LEG_ROW_DP else 0f)) sub = false
     val beside = across - s.buttonDp(HEAD_BUTTON_DP)
     val bus = face.leg?.takeIf { face.dim && !leg && it.svc != null }?.let { BusRow.of(textRoom(), face, it, beside, HEAD_ROW_DP, !sub) }
     val noted =
@@ -111,7 +113,7 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
             val room = textRoom()
             headWithNote(room, face, face.heading, beside, HEAD_ROW_DP) ?: listOf(listOf(noteAlone(room, face, beside)))
         }
-    val groundH = (if (leg) 28f else 0f) + chipsH + 8f
+    val groundH = (if (leg) LEG_ROW_DP else 0f) + chipsH + 8f
     val skyH = h - groundH
     val textH = textFull + (if (sub) 22f else 0f) + tileH
     val stripDp = strip(skyH, textH, 26f, 52f)
@@ -128,8 +130,11 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
                 }
             }
             if (leg)
-                Box(GlanceModifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.CenterStart) {
-                    face.leg?.let { LegRow(it, s.look.ground) }
+                Box(GlanceModifier.fillMaxWidth().height(LEG_ROW_DP.dp), contentAlignment = Alignment.CenterStart) {
+                    face.leg?.let {
+                        val (whole, sp) = textRoom().wholeLeg(it, LEG_SP, across, LEG_ROW_DP)
+                        LegRow(whole, s.look.ground, sp.sp)
+                    }
                 }
             if (s.chips.isNotEmpty()) ModeChips(s.chips, s.showing, s.look.ground, s.chipAction)
         }
@@ -181,7 +186,10 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
             Spacer(GlanceModifier.height(6.dp))
             when {
                 journey != null -> WidgetJourney(journey, ground, s.look.pageColor)
-                face.leg != null -> LegRow(face.leg, ground)
+                face.leg != null -> {
+                    val (whole, sp) = room.wholeLeg(face.leg, LEG_SP, w - 2 * PAD.value)
+                    LegRow(whole, ground, sp.sp)
+                }
             }
             nearby?.let { NearbyPair(it, w - 2 * PAD.value, ground, wall, nearbyRows) }
             if (today.isNotEmpty()) Today(today, s.dayOld(now), ground)
@@ -236,7 +244,7 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
         }
     val foot =
         face.journey?.bus?.let { Leg(it.svc, it.color, it.paid, "${it.stop} ${it.board}") }
-            ?: face.leg
+            ?: face.leg?.withoutFrom()
             ?: face.tile?.let { Leg(null, 0, false, it.title) }
     val head = if (big != null && !face.bigFirst) face.bigLabel else face.tile?.label ?: face.journey?.text?.place ?: face.heading
     val bigSp = if (big == null) headSp else if (big.length > 6) 30f else 38f
@@ -280,7 +288,12 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
             }
             Box(GlanceModifier.fillMaxWidth().height(footH.dp), contentAlignment = Alignment.CenterStart) {
                 if (note is SquareNote.Foot) Words(note.line, s.look.ground)
-                else if (note is SquareNote.Beside) BusRowOf(note.bus, s.look.ground) else foot?.let { LegRow(it, s.look.ground, 12.sp) }
+                else if (note is SquareNote.Beside) BusRowOf(note.bus, s.look.ground)
+                else
+                    foot?.let {
+                        val (whole, sp) = room.wholeLeg(it, HEAD_SP, across, footH)
+                        LegRow(whole, s.look.ground, sp.sp)
+                    }
             }
         }
     }

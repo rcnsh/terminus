@@ -68,6 +68,14 @@ internal fun TextRoom.fitOldTrip(face: Face, sp: Float, width: Float, height: Fl
         ?: (face to sp)
 }
 
+internal fun TextRoom.wholeLeg(leg: Leg, sp: Float, width: Float, height: Float = Float.MAX_VALUE): Pair<Leg, Float> {
+    if (leg.svc == null || leg.shorter.isEmpty()) return leg to sp
+    val left = width - wide(badgeText(leg.svc, leg.paid), HEAD_SP, true) - BADGE_EDGES_DP - LEG_GAP_DP
+    val most = sp * largest { tall(sp * it) <= height }
+    val (text, k) = fitWhole(leg.texts) { text, k -> holds(text, most * k, left) } ?: (leg.shorter.last() to 1f)
+    return leg.copy(text = text) to most * k
+}
+
 internal sealed interface SquareNote {
     data class Under(val line: Line) : SquareNote
 
@@ -100,15 +108,15 @@ internal data class BusRow(val leg: Leg, val words: Line?, val note: Line?, val 
 
         fun of(room: TextRoom, face: Face, leg: Leg, width: Float, height: Float, isNoted: Boolean): BusRow {
             val badge = badgeText(leg.svc.orEmpty(), leg.paid)
-            val words = Line(leg.text, HEAD_SP, if (leg.dim) Tone.Muted else Tone.Ink)
+            val words = leg.texts.filter { it.isNotEmpty() }.map { Line(it, HEAD_SP, if (leg.dim) Tone.Muted else Tone.Ink) }
             val isMarked = isNoted && !face.isUpdating
             val mark = face.shortUpdating().takeIf { isNoted }
-            val named = words.copy(text = "${words.text} · ")
+            val named = words.map { it.copy(text = "${it.text} · ") }
             val notes = face.noteLines().filter { isNoted }
             val forms =
-                notes.map { Form(named, it, isMarked = false) } +
+                notes.flatMap { note -> named.map { Form(it, note, isMarked = false) } } +
                     notes.map { Form(null, it, isMarked = false) } +
-                    Form(if (mark == null) words else named, mark, isMarked) +
+                    (if (mark == null) words else named).map { Form(it, mark, isMarked) } +
                     Form(null, mark, isMarked)
             val (form, scale) =
                 room.fitNoted(forms) { form, k ->
