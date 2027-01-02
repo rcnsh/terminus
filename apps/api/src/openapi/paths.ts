@@ -959,7 +959,7 @@ export function paths(): Record<string, unknown> {
                         type: ['string', 'null'],
                         example: 'Leave by ~09:38 · D2 from PGP',
                         description:
-                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), the bus you are on ("On the D2 · off at UTown · arrive 09:52"), or the second bus you are waiting for at a change ("P ~09:35 at Kent Vale"). Null once done, and with nothing to say yet. On an `online` or `venueTba` lesson it says so, done or not. Show it as it is.',
+                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), the bus you are on ("On the D2 · off at UTown · arrive 09:52"), the second bus you are waiting for at a change ("P ~09:35 at Kent Vale"), or where you are once `arrived` ("Arrived at UTown"). Null once done, unless `arrived`, and with nothing to say yet. On an `online` or `venueTba` lesson it says so, done or not. Show it as it is.',
                       },
                       status: {
                         type: 'string',
@@ -988,6 +988,13 @@ export function paths(): Record<string, unknown> {
                             description: '`arrive` is not from the bus’s live time. Show it with a `~`.',
                           },
                         },
+                      },
+                      arrived: {
+                        type: 'boolean',
+                        enum: [true],
+                        example: true,
+                        description:
+                          'A location put you at this class, and `line` says so in place of a leave-by. Before the start, and while GET /api/me/next is still at this class, every device on the account is told, until a location away from it takes the arrival back and the trip returns. If it was first seen at or after the start, that can happen until 15 minutes in or the class ends, whichever comes first; one from before the start never brings the trip back once the class has started. A trip home is over once you are home; late at the home stop but outside the residence, only the device that is there is told. Once GET /api/me/next has moved on, it is said only in an answer to a location at the class, until the class ends or a later arrival somewhere else. `line` names the class’s stop, or the one across the road if that is where you got off late, as GET /api/me/next does. Skipping the class, or changing its time or stop, clears it. Absent otherwise: an arrival is never guessed. GET /api/me/next says the same in `card.arrivedText` for the trip in `card.tripId` (`date`/`key`); when the two differ, believe the one you asked for later, except that `arrivedText` also outranks a row you asked for before it reached you.',
                       },
                       timing: {
                         oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],

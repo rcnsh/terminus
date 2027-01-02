@@ -206,6 +206,12 @@
                 let cases: [(String, AppModel, Date)] = [
                     ("old", model(), later),
                     ("list-normal", model(at: fresh, day: full), fresh),
+                    (
+                        "list-arrived",
+                        model(
+                            "arrived-class.json", at: fresh, day: try? JSONDecoder().decode(DayPlan.self, from: read("day-arrived.json"))),
+                        fresh
+                    ),
                     ("list-old-updating", model(day: full), later),
                     ("list-old-failed", with(model(day: full)) { $0.error = L("Offline") }, later),
                     (

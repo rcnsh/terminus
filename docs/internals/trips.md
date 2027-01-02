@@ -208,6 +208,8 @@ revisions and the pending watch. It bounds these at 32 trip records,
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object
   can cost the card its trip state after three seconds.
+  When an arrival starts or is taken back, the answer waits up to a
+  second for the change to be readable.
 - A tap changes the day **before** answering. Tell other
   devices after the change is readable. A failed write cannot be
   reported as a successful tap.

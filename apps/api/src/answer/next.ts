@@ -1,5 +1,5 @@
-import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
-import { type MeDeps, destinationStop } from './answer.ts';
+import type { Env, FeedState, Leave, MeAnswer, PlaceChip, ResolveInput, Stop, StopArrivals, Why } from '../types.ts';
+import { type MeDeps, arrivedStop, destinationStop } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
   HOME_PLACE,
@@ -20,6 +20,9 @@ import {
   nextTripFor,
   planChangesAt,
   shortcuts,
+  lateUntilMin,
+  lateUntilMs,
+  type NextTrip,
   reachedEarly,
   restDetail,
   restLabel,
@@ -52,11 +55,13 @@ import { overlapOf } from './overlap.ts';
 import {
   type Plan,
   type DayRecord,
+  type TripRecord,
   type TripUpdate,
   boardingOf,
   busGraph,
   dayState,
   endOfDayMs,
+  isHomeKey,
   leaveOf,
   needsWatch,
   offStop,
@@ -634,6 +639,12 @@ export async function secondBus(
   return { change: movedTo(c, isoSeconds(same)), live: true };
 }
 
+export function arrivedText({ to, home }: TimetableClass, stopName?: string): string {
+  return home ? m().arrivedHome : m().arrivedAt(stopName ?? indexGraph(GRAPH).byCode.get(to)?.name ?? landmark(to)?.name ?? to);
+}
+
+export const isLateArrival = (c: TimetableClass, { at }: TripRecord): boolean => !c.home && sgt(at).minutes >= c.arriveByMin;
+
 function thereAnswer(nowMs: number, dest: Dest, trip: TimetableClass, places: PlaceChip[], h12: boolean): MeAnswer {
   const detail = trip.place ? m().atPlace(dest.label) : m().startsAt(trip.label, clockMin(trip.arriveByMin, h12));
   return {
@@ -711,7 +722,9 @@ function homePlan(plan: Plan | undefined, stops: string[], nowMs: number): Plan 
 export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: At, nowMs: number) {
   const state = dayState(day);
   const reopened: string[] = [];
-  if (!day) return { ...state, reopened };
+  const unseen = new Set<string>();
+  const held = new Set<string>();
+  if (!day) return { ...state, reopened, unseen, held };
   const now = sgt(nowMs).minutes;
   const near = (p: { lat: number; lon: number } | null | undefined) =>
     p && lat !== null && lon !== null && haversineM(lat, lon, p.lat, p.lon) <= MAX_FIX_ACC_M + WALK.atVenueM;
@@ -732,10 +745,21 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
       const revised = retimeBoarding(plan, profile, nowMs);
       if (revised !== plan) state.plans = { ...state.plans, [key]: revised };
     }
-    if (c.arriveByMin <= now || !state.done.has(key)) continue;
+    if (!state.done.has(key)) continue;
     const reached = day.trips[key];
-    if (!reached.provisional || sgt(reached.at).minutes >= last) {
-      if (lat === null || lon === null) continue;
+    const hasStarted = c.arriveByMin <= now;
+    if (isLateArrival(c, reached) && now < lateUntilMin(c)) {
+      if (lat !== null && !isAtClass(profile, c, { lat, lon }, nowMs)) {
+        state.done.delete(key);
+        reopened.push(key);
+      } else held.add(key);
+      continue;
+    }
+    if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {
+      if (lat === null || lon === null) {
+        if (hasStarted) unseen.add(key);
+        continue;
+      }
       const homeStops = profile.home?.stops ?? [];
       const stops = indexGraph(GRAPH).byCode;
       const target = targetStops(c.to);
@@ -744,11 +768,56 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
         if (c.home || destinationStop(stops, codes, lat, lon)) continue;
       } else if ((c.venue && near(venueAt(c.venue))) || codes.some((code) => near(stops.get(code)))) continue;
     }
+    if (hasStarted) {
+      unseen.add(key);
+      continue;
+    }
     state.done.delete(key);
     reopened.push(key);
   }
-  return { ...state, reopened };
+  return { ...state, reopened, unseen, held };
 }
+
+export function stopReached(profile: Profile, c: TimetableClass, at: At, nowMs: number): Stop | undefined {
+  if (at.lat === null) return;
+  const { input } = tripInput(nowMs, profile, { to: c.to, label: c.label, why: 'class', from: null, trip: c }, at);
+  return arrivedStop(indexGraph(input.publicBuses ? GRAPH_PUBLIC : GRAPH).byCode, input);
+}
+
+export const isAtClass = (profile: Profile, c: TimetableClass, at: At, nowMs: number): boolean =>
+  (c.home && atHome(at.lat, at.lon, profile.home?.stops ?? [])) || stopReached(profile, c, at, nowMs) !== undefined;
+
+export const heldAt = (c: TimetableClass, at: At): At =>
+  at.lat === null ? (indexGraph(GRAPH).byCode.get(targetStops(c.to).to) ?? at) : at;
+
+export function reachedNow(
+  profile: Profile,
+  nowMs: number,
+  state: ReturnType<typeof stateAt>,
+  plan: NextTrip | null,
+): TimetableClass | null {
+  if (isResting(profile, nowMs)) return null;
+  const late = classesOn(profile, nowMs)
+    .filter((c) => state.held.has(classKey(c)))
+    .at(-1);
+  const c = late ?? reachedEarly(profile, nowMs, state.done);
+  return c && (!plan || c.arriveByMin <= plan.trip.arriveByMin) ? c : null;
+}
+
+export function isStillThere(profile: Profile, day: DayRecord | null, state: ReturnType<typeof stateAt>, c: TimetableClass, nowMs: number) {
+  const key = classKey(c);
+  const reached = day?.trips[key];
+  if (!reached || !state.done.has(key) || state.unseen.has(key) || sgt(nowMs).minutes >= endOf(c)) return false;
+  const isHome = c.home || profile.home?.stops.includes(c.to);
+  const isElsewhere = (other: string) =>
+    isHomeKey(other) ? !isHome : classesOn(profile, nowMs).some((x) => classKey(x) === other && x.to !== c.to);
+  return ![...state.done].some((other) => day.trips[other].at > reached.at && isElsewhere(other));
+}
+
+export const classesReached = (profile: Profile, at: At, nowMs: number): string[] =>
+  classesOn(profile, nowMs)
+    .filter((c) => isAtClass(profile, c, at, nowMs))
+    .map(classKey);
 
 function byPace(duration: (pace: Pace) => number) {
   return { slow: duration('slow'), normal: duration('normal'), fast: duration('fast') };
@@ -899,14 +968,15 @@ export async function planned(
     return idle(restAnswer(profile, nowMs, places, h12, skipped), movesMin);
   }
 
-  const early = reachedEarly(profile, nowMs, state.done);
-  if (early && (!plan || early.arriveByMin <= plan.trip.arriveByMin)) {
-    const k = classKey(early);
-    const there: Dest = { to: early.to, label: early.label, why: 'class', from: null, trip: early, fromVenue: null };
-    return {
-      answer: thereAnswer(nowMs, there, early, places, h12),
-      trip: { key: k, phase: 'arrived', undo },
-    };
+  const there = reachedNow(profile, nowMs, state, plan);
+  if (there) {
+    const k = classKey(there);
+    const dest: Dest = { to: there.to, label: there.label, why: 'class', from: null, trip: there, fromVenue: null };
+    const isHeld = state.held.has(k);
+    const answer = isHeld
+      ? await tripAnswer(env, ctx, nowMs, deps, profile, dest, heldAt(there, at), places, h12)
+      : thereAnswer(nowMs, dest, there, places, h12);
+    return { answer, trip: { key: k, phase: 'arrived', undo, arrived: arrivedText(there, isHeld ? answer.stop.name : undefined) } };
   }
 
   if (!plan) {
@@ -922,7 +992,10 @@ export async function planned(
   }
   if (homeHere && plan.trip.home) {
     const key = classKey(plan.trip);
-    return { answer: thereAnswer(nowMs, plan, plan.trip, places, h12), trip: { key, phase: 'arrived', undo, reached: key } };
+    return {
+      answer: thereAnswer(nowMs, plan, plan.trip, places, h12),
+      trip: { key, phase: 'arrived', undo, reached: key, arrived: arrivedText(plan.trip) },
+    };
   }
   return journey(plan, classKey(plan.trip));
 
@@ -941,6 +1014,7 @@ export async function planned(
         stored,
         to: dest.to,
         classAtMs,
+        lateUntilMs: dest.trip ? lateUntilMs(dest.trip, nowMs) : null,
         speedMs: paceSpeed(profile.walkPace),
         boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, step),
         search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, step),
@@ -953,9 +1027,19 @@ export async function planned(
 
     switch (j.is) {
       case 'there': {
+        const hasStarted = classAtMs !== null && nowMs >= classAtMs;
+        const answer = hasStarted ? await j.fresh() : thereAnswer(nowMs, dest, dest.trip!, places, h12);
         return {
-          answer: thereAnswer(nowMs, dest, dest.trip!, places, h12),
-          trip: { key, phase: 'arrived', undo, changesAt, wakesAt, ...(lat !== null ? { reached: key } : {}) },
+          answer,
+          trip: {
+            key,
+            phase: 'arrived',
+            undo,
+            changesAt,
+            wakesAt,
+            ...(lat !== null && !(hasStarted && dest.trip!.home) ? { reached: key } : {}),
+            ...(lat !== null ? { arrived: arrivedText(dest.trip!, hasStarted ? answer.stop.name : undefined) } : {}),
+          },
         };
       }
       case 'aboard': {
@@ -1075,8 +1159,10 @@ function arrivalUpdate(
     (update.plans ??= {})[key] = null;
     (update.basis ??= {})[key] = tripRev(day, key);
   };
+  const isLate = (key: string) =>
+    classesOn(profile, nowMs).some((c) => classKey(c) === key && !c.home && c.arriveByMin <= sgt(nowMs).minutes);
   const reached = (key: string, label?: string, provisional = false) => {
-    clearPlan(key);
+    if (!isLate(key)) clearPlan(key);
     if (state.done.has(key)) return;
     (update.basis ??= {})[key] = tripRev(day, key);
     const items = (update.items ??= []);

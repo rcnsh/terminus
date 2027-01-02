@@ -87,6 +87,14 @@ export function destinationStop(
   return destSides.filter((d) => walkS(d) < 45).sort((a, b) => walkS(a) - walkS(b))[0];
 }
 
+export function arrivedStop(stops: Map<string, Stop>, { to, toAlso, destAt, lat, lon, originCode }: ResolveInput): Stop | undefined {
+  const dest = to ? stops.get(to) : undefined;
+  if (!dest) return;
+  const atDest = destinationStop(stops, [to, ...(destAt ? [] : (toAlso ?? []))], lat, lon, originCode);
+  const atVenue = lat != null && destAt != null && haversineM(lat, lon!, destAt.lat, destAt.lon) <= WALK.atVenueM;
+  return atDest ?? (atVenue ? dest : undefined);
+}
+
 export async function answerFor(
   env: Env,
   ctx: ExecutionContext,
@@ -101,17 +109,8 @@ export async function answerFor(
   const originStop = input.originCode ? (idx.byCode.get(input.originCode) ?? null) : null;
   const fallbackStop = cands[0]?.stop ?? originStop;
 
-  const dest = input.to ? idx.byCode.get(input.to) : undefined;
-  const atDest = destinationStop(
-    idx.byCode,
-    [input.to, ...(input.destAt ? [] : (input.toAlso ?? []))],
-    input.lat,
-    input.lon,
-    input.originCode,
-  );
-  const atVenue =
-    input.lat != null && input.destAt != null && haversineM(input.lat, input.lon!, input.destAt.lat, input.destAt.lon) <= WALK.atVenueM;
-  if (dest && (atDest || atVenue)) return arrivedAnswer(atDest ?? dest, destLabel, nowMs);
+  const reached = arrivedStop(idx.byCode, input);
+  if (reached) return arrivedAnswer(reached, destLabel, nowMs);
   if (!cands.length) return blankAnswer(nowMs, m().noStartPoint, m().noStartPointHint);
 
   const transfers = planTransfers(graph, input, cands);

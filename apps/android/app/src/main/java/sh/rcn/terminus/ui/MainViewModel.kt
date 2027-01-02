@@ -926,6 +926,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Refresher.scheduleNext(ctx, answer, now)
             answeredAt[target] = now
             _state.update { it.answered(target, answer, json.toString(), now) }
+            relist(token)
         } else showOther(json, target)
         settles(target, press, NextAnswer.parse(json))
         if (crossed || lang != L.header()) askAgain(target, token)
@@ -1051,6 +1052,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         redrawLater(ctx)
         answeredAt[Target.Plan] = now
         _state.update { it.answered(Target.Plan, answer, raw, at) }
+        relist(token)
         return answer
     }
 
@@ -1086,6 +1088,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         it.listed(kept).copy(dayAt = KeptCard.listAt(kept.fetchedAtMs), dayFailed = false).withoutEarlierDay(ServerClock.now())
     }
 
+    private fun relist(token: String) {
+        val kept = store.keptList(token) ?: return
+        _state.update { it.saying(kept.plan) }
+    }
+
     private fun showKept(token: String) {
         store.keptList(token)?.let(::show)
     }
@@ -1108,12 +1115,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dayJobLang = lang
         dayJobPlace = place
         val number = store.numberNextDay()
+        val askedAtMs = System.currentTimeMillis()
         dayJob =
             viewModelScope.launch(account) {
                 try {
                     val (json, written) = Api(token, hour12 = hour12(getApplication())).dayJson(place?.lat, place?.lon, place?.accM)
                     val now = System.currentTimeMillis()
-                    val kept = store.saveDay(json, number, now, sentWith = token, lang = written, place = place) ?: return@launch
+                    val kept =
+                        store.saveDay(json, number, now, sentWith = token, lang = written, place = place, askedAtMs = askedAtMs)
+                            ?: return@launch
                     day.landed(ok = true)
                     show(kept)
                     if (doubted.taken(kept.plan)) skipWasTaken(token)
@@ -1334,11 +1344,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val api = Api(token, hour12 = hour12(ctx))
         val s = _state.value
+        if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue(), waiting = waiting)
         val ask = order.asked()
         val askedAtMs = System.currentTimeMillis()
         try {
             val askedAt = SystemClock.uptimeMillis()
-            if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue(), waiting = waiting)
             val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
             if (!order.askTakes(s.target, ask))
@@ -1369,6 +1379,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     updateRequired = false,
                 )
             }
+            if (plan) relist(token)
             heard(s.target, ask, answer)
             if (plan) redrawLater(ctx)
             return true

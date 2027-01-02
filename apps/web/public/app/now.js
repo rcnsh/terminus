@@ -2,7 +2,7 @@ import { store } from '/assets/ui.js';
 import { clock as clockText, sgtDate, t } from '/account/dom.js';
 import { fromEarlierDay, isStale } from '/account/freshness.js';
 import { offlineNext } from '/app/offline.js';
-import { asShown, believe, isDayOff, isOut, stamp } from '/app/pressed.js';
+import { asShown, believe, hearCard, isDayOff, isOut, stamp } from '/app/pressed.js';
 import { PULL_FRESH_MS, fixQuery, isUsable, markWaitMs, refreshAgain, slowRetryMs, staleText } from '/app/timing.js';
 
 export const PLAN = { kind: 'plan' };
@@ -125,8 +125,12 @@ export function keepNow({ ask, place, clock, page, on }) {
     }
   }
 
+  const landedAt = ({ asked, cached }) => (cached === null ? stamp() : Math.max(asked, cached));
+  const hear = (dest, answer) => dest.kind === 'plan' && hearCard(answer.data, answer.asked, landedAt(answer));
+
   function showAnswer(dest, { data, cached, asked, owner }) {
     if (cached !== null) data.refreshFailed = true;
+    hear(dest, { data, asked, cached });
     on.drew(owner);
     seen.set(seenKey(dest), { data, asked, owner, cached: cached ?? clock.now() });
     drawnFor = seenKey(dest);
@@ -381,6 +385,7 @@ export function keepNow({ ask, place, clock, page, on }) {
     drawnFor = seenKey(dest);
     if (known?.card && !fromEarlierDay(known, clock.serverNow())) {
       on.drew(copy.owner);
+      hear(dest, copy);
       card.set({ a: known, failed: isOver });
       updated.set(isOver || isStale(known, clock.serverNow()) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
     } else {
@@ -424,7 +429,9 @@ export function keepNow({ ask, place, clock, page, on }) {
     const key = seenKey(dest);
     if (from < (pressedFrom.get(key) ?? 0)) return false;
     pressedFrom.set(key, from);
-    seen.set(key, { data, cached: clock.now(), asked: stamp(), owner });
+    const asked = stamp();
+    seen.set(key, { data, cached: clock.now(), asked, owner });
+    hear(dest, { data, asked, cached: null });
     if (!isShown(dest)) return true;
     drawnFor = key;
     card.set({ a: data });
@@ -440,7 +447,10 @@ export function keepNow({ ask, place, clock, page, on }) {
       if (next.cached !== null) throw new Error('only a kept card');
       if (account !== drops || isOvertaken(dest, next)) return null;
       if (isShown(dest)) showAnswer(dest, next);
-      else seen.set(key, { ...next, cached: clock.now() });
+      else {
+        seen.set(key, { ...next, cached: clock.now() });
+        hear(dest, next);
+      }
       return next.data;
     } catch (err) {
       if (account !== drops || isOvertaken(dest, { asked })) throw err;

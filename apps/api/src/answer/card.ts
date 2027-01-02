@@ -68,6 +68,7 @@ export interface TripView {
   wakesAt?: Change | null;
   away?: boolean;
   reached?: string;
+  arrived?: string;
   goal?: TimetableClass | null;
 }
 
@@ -190,6 +191,7 @@ export interface Card {
   journey: Journey | null;
   upcoming: Upcoming | null;
   choose?: ChooseStop;
+  arrivedText?: string;
   overlap?: Overlap;
   step: CardStep | null;
   compare: Compare | null;
@@ -241,6 +243,7 @@ type BaseCard = Omit<
   | 'reasons'
   | 'upcoming'
   | 'choose'
+  | 'arrivedText'
   | 'overlap'
   | 'step'
   | 'compare'
@@ -274,6 +277,7 @@ export function cardFor(
     reasons: reasonsOf(a, card.kind, journey, trip.phase),
     upcoming: a.upcoming ?? null,
     ...(a.needsStop ? { choose: a.needsStop.choose } : {}),
+    ...(trip.arrived ? { arrivedText: trip.arrived } : {}),
     step: stepOf(a, card.kind, trip),
     compare,
     title: walkWords(journey) ?? titleOf(a, h12),

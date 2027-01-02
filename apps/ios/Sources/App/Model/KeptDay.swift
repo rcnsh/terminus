@@ -29,11 +29,12 @@ import WidgetKit
         return asked.last
     }
 
-    static func keep(_ data: Data, asked number: Int, at: Date) {
+    static func keep(_ data: Data, asked number: Int, at: Date, place: CardOrder.Place = CardOrder.next()) {
         guard number > asked.newestKept else { return }
         asked.newestKept = number
         change {
             (Shared.lastDay, Shared.lastDayAt) = (data, at)
+            Shared.wordsOnLastDay.listed(asked: place)
             Shared.outOfLastDay = Shared.outOfLastDay.filter { asked.knownFrom[$0, default: 0] > number }
             Shared.backInLastDay = Shared.backInLastDay.filter { asked.undoKnownFrom[$0.key, default: 0] > number }
         }

@@ -32,6 +32,7 @@ export interface TripNow {
   stored: Plan | undefined;
   to: string;
   classAtMs: number | null;
+  lateUntilMs: number | null;
   speedMs: number;
   revised?: 'nearby' | 'elsewhere';
   boardingChoice(bus: Plan): { walkS: number | null; alternatives?: Plan['alternatives'] };
@@ -159,7 +160,7 @@ async function judged(
   nowMs: number,
   look: Lookups,
 ): Promise<{ verdict: Verdict; judgement: Judgement }> {
-  const trip: TripIn = { at: t.at, classAtMs: t.classAtMs, planned: settled };
+  const trip: TripIn = { at: t.at, classAtMs: t.classAtMs, lateUntilMs: t.lateUntilMs, planned: settled };
   const { verdict, changesAt, wakesAt } = await tripPhase(trip, nowMs, look);
   const when = { fresh, changesAt, wakesAt };
   if (verdict.kind === 'there') return { verdict, judgement: { ...when, is: verdict.kind } };

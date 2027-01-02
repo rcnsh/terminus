@@ -168,12 +168,14 @@ data class Card(
     val reasons: List<String>? = null,
     val tripId: String? = null,
     val choose: ChooseStop? = null,
+    val arrivedText: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject) =
             Card(
                 kind = o.optString("kind", "trip"),
                 tripId = o.optStringOrNull("tripId"),
+                arrivedText = o.optStringOrNull("arrivedText"),
                 staleAtMs = o.optStringOrNull("staleAt")?.let(::parseInstant),
                 crowd = o.optStringOrNull("crowd"),
                 quality = o.optStringOrNull("quality"),
@@ -554,6 +556,7 @@ data class DayItem(
     val line: String? = null,
     val paid: Boolean = false,
     val choose: ChooseStop? = null,
+    val arrived: Boolean = false,
 )
 
 data class OnBus(val arriveMs: Long?)
@@ -585,6 +588,7 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                             line = x.optStringOrNull("line"),
                             paid = leave?.optBoolean("paid", false) ?: false,
                             choose = x.optJSONObject("choose")?.let { lenient { ChooseStop.parse(it) } },
+                            arrived = x.optBoolean("arrived", false),
                         )
                     },
                 date = o.optStringOrNull("date"),

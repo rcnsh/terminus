@@ -3,7 +3,7 @@ import { getProfile } from '../accounts/profiles.ts';
 import { type ProfileRow, profileQuery } from '../accounts/accounts.ts';
 import { type Profile, classesOn, isResting } from '../timetable/profile.ts';
 import { type Ask, DAY_ASK, type Rider, nextFor, searchFrom } from './next.ts';
-import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
+import { type DayRecord, type Plan, type TripUpdate, dayRowCurrent, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
 import { GRAPH } from './graph.ts';
 import { fromStored } from '../text.ts';
@@ -11,6 +11,9 @@ import type { Card } from './card.ts';
 import { type AnswerIn, type Audience, type Nudge, audienceFrom, audienceQuery, nudgeUser, pushEnabled } from '../push/push.ts';
 import { withLang } from '../i18n.ts';
 import { inBackground } from '../timing.ts';
+import { within } from '../within.ts';
+
+const SAVE_WAIT_MS = 1_000;
 
 export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number; searchFrom?: string | null };
 
@@ -71,12 +74,15 @@ async function requestAnswer(
 ): Promise<{ body: NextBody; tripOver: boolean; shown: TripUpdate['pushed'] }> {
   const { body, update, trip } = await nextFor(env, ctx, deps, rider, ask, nowMs);
   if (update.items || update.plans || update.watch) {
-    ctx.waitUntil(
-      inBackground(() => updateTrip(env, rider.userId, update, nowMs)).then(
-        () => undefined,
-        (err: unknown) => console.error('trip state not saved', err instanceof Error ? err.message : typeof err),
-      ),
-    );
+    const notSaved = (err: unknown) => console.error('trip state not saved', err instanceof Error ? err.message : typeof err);
+    const save = () => updateTrip(env, rider.userId, update, nowMs);
+    if (update.items) {
+      const readable = save()
+        .then(() => dayRowCurrent(env, rider.userId, nowMs))
+        .catch(notSaved);
+      ctx.waitUntil(readable);
+      await within(SAVE_WAIT_MS, readable, () => new Error('trip state is slow to save')).catch(notSaved);
+    } else ctx.waitUntil(inBackground(save).catch(notSaved));
   }
   const isPlan = !ask.place && !ask.to;
   const shown: TripUpdate['pushed'] = isPlan

@@ -51,7 +51,7 @@ class NextBusEveryAnswerTest {
     private val nearly = 1.1f
     private val look = WidgetLook(Phase.entries.first(), dark = false)
     private val languages = listOf("values" to "", "values-zh" to "zh")
-    private val notAnswers = setOf("day.json", "day-needs-stop.json", "nearby-home.json", "nearby-list.json", "setup.json")
+    private val otherReplies = Regex("(day|nearby|setup)[-.].*")
     private val time = Regex("\\d{1,2}:\\d{2}")
     private val shownTime = Regex("(?<![T\\d:])(\\d\\d):(\\d\\d)(?![\\d:])")
 
@@ -72,7 +72,7 @@ class NextBusEveryAnswerTest {
 
     private fun answers(folder: String, change: (String) -> String): Map<String, NextAnswer> =
         File("../../../fixtures/answers", folder)
-            .listFiles { f -> f.name.endsWith(".json") && f.name !in notAnswers }!!
+            .listFiles { f -> f.name.endsWith(".json") && !otherReplies.matches(f.name) }!!
             .sortedBy { it.name }
             .associate { it.nameWithoutExtension to NextAnswer.parse(JSONObject(change(it.readText()))) }
 

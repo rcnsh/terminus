@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -272,6 +273,17 @@ private fun Swipeable(item: DayItem, live: Boolean, onRemove: (DayItem) -> Unit,
 }
 
 @Composable
+private fun ArrivedLine(text: String) {
+    val style = MaterialTheme.typography.bodySmall
+    val good = goodColor()
+    val tick = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = good, modifier = Modifier.size(tick))
+        Text(text, style = style, color = good, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun DayRow(
     item: DayItem,
     old: Boolean,
@@ -298,7 +310,9 @@ private fun DayRow(
                     fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
                     color = ink,
                 )
-                item.line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+                item.line?.let {
+                    if (item.arrived) ArrivedLine(it) else Text(it, style = MaterialTheme.typography.bodySmall, color = muted)
+                }
                 if (under) end?.invoke()
             }
         }

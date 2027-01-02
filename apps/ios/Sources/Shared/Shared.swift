@@ -43,13 +43,18 @@ enum Shared {
         set {
             write(newValue, to: "day.json")
             lastDayAt = newValue == nil ? nil : ServerClock.now
-            if newValue == nil { (outOfLastDay, backInLastDay) = ([], [:]) }
+            if newValue == nil { (outOfLastDay, backInLastDay, wordsOnLastDay) = ([], [:], TodayWords()) }
         }
     }
 
     static var backInLastDay: [String: Data] {
         get { read("day-back.json").flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:] }
         set { write(newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue), to: "day-back.json") }
+    }
+
+    static var wordsOnLastDay: TodayWords {
+        get { defaults.data(forKey: "day.words").flatMap { try? JSONDecoder().decode(TodayWords.self, from: $0) } ?? TodayWords() }
+        set { defaults.set(newValue == TodayWords() ? nil : try? JSONEncoder().encode(newValue), forKey: "day.words") }
     }
 
     static var outOfLastDay: Set<String> {

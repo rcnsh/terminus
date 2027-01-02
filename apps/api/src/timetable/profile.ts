@@ -714,7 +714,7 @@ export interface NextTrip {
   walkTo?: string;
 }
 
-export const LATE_GRACE_MIN = 15;
+const LATE_GRACE_MIN = 15;
 
 export function classKey(t: TimetableClass): string {
   return `${t.day}:${t.arriveByMin}:${t.to}${t.home ? ':home' : ''}`;
@@ -744,6 +744,8 @@ export const endOf = (t: TimetableClass) => {
   return t.nusmods ? Math.max(t.arriveByMin + 15, end - ENDS_EARLY_MIN) : end;
 };
 
+export const lateUntilMin = (t: TimetableClass): number => Math.min(t.arriveByMin + LATE_GRACE_MIN, endOf(t));
+
 export function previousTrip(profile: Profile, nowMs: number, state: DayState): TimetableClass | undefined {
   const nowMin = sgt(nowMs).minutes;
   return classesOn(profile, nowMs)
@@ -752,7 +754,7 @@ export function previousTrip(profile: Profile, nowMs: number, state: DayState): 
       const key = classKey(x);
       if (state.skipped.has(key)) return false;
       if (x.home) return false;
-      return state.done.has(key) || x.arriveByMin + LATE_GRACE_MIN <= nowMin;
+      return state.done.has(key) || lateUntilMin(x) <= nowMin;
     });
 }
 
@@ -778,7 +780,7 @@ export function classOrigin(profile: Profile, prev: TimetableClass | undefined, 
 export function nextTripFor(profile: Profile, nowMs: number, state: DayState = NO_DAY_STATE): NextTrip | null {
   const nowMin = sgt(nowMs).minutes;
   const today = classesOn(profile, nowMs).filter((x) => !state.skipped.has(classKey(x)));
-  const i = today.findIndex((x) => !state.done.has(classKey(x)) && x.arriveByMin + LATE_GRACE_MIN > nowMin);
+  const i = today.findIndex((x) => !state.done.has(classKey(x)) && lateUntilMin(x) > nowMin);
   if (i < 0) return null;
   const trip = today[i];
   return { to: trip.to, label: trip.label, why: 'class', trip, ...classOrigin(profile, today[i - 1], state, trip) };
@@ -824,7 +826,7 @@ export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: 
   const today = classesOn(profile, nowMs);
   const start = Math.max(0, Math.min(profile.dayStartMin, ...today.map((x) => x.arriveByMin - MORNING_LEAD_MIN)));
   const end = dayEndMin(profile, nowMs);
-  const marks = [start, end, ...today.flatMap((x) => [x.arriveByMin, x.arriveByMin + LATE_GRACE_MIN])];
+  const marks = [start, end, ...today.flatMap((x) => [x.arriveByMin, lateUntilMin(x)])];
   if (lessonMovesMin !== undefined) marks.push(lessonMovesMin);
   const next = marks.filter((m) => m > t.minutes && m < 1440).sort((a, b) => a - b)[0];
   return midnight + (next ?? 1440) * 60_000;
@@ -941,6 +943,9 @@ export function classStartMs(trip: TimetableClass, nowMs: number): number {
   const midnight = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - 8 * 3_600_000;
   return midnight + trip.arriveByMin * 60_000;
 }
+
+export const lateUntilMs = (trip: TimetableClass, nowMs: number): number =>
+  classStartMs(trip, nowMs) + (lateUntilMin(trip) - trip.arriveByMin) * 60_000;
 
 export function timingFor(
   arriveAtIso: string | null | undefined,

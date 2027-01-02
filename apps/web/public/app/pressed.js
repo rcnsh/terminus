@@ -11,6 +11,7 @@ const KEEP_MS = 2 * 86_400_000;
 const DAY = 'day';
 
 export const pressed = store([]);
+export const words = store([]);
 const wished = new Map();
 
 let last = 0;
@@ -74,7 +75,28 @@ export function isDayOff(list) {
   return !rows.length || rows.some((x) => stateOf(x, plan) === 'day off');
 }
 
-export const asShown = (plan) => plan?.items && { ...plan, items: knownRows(plan).filter((it) => stateOf(it, plan) === 'on') };
+export function hearCard(data, asked, landed = asked) {
+  noteTime(landed);
+  const { tripId, arrivedText, leaveBy, line } = data?.card ?? {};
+  if (!tripId || words.get().some((x) => x.tripId === tripId && x.asked >= asked)) return;
+  const dateOf = (id) => id.split('/')[0];
+  const word = { tripId, asked, from: arrivedText ? landed : asked, arrivedText, line: leaveBy ? line : null };
+  words.set((all) => [...all.filter((x) => x.tripId !== tripId && dateOf(x.tripId) >= dateOf(tripId)), word]);
+}
+
+function asHeard(item, { date, asked }) {
+  const word = words.get().find((x) => x.tripId === `${date}/${item.key}` && x.from > asked);
+  if (word?.arrivedText) return { ...item, line: word.arrivedText, arrived: true, leave: null, onBus: null };
+  return word && item.arrived ? { ...item, line: word.line, arrived: false } : item;
+}
+
+export const asShown = (plan) =>
+  plan?.items && {
+    ...plan,
+    items: knownRows(plan)
+      .filter((it) => stateOf(it, plan) === 'on')
+      .map((it) => asHeard(it, plan)),
+  };
 
 function wish(one) {
   for (const key of one.isAll ? [DAY] : one.keys) if (!(wished.get(key)?.n > one.n)) wished.set(key, one);
@@ -240,5 +262,6 @@ function dropPressed(isDropped) {
 export const dropPressedSince = (at) => dropPressed(({ n }) => n >= at);
 export function forgetPressed() {
   wished.clear();
+  words.set([]);
   dropPressed(() => true);
 }

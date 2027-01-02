@@ -125,7 +125,16 @@ private struct DayRow<End: View>: View {
                         .fontWeight(current ? .semibold : .regular)
                         .foregroundStyle(ink)
                         .strikethrough(item.status == "skipped")
-                    if let sub = subline { Text(sub).font(.footnote).foregroundStyle(Color.muted) }
+                    if item.arrived, let line = item.line {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                            Text(line)
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.good)
+                    } else if let sub = subline {
+                        Text(sub).font(.footnote).foregroundStyle(Color.muted)
+                    }
                     if isUnder { end }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

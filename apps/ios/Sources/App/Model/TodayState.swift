@@ -71,6 +71,7 @@ struct TodayState {
     private var newestRemoval: [String: Removal] = [:]
     private var newestUndo: [String: Int] = [:]
     private var skipped: Skipped?
+    private var words = TodayWords()
 
     private var presses = 0
     private var notes = 0
@@ -103,10 +104,17 @@ extension TodayState {
 
     mutating func start(with kept: DayPlan) { (day, listed) = (kept, kept.items) }
 
-    mutating func show(_ list: DayPlan, asked: Int) {
+    mutating func show(_ list: DayPlan, asked: Int, place: CardOrder.Place = CardOrder.next()) {
         (day, listed, listShown) = (list, list.items, asked)
+        words.listed(asked: place)
         failedRemovals = [:]
         refresh()
+    }
+
+    mutating func hear(_ a: NextAnswer, asked: CardOrder.Place) {
+        let before = words
+        words.hear(a, asked: asked)
+        if words != before { refresh() }
     }
 
     func isOut(_ key: String, removable: Bool) -> Bool {
@@ -140,13 +148,13 @@ extension TodayState {
     }
 
     private mutating func refresh() {
-        guard day != nil, let listed else { return }
+        guard let date = day?.date, let listed else { return }
         var rows = listed
         let keys = Set(pressed.keys).union(failedRemovals.keys).filter { key in !listed.contains { $0.key == key } }
         let back = keys.compactMap(missing).sorted { ($0.item.startsAt, $0.item.key) < ($1.item.startsAt, $1.item.key) }
         for row in back { rows.putBack(row.item, asIn: row.whole) }
         rows.removeAll { isOut($0.key, removable: $0.removable == true) }
-        day?.items = rows
+        day?.items = words.on(rows, date: date)
     }
 }
 
