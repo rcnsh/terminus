@@ -547,6 +547,69 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(old.later.map(\.quality), ["stale", "scheduled"])
     }
 
+    func testABusLongPastGivesWayToTheNextAndThenToNone() throws {
+        let r = try row(
+            #"{"svc":"A1","etaS":60,"quality":"live","crowd":"high","ends":true,"later":[{"etaS":600,"quality":"live"},{"etaS":1200,"quality":"scheduled"}]}"#
+        )
+        let got = Date(timeIntervalSince1970: 1_000_000)
+        func at(_ s: TimeInterval) -> BoardRow { BusTimes.aged(r, got: got, now: got.addingTimeInterval(s)) }
+        XCTAssertEqual([at(119).etaS, at(121).etaS, at(700).etaS, at(1_201).etaS], [0, 479, 500, nil])
+        XCTAssertEqual([at(119).quality, at(121).quality, at(700).quality, at(1_201).quality], ["stale", "stale", "scheduled", "unknown"])
+        XCTAssertEqual(at(121).later.map(\.etaS), [1_079])
+        XCTAssertNil(at(121).crowd)
+        XCTAssertFalse(at(121).endsNow)
+        XCTAssertNil(at(1_201).thenText)
+        let none = try row(#"{"svc":"R1","etaS":null,"quality":"scheduled","running":true}"#)
+        XCTAssertEqual(
+            [20, 40].map { BusTimes.aged(none, got: got, now: got.addingTimeInterval($0)).quality }, ["scheduled", "unknown"])
+    }
+
+    func testAServicePageLeftOpenOfflineNeverSaysMoreThanItKnows() throws {
+        Lang.pref = "en"
+        let got = try XCTUnwrap(parseISODate("2026-10-07T15:05:00Z"))
+        func page(_ more: String, row: String = #"{"svc":"D1","etaS":240,"quality":"live","running":true}"#) throws -> Line {
+            let json =
+                #"{"svc":"D1","stops":[{"code":"YIH","name":"YIH"}],"stop":{"code":"YIH","index":0,"row":\#(row)},"out":{"out":0,"outText":"None out"},\#(more)}"#
+            var line = try JSONDecoder().decode(Line.self, from: Data(json.utf8))
+            line.got = got
+            return line
+        }
+        func check(
+            _ line: Line, _ s: TimeInterval, _ words: [String?]?, places: Bool, etaS: Int?, _ why: String = "", at line_: UInt = #line
+        ) {
+            let now = got.addingTimeInterval(s)
+            let l = line.aged(now)
+            let said = l.whyStopped(now: now)?.lines
+            XCTAssertEqual(said.map { [$0.0, $0.1] }, words, why, line: line_)
+            XCTAssertEqual(l.placesBuses, places, why, line: line_)
+            XCTAssertEqual(l.hasStopped, words != nil, why, line: line_)
+            XCTAssertEqual(l.here?.row?.etaS, etaS, why, line: line_)
+        }
+        let tomorrow = L("Back tomorrow at %@", campusTime(try XCTUnwrap(parseISODate("2026-10-07T23:15:00Z"))))
+        let today = L("Starts at %@", campusTime(try XCTUnwrap(parseISODate("2026-10-07T23:15:00Z"))))
+        let closed = #""buses":[],"running":false,"stopped":"ended","resumesAt":"2026-10-07T23:15:00.000Z","quality":"#
+        let due = try page(closed + #""live""#)
+        check(due, 20, nil, places: false, etaS: 240)
+        check(due, 299, nil, places: false, etaS: 0)
+        check(due, 301, ["No live times", tomorrow], places: false, etaS: nil, "its last bus ran out of time")
+        let gone = try page(closed + #""ended""#, row: "null")
+        check(gone, 1_800, ["Stopped for today", tomorrow], places: true, etaS: nil)
+        check(gone, 3_600, ["Not running yet", today], places: true, etaS: nil, "past midnight")
+        check(gone, 8 * 3_600 + 601, nil, places: false, etaS: nil, "the first bus is due")
+
+        let open = #""running":true,"endsAt":"2026-10-07T15:06:00.000Z","buses":"#
+        let running = try page(open + "[]")
+        check(running, 59, nil, places: true, etaS: 181)
+        check(running, 90, nil, places: false, etaS: 150, "closing, a bus still due here")
+        let waiting = #"{"svc":"D1","etaS":null,"quality":"scheduled","running":true}"#
+        check(
+            try page(open + "[]", row: waiting), 90, ["No live times", nil], places: false, etaS: nil, "closing, none out when last read")
+        let out = try page(open + #"[{"id":"b1","plate":"PD1","at":0}]"#, row: waiting)
+        check(out, 90, nil, places: true, etaS: nil, "closing, a bus was out when last read")
+        check(out, 301, ["No live times", nil], places: false, etaS: nil, "five minutes on, it could be anywhere")
+        XCTAssertEqual([300, 301].map { out.aged(got.addingTimeInterval($0)).buses.count }, [1, 0])
+    }
+
     @MainActor func testTheMapsChipIsTheStopsTabsOneSizeDown() {
         func size(_ chip: BusChip) -> CGSize {
             let host = UIHostingController(rootView: chip.environment(\.dynamicTypeSize, .large))

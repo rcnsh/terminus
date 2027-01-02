@@ -137,6 +137,31 @@ function look(r, cls, chevron, picked) {
   };
 }
 
+const OLD_MS = 30_000;
+const isNewDay = (got, now) => sgtDate(got) !== sgtDate(now);
+export const hasPassed = (at, now) => Date.parse(at) <= now;
+
+export function stoppedOn(x, got, now) {
+  if (!x.stopped || !isNewDay(got, now)) return x;
+  return { ...x, stopped: x.resumesAt && !isNewDay(Date.parse(x.resumesAt), now) ? 'notYet' : 'noService' };
+}
+
+export function aged(r, got, now, oldMs = OLD_MS) {
+  const isOld = now - got > oldMs;
+  if (r?.running === false) {
+    if (!hasPassed(r.resumesAt, now)) return stoppedOn(r, got, now);
+    return { ...r, running: true, quality: isOld ? 'unknown' : 'scheduled' };
+  }
+  if (!r || !isOld) return r;
+  const s = (now - got) / 1000;
+  const on = (x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(x.quality === 'live' ? { quality: 'stale' } : {}) });
+  const later = r.later?.map(on).filter((x) => x.etaS > 0);
+  const old = { ...r, old: true, eta: null, laterText: null, later };
+  if (r.etaS != null && r.etaS - s > -60) return { ...old, etaS: Math.max(0, r.etaS - s), quality: on(r).quality };
+  const next = later?.shift();
+  return { ...old, etaS: next?.etaS ?? null, quality: next?.quality ?? 'unknown', crowd: null, ends: false };
+}
+
 const startsAt = (r) => Date.parse(r.resumesAt) || Number.MAX_SAFE_INTEGER;
 const isStopped = (r, now) => r.running === false && !(Date.parse(r.resumesAt) <= now);
 

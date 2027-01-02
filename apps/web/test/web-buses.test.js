@@ -244,6 +244,28 @@ test('a board kept by the server (asOf minutes old) is counted down from when it
   assert.ok(B.boards.get().get('YIH').error);
 });
 
+test('a row out of times after half a minute has no live times, and a stopped one turns with the clock', () => {
+  const got = Date.parse('2026-10-07T23:05:00+08:00');
+  const at = (row, s) => {
+    const { etaS, quality, running, stopped, crowd } = B.aged({ svc: 'D1', etaS: null, later: [], ...row }, got, got + s * 1_000);
+    return [etaS, quality, running, stopped, crowd];
+  };
+  const running = { running: true, stopped: undefined, crowd: 'low' };
+  assert.deepEqual(at({ ...running, quality: 'scheduled' }, 20), [null, 'scheduled', true, undefined, 'low']);
+  assert.deepEqual(at({ ...running, quality: 'scheduled' }, 31), [null, 'unknown', true, undefined, null]);
+  const last = { ...running, etaS: 60, quality: 'live' };
+  assert.deepEqual(at(last, 119), [0, 'stale', true, undefined, 'low']);
+  assert.deepEqual(at(last, 121), [null, 'unknown', true, undefined, null]);
+  const two = { ...last, later: [{ etaS: 600, quality: 'scheduled' }] };
+  assert.deepEqual(at(two, 121), [479, 'scheduled', true, undefined, null]);
+  assert.deepEqual(at(two, 601), [null, 'unknown', true, undefined, null]);
+  const stopped = { running: false, stopped: 'ended', quality: 'ended', resumesAt: '2026-10-07T23:15:00.000Z' };
+  assert.deepEqual(at(stopped, 3_000).slice(1, 4), ['ended', false, 'ended']);
+  assert.deepEqual(at(stopped, 3_600).slice(1, 4), ['ended', false, 'notYet']);
+  assert.deepEqual(at(stopped, 8.5 * 3_600).slice(1, 3), ['unknown', true]);
+  assert.deepEqual(at({ ...stopped, resumesAt: null }, 3_600).slice(1, 4), ['ended', false, 'noService']);
+});
+
 test("a line's refresh that hung (the phone asleep) cannot put back older times over newer ones", async () => {
   const reply = (n) =>
     new Response(JSON.stringify({ svc: 'D1', asOf: new Date().toISOString(), stops: [], buses: [], n }), {

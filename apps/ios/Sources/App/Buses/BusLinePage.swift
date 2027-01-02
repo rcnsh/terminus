@@ -23,7 +23,7 @@ struct BusLinePage: View {
                         SkyBand(moonLow: true) {
                             VStack(alignment: .leading, spacing: 0) {
                                 PullRoom(below: 8)
-                                heading(line, color)
+                                heading(line, color, now)
                             }
                         }
                         .busBandEnd()
@@ -63,9 +63,9 @@ struct BusLinePage: View {
         }
     }
 
-    private func heading(_ line: Line?, _ color: String?) -> some View {
+    private func heading(_ line: Line?, _ color: String?, _ now: Date) -> some View {
         let waiting = line == nil && model.lineFailed[key] == nil && LineSkeleton.stops(svc, campus: model.campus) != nil
-        return SkyHeading(svc: svc, line: line, color: color, waiting: waiting)
+        return SkyHeading(svc: svc, line: line, color: color, now: now, waiting: waiting)
             .column()
             .padding(.top, 8)
     }
@@ -222,6 +222,7 @@ private struct SkyHeading: View {
     let svc: String
     let line: Line?
     let color: String?
+    let now: Date
     var waiting = false
     @Environment(\.inks) private var inks
 
@@ -238,7 +239,7 @@ private struct SkyHeading: View {
             } else if let line {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(BusWords.running(line)).font(.title3.weight(.semibold)).foregroundStyle(inks.ink)
-                    if let end = line.endsAt.flatMap(parseISODate) {
+                    if let end = line.endsAt.flatMap(parseISODate), end > now {
                         Text(L("Runs until %@", campusTime(end))).foregroundStyle(inks.muted)
                     }
                 }

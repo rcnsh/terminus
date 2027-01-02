@@ -31,8 +31,11 @@ import {
   ServicesSkeleton,
   Starts,
   WaitingRows,
+  aged,
   colorOf,
+  hasPassed,
   splitBoard,
+  stoppedOn,
   stoppedWords,
   svcVars,
   thenText,
@@ -43,7 +46,6 @@ import { PULL_FRESH_MS } from '/app/timing.js';
 
 const REFRESH_MS = 15_000;
 const LINES_MS = 60_000;
-const OLD_MS = 2 * REFRESH_MS;
 const ENDS_SOON_MS = 2 * 3600_000;
 
 const sectionFor = (hash) => (hash === '#buses/services' ? 'services' : hash === '#buses' || hash === '#nearby' ? 'nearby' : 'pinned');
@@ -354,21 +356,21 @@ const BACK = '<path d="m15 5-7 7 7 7"/>';
 const CLEAR = '<path d="M6 6l12 12M18 6 6 18"/>';
 const BUS = '<rect x="5" y="3.5" width="14" height="13.5" rx="3"/><path d="M5 10.5h14M8 17v2.5M16 17v2.5"/>';
 
-export function aged(r, got, now) {
-  const s = (now - got) / 1000;
-  if (r?.etaS == null || !(s * 1000 > OLD_MS)) return r;
-  const left = r.etaS - s;
-  return {
-    ...r,
-    old: true,
-    eta: null,
-    etaS: left > -60 ? Math.max(0, left) : null,
-    quality: r.quality === 'live' ? 'stale' : r.quality,
-    laterText: null,
-    later: r.later
-      ?.map((x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(x.quality === 'live' ? { quality: 'stale' } : {}) }))
-      .filter((x) => x.etaS > 0),
-  };
+export { aged };
+
+const PLACES_LOST_MS = 5 * 60_000;
+const isMeasured = (x) => x?.quality === 'live' || x?.quality === 'stale';
+
+export function agedLine(data, got, now) {
+  const row = aged(data.stop?.row, got, now);
+  const isLost = data.quality !== 'ended' && now - Math.min(got, Date.parse(data.asOf) || got) > PLACES_LOST_MS;
+  const line = { ...data, ...(data.stop && { stop: { ...data.stop, row } }), ...(isLost && { buses: [], available: false }) };
+  if (data.running === false && hasPassed(data.resumesAt, now))
+    return { ...line, running: true, stopped: null, resumesAt: null, quality: null, available: false };
+  const hasClosed = data.running !== false && hasPassed(data.endsAt, now) && !line.buses.length;
+  if (!hasClosed && !isMeasured(data)) return stoppedOn(line, got, now);
+  if (row?.etaS != null && isMeasured(row)) return { ...line, running: false, quality: row.quality };
+  return stoppedOn({ ...line, running: false, stopped: data.stopped ?? 'ended', quality: 'unknown', out: null }, got, now);
 }
 
 function Updated({ asOf, live = false }) {
@@ -397,8 +399,11 @@ function Board({ code }) {
     `;
   }
   const ending = b.board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
-  const split = splitBoard(b.board, turned);
-  const rows = split.running.map((r) => aged(r, b.got, now));
+  const split = splitBoard(
+    b.board.map((r) => aged(r, b.got, Math.max(now, turned))),
+    turned,
+  );
+  const rows = split.running;
   const live = rows.some((r) => r.quality === 'live' && r.etaS != null);
   const pick = (svc) => go(lineHash(svc, code));
   return html`
@@ -954,7 +959,7 @@ function LinePage({ svc, stop }) {
   const now = useStore(tick);
   const key = `${svc}/${stop ?? ''}`;
   const mine = l?.key === key ? l : null;
-  const data = mine?.data;
+  const data = mine?.data && agedLine(mine.data, mine.got, now);
   const scrolled = useRef(null);
   const color = data?.color ?? colorOf(svc);
   const r = c?.routes[svc];
@@ -965,7 +970,7 @@ function LinePage({ svc, stop }) {
     scrolled.current = key;
     document.querySelector('.bt-stop.mine')?.scrollIntoView({ block: 'center' });
   }, [key, drawn]);
-  const isDueHere = data?.quality === 'live' || data?.quality === 'stale';
+  const isDueHere = isMeasured(data);
   const stopped = data?.running === false && !isDueHere;
   const arrived = useRef(null);
   useEffect(() => {
@@ -1025,7 +1030,7 @@ function LinePage({ svc, stop }) {
                 ${here.map((b) => html`<span class="bt-bus-info" key=${b.id}><${Plate} b=${b} /></span>`)}
                 ${s.services?.length > 0 && html`<span class="bt-others">${s.services.map((x) => html`<${Chip} key=${x} svc=${x} cls="tiny" />`)}</span>`}
               </span>
-              ${isMine && (data ? html`<${YourTime} r=${aged(data.stop.row, mine.got, now)} stopped=${stopped ? data : null} />` : html`<${YourTimeWaiting} />`)}
+              ${isMine && (data ? html`<${YourTime} r=${data.stop.row} stopped=${stopped ? data : null} />` : html`<${YourTimeWaiting} />`)}
             </button>
           </li>
           ${between.map(

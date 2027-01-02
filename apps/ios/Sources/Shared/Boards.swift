@@ -44,7 +44,7 @@ struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     var eta: String?
     var laterText: String?
     let toText: String?
-    let at: String?
+    var at: String?
     var dest: String?
     var destPlace: String?
     let next: Bool
@@ -115,10 +115,10 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText, starts }
 
-    func aged(got: Date?, now: Date) -> NearbyStop {
+    func aged(got: Date?, now: Date, old: TimeInterval = BusTimes.oldS) -> NearbyStop {
         guard let got else { return self }
         var s = self
-        s.board = board.map { BusTimes.aged($0, got: got, now: now) }
+        s.board = board.map { BusTimes.aged($0, got: got, now: now, old: old) }
         return s
     }
 
@@ -225,15 +225,15 @@ struct Line: Decodable, Sendable {
     let color: String?
     let endsAt: String?
     let stops: [Stop]
-    let buses: [Bus]
+    var buses: [Bus]
     var here: Here?
-    let available: Bool
+    var available: Bool
     let asOf: Date?
-    let running: Bool
-    let stopped: String?
-    let resumesAt: String?
-    let quality: String?
-    let out: LineCount?
+    var running: Bool
+    var stopped: String?
+    var resumesAt: String?
+    var quality: String?
+    var out: LineCount?
     var got: Date? = nil
 
     enum CodingKeys: String, CodingKey {
@@ -274,10 +274,39 @@ struct Line: Decodable, Sendable {
         Stopped.of(running: !hasStopped, why: stopped, resumesAt: resumesAt, now: now, quality: quality)
     }
 
+    private static let placesLostS: TimeInterval = 5 * 60
+
     func aged(_ now: Date) -> Line {
-        guard let got, let row = here?.row else { return self }
+        guard let got else { return self }
         var l = self
-        l.here?.row = BusTimes.aged(row, got: got, now: now)
+        let row = here?.row.map { BusTimes.aged($0, got: got, now: now) }
+        l.here?.row = row
+        if quality != "ended", now.timeIntervalSince(min(got, asOf ?? got)) > Self.placesLostS {
+            l.buses = []
+            l.available = false
+        }
+        let resumes = resumesAt.flatMap(parseISODate)
+        if !running, let resumes, resumes <= now {
+            l.running = true
+            l.stopped = nil
+            l.resumesAt = nil
+            l.quality = nil
+            l.available = false
+            return l
+        }
+        let closed = running && l.buses.isEmpty && endsAt.flatMap(parseISODate).map { $0 <= now } == true
+        guard closed || isDueHere else {
+            l.stopped = BusTimes.whyStopped(stopped, resumes: resumes, got: got, now: now)
+            return l
+        }
+        l.running = false
+        if let row, row.etaS != nil, row.quality == "live" || row.quality == "stale" {
+            l.quality = row.quality
+            return l
+        }
+        l.stopped = BusTimes.whyStopped(stopped ?? "ended", resumes: resumes, got: got, now: now)
+        l.quality = "unknown"
+        l.out = nil
         return l
     }
 }
@@ -287,20 +316,43 @@ enum BusTimes {
     static let refreshS: TimeInterval = 15
     static let oldS: TimeInterval = 2 * refreshS
 
-    static func aged(_ r: BoardRow, got: Date, now: Date) -> BoardRow {
+    static func whyStopped(_ why: String?, resumes: Date?, got: Date, now: Date) -> String? {
+        let cal = Calendar.campus
+        guard why != nil, !cal.isDate(got, inSameDayAs: now) else { return why }
+        return resumes.map { cal.isDate($0, inSameDayAs: now) } == true ? "notYet" : "noService"
+    }
+
+    static func aged(_ r: BoardRow, got: Date, now: Date, old oldS: TimeInterval = BusTimes.oldS) -> BoardRow {
         let age = now.timeIntervalSince(got)
-        guard let eta = r.etaS, age > oldS else { return r }
-        let s = Int(age)
-        let left = eta - s
+        let old = age > oldS
         var out = r
-        out.etaS = left > -60 ? max(0, left) : nil
-        out.eta = nil
-        out.quality = r.quality == "live" ? "stale" : r.quality
-        out.laterText = nil
-        out.later = r.later.map {
-            BoardRow.Later(etaS: $0.etaS - s, quality: $0.quality == "live" ? "stale" : $0.quality, eta: nil, at: $0.at)
+        if !r.running {
+            if let at = r.resumes, at <= now {
+                out.running = true
+                out.quality = old ? "unknown" : "scheduled"
+            } else {
+                out.stopped = whyStopped(r.stopped, resumes: r.resumes, got: got, now: now)
+            }
+            return out
         }
-        .filter { $0.etaS > 0 }
+        guard old else { return r }
+        let s = Int(age)
+        func aged(_ quality: String) -> String { quality == "live" ? "stale" : quality }
+        out.eta = nil
+        out.laterText = nil
+        out.later = r.later.map { BoardRow.Later(etaS: $0.etaS - s, quality: aged($0.quality), eta: nil, at: $0.at) }
+            .filter { $0.etaS > 0 }.sorted { $0.etaS < $1.etaS }
+        if let left = r.etaS.map({ $0 - s }), left > -60 {
+            out.etaS = max(0, left)
+            out.quality = aged(r.quality)
+            return out
+        }
+        let next = out.later.isEmpty ? nil : out.later.removeFirst()
+        out.etaS = next?.etaS
+        out.quality = next?.quality ?? "unknown"
+        out.at = next?.at
+        out.crowd = nil
+        out.ends = false
         return out
     }
 

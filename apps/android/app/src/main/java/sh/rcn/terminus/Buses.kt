@@ -87,8 +87,19 @@ data class Line(
 
     fun whyStopped(nowMs: Long): Stopped? = Stopped.of(!hasStopped, stopped, resumesAtMs, nowMs, quality)
 
-    fun aged(nowMs: Long): Line =
-        if (gotMs == null || here?.row == null) this else copy(here = here.copy(row = BusTimes.aged(here.row, gotMs, nowMs)))
+    fun aged(nowMs: Long): Line {
+        if (gotMs == null) return this
+        val row = here?.row?.let { BusTimes.aged(it, gotMs, nowMs) }
+        val lost = quality != "ended" && nowMs - minOf(gotMs, asOfMs ?: gotMs) > PLACES_LOST_MS
+        val line = copy(here = here?.copy(row = row), buses = if (lost) emptyList() else buses, available = available && !lost)
+        if (!running && resumesAtMs != null && resumesAtMs <= nowMs)
+            return line.copy(running = true, stopped = null, resumesAtMs = null, quality = null, available = false)
+        val closed = running && endsAtMs != null && endsAtMs <= nowMs && line.buses.isEmpty()
+        if (!closed && !isDueHere) return line.copy(stopped = BusTimes.whyStopped(stopped, resumesAtMs, gotMs, nowMs))
+        if (row?.etaS != null && (row.quality == "live" || row.quality == "stale")) return line.copy(running = false, quality = row.quality)
+        val why = BusTimes.whyStopped(stopped ?: "ended", resumesAtMs, gotMs, nowMs)
+        return line.copy(running = false, stopped = why, quality = "unknown", out = null)
+    }
 
     fun items(): List<LineItem> {
         val out = mutableListOf<LineItem>()
@@ -101,6 +112,8 @@ data class Line(
     }
 
     companion object {
+        private const val PLACES_LOST_MS = 5 * 60_000L
+
         fun fromCampus(campus: CampusMap, svc: String, from: String?): Line? {
             val route = campus.lines.firstOrNull { it.svc == svc }?.takeIf { it.seq.isNotEmpty() } ?: return null
             val seq = if (route.loop && route.seq.size > 1) route.seq + route.seq.first() else route.seq
@@ -163,6 +176,9 @@ sealed interface LineItem {
     data class Between(val after: Int, val buses: List<LineBus>) : LineItem
 }
 
+fun NearbyStop.aged(gotMs: Long, nowMs: Long, oldMs: Long = BusTimes.OLD_MS): NearbyStop =
+    copy(board = board.map { BusTimes.aged(it, gotMs, nowMs, oldMs) })
+
 object BusTimes {
     const val ARRIVING_S = 45
 
@@ -170,21 +186,29 @@ object BusTimes {
 
     const val OLD_MS = 2 * REFRESH_MS
 
-    fun aged(r: BoardRow, gotMs: Long, nowMs: Long): BoardRow {
+    fun whyStopped(why: String?, resumesAtMs: Long?, gotMs: Long, nowMs: Long): String? {
+        val today = campusDay(nowMs)
+        if (why == null || campusDay(gotMs) == today) return why
+        return if (resumesAtMs != null && campusDay(resumesAtMs) == today) "notYet" else "noService"
+    }
+
+    fun aged(r: BoardRow, gotMs: Long, nowMs: Long, oldMs: Long = OLD_MS): BoardRow {
         val ms = nowMs - gotMs
-        if (r.etaS == null || ms <= OLD_MS) return r
+        val old = ms > oldMs
+        if (!r.running) {
+            if (r.resumesAtMs == null || r.resumesAtMs > nowMs) return r.copy(stopped = whyStopped(r.stopped, r.resumesAtMs, gotMs, nowMs))
+            return r.copy(running = true, quality = if (old) "unknown" else "scheduled")
+        }
+        if (!old) return r
         val s = (ms / 1000).toInt()
-        val left = r.etaS - s
-        return r.copy(
-            etaS = if (left > -60) maxOf(0, left) else null,
-            eta = null,
-            quality = if (r.quality == "live") "stale" else r.quality,
-            laterText = null,
-            later =
-                r.later
-                    .map { it.copy(etaS = it.etaS - s, eta = null, quality = if (it.quality == "live") "stale" else it.quality) }
-                    .filter { it.etaS > 0 },
-        )
+        fun aged(quality: String) = if (quality == "live") "stale" else quality
+        val later =
+            r.later.map { it.copy(etaS = it.etaS - s, eta = null, quality = aged(it.quality)) }.filter { it.etaS > 0 }.sortedBy { it.etaS }
+        val row = r.copy(eta = null, laterText = null, later = later)
+        val left = r.etaS?.minus(s)
+        if (left != null && left > -60) return row.copy(etaS = maxOf(0, left), quality = aged(r.quality))
+        val next = later.firstOrNull()
+        return row.copy(etaS = next?.etaS, quality = next?.quality ?: "unknown", later = later.drop(1), crowd = null, ends = false)
     }
 
     fun minutes(etaS: Int): Int = maxOf(1, (etaS + 30) / 60)
@@ -211,6 +235,8 @@ object BusTimes {
             .mapNotNull { r -> r.endsAtMs?.takeIf { it > nowMs && it - nowMs <= withinMs }?.let { r.svc to it } }
             .sortedBy { it.second }
             .distinctBy { it.first }
+
+    private fun campusDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Singapore")).toLocalDate()
 
     fun campusMinute(ms: Long): Int = Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Singapore")).let { it.hour * 60 + it.minute }
 
@@ -295,7 +321,7 @@ object PinPages {
 }
 
 data class PinnedStop(val stop: NearbyStop, val gotMs: Long?, val answeredMs: Long? = gotMs, val own: NearbyStop = stop) {
-    fun aged(nowMs: Long): NearbyStop = if (gotMs == null) stop else stop.copy(board = stop.board.map { BusTimes.aged(it, gotMs, nowMs) })
+    fun aged(nowMs: Long): NearbyStop = if (gotMs == null) stop else stop.aged(gotMs, nowMs)
 
     fun answerFresh(nowMs: Long): Boolean = answeredMs != null && nowMs - answeredMs < ANSWER_MS
 
