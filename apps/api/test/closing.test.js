@@ -138,7 +138,6 @@ test('when the feed fails for one stop of a list, no stop calls a service finish
 
 const LINE = '/api/line?svc=D1';
 const BUSES = 'active-bus';
-const NONE_OUT = { out: 0, outText: 'None out' };
 const MORNING = '2026-10-07T23:15:00.000Z';
 const ofLine = ({ running, stopped, resumesAt, quality }) => [running, stopped, resumesAt, quality];
 const LINE_ENDED = [false, 'ended', MORNING, 'ended'];
@@ -163,9 +162,9 @@ for (const [what, feedAt, first] of [
     for (const s of [2.5, 6, 12, 16, 24, 40, 58, 90, 200]) {
       const { body } = await world.here(s, LINE, feedAt(s));
       assert.deepEqual(ofLine(body), LINE_IN_DOUBT, `${s} s after closing`);
-      assert.deepEqual(body.out, s < 3 ? { ...NONE_OUT, stale: false } : null);
+      assert.equal(body.out, null, 'none out is not said from before closing');
       assert.equal(body.available, true, 'there is an old copy');
-      if (s > 3) assert.equal((await world.here(s, '/api/lines', feedAt(s))).body.lines.D1, null);
+      assert.equal((await world.here(s, '/api/lines', feedAt(s))).body.lines.D1, null);
     }
     assert.deepEqual(ofLine((await world.here(280, LINE)).body), LINE_ENDED, 'the feed is back');
     for (const s of [282, 290, 320, 400]) {

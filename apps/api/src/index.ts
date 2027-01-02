@@ -119,7 +119,7 @@ async function handleBuses(url: URL, env: Env, ctx: ExecutionContext, nowMs: num
 }
 
 function lineOut(svc: string, out: number, live: ActiveBuses, nowMs: number): { out: number; outText: string; stale: boolean } | null {
-  if (!out && live.stale && !isReadSinceClosing(GRAPH, svc, live.fetchedAt, nowMs)) return null;
+  if (!out && !isReadSinceClosing(GRAPH, svc, live.fetchedAt, nowMs)) return null;
   return { out, outText: out ? m().busesOut(out) : m().noneOut, stale: Boolean(live.stale) };
 }
 
