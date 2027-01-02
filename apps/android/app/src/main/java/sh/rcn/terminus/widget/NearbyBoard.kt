@@ -112,9 +112,10 @@ internal object NearbyBoard {
         }
 
     fun redrawAt(buses: List<StopBus>, now: Long, minutesUntil: Long? = null): Long? {
-        val gone = buses.flatMap { listOf(it.atMs) + it.later }.map { it + GONE_MS }
+        val running = buses.filter { !it.first }
+        val gone = running.flatMap { listOf(it.atMs) + it.later }.map { it + GONE_MS }
         val ticks = minutesUntil?.let { until ->
-            buses.filter { !it.first }.flatMap { b -> (1..MINUTES_MS / 60_000L).map { b.atMs - it * 60_000L } }.filter { it < until }
+            running.flatMap { b -> (1..MINUTES_MS / 60_000L).map { b.atMs - it * 60_000L } }.filter { it < until }
         }
         return (gone + ticks.orEmpty()).filter { it > now }.minOrNull()
     }
@@ -126,14 +127,16 @@ internal object NearbyBoard {
 
     fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
-        val due = redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
-        return (stops.mapNotNull { lastCloses(it, now, skewMs) } + listOfNotNull(due)).minOrNull()
+        return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
     }
 
-    fun dayTurnsAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, skewMs: Long = 0L): Long? {
+    fun startsTurnAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
         val midnight = KeptCard.midnightAfter(now + skewMs) - skewMs
-        return midnight.takeIf { drawn(stops, at).flatMap(at).any { it.first && it.atMs >= midnight } }
+        val starts = drawn(stops, at).flatMap(at).filter { it.first }.map { it.atMs }
+        val turns =
+            starts + listOfNotNull(midnight.takeIf { starts.any { it >= midnight } }) + stops.mapNotNull { lastCloses(it, now, skewMs) }
+        return turns.filter { it > now }.minOrNull()
     }
 
     fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long {

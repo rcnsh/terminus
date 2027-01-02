@@ -103,6 +103,17 @@ class WiringTest {
     }
 
     @Test
+    fun theAlarmForStartTimesOnlyRedrawsAndGoesWithTheLastWidgetAndTheSession() {
+        val refresher = source("widget/Refresher")
+        val arm = refresher.substringAfter("fun armStarts(").substringBefore("\n    }\n")
+        assertTrue(arm, "redrawIntent(ctx, requestCode = 12)" in arm)
+        for (start in listOf("fun cancel(ctx: Context) {", "fun widgetsGone(ctx: Context) {")) {
+            val body = refresher.substringAfter(start).substringBefore("\n    }\n").substringBefore("if (active(ctx)) return")
+            assertTrue(start, "armStarts(ctx, null)" in body)
+        }
+    }
+
+    @Test
     fun everyScreenHearsOfANewLanguage() {
         val changed = source("ui/MainActivity").substringAfter("before.locales != newConfig.locales").substringBefore("}")
         for (model in listOf("vm", "account", "buses")) assertTrue(model, "$model.languageChanged()" in changed)

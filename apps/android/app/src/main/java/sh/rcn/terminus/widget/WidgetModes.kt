@@ -327,7 +327,8 @@ object WidgetModes {
         fun busGoes(now: Long, exact: Boolean): Long? =
             NearbyBoard.drawnRedrawAt(stops ?: return null, fetchedAt ?: return null, now, exact, ServerClock.skewMs)
 
-        fun dayTurnsAt(now: Long): Long? = NearbyBoard.dayTurnsAt(stops ?: return null, fetchedAt ?: return null, now, ServerClock.skewMs)
+        fun startsTurnAt(now: Long): Long? =
+            NearbyBoard.startsTurnAt(stops ?: return null, fetchedAt ?: return null, now, ServerClock.skewMs)
     }
 
     private suspend fun chosen(ctx: Context, now: Long): List<Chosen> {
@@ -394,19 +395,20 @@ object WidgetModes {
         return true
     }
 
-    suspend fun armMidnight(ctx: Context) {
+    suspend fun armStarts(ctx: Context) {
         val now = System.currentTimeMillis()
         val at =
             if (!Store(ctx).paired) null
             else
-                (chosen(ctx, now).map { it.dayTurnsAt(now) } + (if (NearbyShared.wanted(ctx)) NearbyShared.dayTurnsAt(ctx, now) else null))
+                (chosen(ctx, now).map { it.startsTurnAt(now) } +
+                        (if (NearbyShared.wanted(ctx)) NearbyShared.startsTurnAt(ctx, now) else null))
                     .filterNotNull()
                     .minOrNull()
-        Refresher.armMidnight(ctx, at?.let { stepTo(it + 1_000, now, LeaveAlerts.canBeExact(ctx)) })
+        Refresher.armStarts(ctx, at?.let { stepTo(it + 1_000, now, LeaveAlerts.canBeExact(ctx)) })
     }
 
     suspend fun armChosen(ctx: Context) {
-        armMidnight(ctx)
+        armStarts(ctx)
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
         val exact = am.canScheduleExactAlarms()

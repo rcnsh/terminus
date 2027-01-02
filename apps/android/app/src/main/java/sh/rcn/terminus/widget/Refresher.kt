@@ -274,7 +274,7 @@ object Refresher {
         if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
     }
 
-    fun armMidnight(ctx: Context, at: Long?) {
+    fun armStarts(ctx: Context, at: Long?) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val intent = redrawIntent(ctx, requestCode = 12)
         if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
@@ -387,6 +387,7 @@ object Refresher {
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
         }
+        armStarts(ctx, null)
         Store(ctx).refreshAlarmAt = 0
         LeaveAlerts.cancel(ctx)
         LiveService.stop(ctx)
@@ -398,6 +399,7 @@ object Refresher {
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
         }
+        armStarts(ctx, null)
         if (active(ctx)) return
         WorkManager.getInstance(ctx).run {
             cancelUniqueWork(WORK)
@@ -494,7 +496,7 @@ class RefreshReceiver : BroadcastReceiver() {
                     redrawWidgets(context)
                     val store = Store(context)
                     Refresher.armRedraw(context, store, before = store.refreshAlarmAt.takeIf { it > System.currentTimeMillis() })
-                    WidgetModes.armMidnight(context)
+                    WidgetModes.armStarts(context)
                 }
             Refresher.ACTION_REDRAW_CHOSEN ->
                 finishAsync(context, Dispatchers.IO) {
