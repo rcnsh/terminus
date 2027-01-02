@@ -47,7 +47,10 @@ internal fun NearbyBoards(state: UiState, vm: MainViewModel, location: LocationA
     if (active) {
         DisposableEffect(vm) {
             vm.nearbyShown(true)
-            onDispose { vm.nearbyShown(false) }
+            onDispose {
+                vm.nearbyShown(false)
+                location.left()
+            }
         }
         LaunchedEffect(lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

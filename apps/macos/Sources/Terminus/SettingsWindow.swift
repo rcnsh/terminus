@@ -206,12 +206,7 @@ struct SettingsPaneView: View {
             case .favourites:
                 FavouritesPane(app: app, setup: setup)
             case .notifications:
-                Toggle(isOn: Binding(get: { app.leaveAlerts }, set: { app.setLeaveAlerts($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Departure reminders"))
-                        Hint(L("5 min before you leave"))
-                    }
-                }
+                RemindersPane(reminders: app.reminders)
             case .devices:
                 DevicesView(app: app, setup: setup)
             case .language:

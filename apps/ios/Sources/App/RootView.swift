@@ -106,6 +106,7 @@ struct MainTabs: View {
                 .tabItem { Label(L("Settings"), systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
+        .onComingBack { Task { await Push.checkPermission() } }
         .environment(\.keyboardUp, keyboard)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }

@@ -157,7 +157,8 @@ private struct SettingsList: View {
             guard let p else { return (nil, .plain) }
             return (p.places.isEmpty ? L("None yet") : p.places.map(\.label).joined(separator: settingsListSep), .plain)
         case .notifications:
-            let on = [TripPrefs.leaveAlerts ? L("Departure reminders") : nil, TripPrefs.liveActivity ? L("Live trip updates") : nil]
+            let notify = NotifyState.shared
+            let on = [notify.isOn(.leave) ? L("Departure reminders") : nil, notify.isOn(.live) ? L("Live trip updates") : nil]
                 .compactMap { $0 }
             return on.isEmpty ? (L("All off"), .off) : (on.joined(separator: settingsListSep), .plain)
         case .language:
