@@ -368,6 +368,7 @@ final class ProfileSaver {
         if !pendingByUser { doneSaving() }
         if keepsThese {
             pending.insert(contentsOf: changes, at: 0)
+            pendingByUser = pendingByUser || byUser
             return tell(.failed(failure.why))
         }
         if let held = confirmed {

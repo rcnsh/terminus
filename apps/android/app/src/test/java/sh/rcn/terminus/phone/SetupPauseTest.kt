@@ -14,6 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.Leaving
+import sh.rcn.terminus.ProfileDoc
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
@@ -351,6 +353,49 @@ class SetupPauseTest {
             vm.tryAgain()
             Net.settle()
             asked("/api/auth/anon")
+        }
+
+    private fun Phone.answerReads() {
+        Net.open().filter { it.path == "/api/me/profile" && it.requestMethod == "GET" }.forEach { answer(it, 200, "{}") }
+    }
+
+    private fun Phone.homeFails(status: Int) {
+        answer(startSetup(), 200, MADE)
+        vm.edit { it.setHomeStops(listOf("UTOWN")) }
+        Net.settle()
+        answer(asked("/api/me/profile"), status, """{"error":"broken"}""")
+        answerReads()
+        assertTrue(state.saveNote is SaveNote.NotSaved)
+    }
+
+    @Test
+    fun aHomeSentAgainAsSetupEndsIsNotSaidToBeUnsavedUnlessItFailsAgain() {
+        for (isSaved in listOf(true, false)) phone(null) {
+            homeFails(500)
+            vm.finishSetup(Leaving.LAST_BUTTON) {}
+            Net.settle()
+            assertTrue(state.setupDone)
+            assertNull("the app opens without the old failure", state.saveNote)
+            answerReads()
+            val again = asked("/api/me/profile")
+            assertEquals(listOf("UTOWN"), ProfileDoc(JSONObject(again.body.toString())).homeStops)
+            answer(again, if (isSaved) 200 else 500, if (isSaved) again.body.toString() else """{"error":"broken"}""")
+            answerReads()
+            assertEquals(isSaved, state.saveNote == null)
+            assertEquals(if (isSaved) listOf("UTOWN") else emptyList(), state.profile?.homeStops)
+        }
+    }
+
+    @Test
+    fun aHomeTheServerRefusedIsStillSaidToBeUnsavedAfterSetup() =
+        phone(null) {
+            homeFails(400)
+            vm.finishSetup(Leaving.LAST_BUTTON) {}
+            Net.settle()
+            answerReads()
+            val mark = asked("/api/me/profile")
+            answer(mark, 200, mark.body.toString())
+            assertTrue(state.saveNote is SaveNote.NotSaved)
         }
 
     @Test

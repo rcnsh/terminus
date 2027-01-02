@@ -703,6 +703,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val choicesFirst = saver.saving
                     val p = _state.value.profile
+                    if (saver.keepsWhatFailed) _state.update { it.copy(saveNote = null) }
                     if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") } else saver.press()
                     store.finishSetup(if (choicesFirst) saves.launch { saver.settled() } else null)
                     shown = store.session.value

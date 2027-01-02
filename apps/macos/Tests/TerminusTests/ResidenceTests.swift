@@ -357,5 +357,5 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     setup.sendNow()
     await setup.flush()
     #expect(await account.homesSent.count == 1)
-    #expect(setup.homeStops == ["KR-MRT"] && !setup.saving)
+    #expect(setup.homeStops == ["KR-MRT"] && !setup.saving && setup.saveState == nil)
 }

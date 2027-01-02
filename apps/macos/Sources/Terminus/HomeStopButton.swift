@@ -64,8 +64,7 @@ struct HomeStopSearch: View {
                     .focused($focused)
                     .onChange(of: query) { highlighted = query.isEmpty ? nil : HomeStop.find(query, in: groups).first?.first?.code }
                     .onSubmit { if let highlighted { onPick(highlighted) } }
-                    .onKeyPress(.downArrow) { move(1, in: rows) }
-                    .onKeyPress(.upArrow) { move(-1, in: rows) }
+                    .onArrowKeys { move($0, in: rows) }
                 if !query.isEmpty {
                     Button {
                         query = ""

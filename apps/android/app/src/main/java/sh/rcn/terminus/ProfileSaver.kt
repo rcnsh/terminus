@@ -43,6 +43,9 @@ internal class ProfileSaver(
     private var sent = emptyList<ProfileChange>()
     private var sendsAgain = false
 
+    var keepsWhatFailed = false
+        private set
+
     var held = false
 
     var revision = 0
@@ -114,6 +117,7 @@ internal class ProfileSaver(
         sending?.cancel()
         sending = null
         pending.clear()
+        keepsWhatFailed = false
         confirmed = null
         version = null
         owner = null
@@ -144,6 +148,7 @@ internal class ProfileSaver(
                 val saved = saveChanges(base, from, changes, load = to::load, save = to::save, notThere = { read = it })
                 if (token() != now) return@launch leave(now)
                 sending = null
+                keepsWhatFailed = false
                 revision++
                 version = saved.version
                 val before = confirmed
@@ -164,6 +169,7 @@ internal class ProfileSaver(
                 val again = sendsAgain && mayWorkLater(e)
                 val keeps = again || (keepsFailed() && mayWorkLater(e))
                 if (keeps) pending.addAll(0, changes)
+                if (!again) keepsWhatFailed = keeps
                 if (!again) events.refused(e, to)
                 events.shown(withPending(confirmed ?: return@launch))
                 if (timer == null && (again || !keeps)) send()

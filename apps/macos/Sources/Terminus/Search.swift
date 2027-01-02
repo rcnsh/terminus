@@ -43,6 +43,13 @@ struct Search: View {
 }
 
 extension View {
+    func onArrowKeys(_ move: @escaping (Int) -> KeyPress.Result) -> some View {
+        onKeyPress(keys: [.downArrow, .upArrow]) { press in
+            let editor = NSApp.currentEvent?.window?.firstResponder as? NSTextView
+            return editor?.hasMarkedText() == true ? .ignored : move(press.key == .downArrow ? 1 : -1)
+        }
+    }
+
     func searchField() -> some View {
         padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -249,8 +256,7 @@ struct PlacePicker: View {
                         .focused($focused)
                         .onChange(of: query) { highlighted = 0 }
                         .onSubmit { if choices.indices.contains(highlighted) { onPick(choices[highlighted].end) } }
-                        .onKeyPress(.downArrow) { move(1, of: choices.count) }
-                        .onKeyPress(.upArrow) { move(-1, of: choices.count) }
+                        .onArrowKeys { move($0, of: choices.count) }
                     if !query.isEmpty {
                         Button {
                             query = ""
