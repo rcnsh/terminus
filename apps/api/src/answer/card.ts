@@ -10,6 +10,7 @@ import { targetStops } from './landmarks.ts';
 import { busToCatch, isoSeconds as iso, mins, named, shortStop } from './format.ts';
 import { routeColor } from '../map/campus.ts';
 import type { StopPoint } from './search-walk.ts';
+import type { TimetableClass } from '../timetable/nusmods.ts';
 import { WALK } from '../config.ts';
 import { m } from '../i18n.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -67,6 +68,7 @@ export interface TripView {
   wakesAt?: Change | null;
   away?: boolean;
   reached?: string;
+  goal?: TimetableClass | null;
 }
 
 export interface JourneyBus {
@@ -142,6 +144,11 @@ export interface Upcoming {
   off: string | null;
 }
 
+export interface Overlap {
+  title: string;
+  text: string;
+}
+
 export interface OnFoot {
   headline: string | null;
   button: string;
@@ -183,6 +190,7 @@ export interface Card {
   journey: Journey | null;
   upcoming: Upcoming | null;
   choose?: ChooseStop;
+  overlap?: Overlap;
   step: CardStep | null;
   compare: Compare | null;
 }
@@ -233,6 +241,7 @@ type BaseCard = Omit<
   | 'reasons'
   | 'upcoming'
   | 'choose'
+  | 'overlap'
   | 'step'
   | 'compare'
   | 'title'
