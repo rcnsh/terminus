@@ -283,7 +283,7 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
     #expect(a2.buses.map { NearbyBoard.cell($0, first: false).whole } == ["–", "–", "–"])
     #expect(NearbyBoard.pick(a2.buses) == nil)
     #expect(NearbyBoard.dest(a2).place == "KR\u{a0}Bus\u{a0}Ter")
-    #expect(NearbyBoard.spoken(a2) == "Bus A2, to KR\u{a0}Bus\u{a0}Ter")
+    #expect(NearbyBoard.spoken(a2) == "Bus A2, to KR\u{a0}Bus\u{a0}Ter, No time yet")
     let k = try #require(stops.first?.board.first { $0.svc == "K" })
     #expect(NearbyBoard.dest(k) == ("Ends here", nil, ""), "no place: all of it muted")
     let older = try #require(stops.dropFirst().first?.board.first { $0.svc == "D2" })
@@ -291,6 +291,51 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
     #expect(NearbyBoard.cell(older.buses[0], first: true) == .init(figure: "4", trail: " min"))
     #expect(
         NearbyBoard.spoken(older) == "Bus D2, via KR\u{a0}MRT, 4 minutes, live, then 14 minutes, then about 26 minutes")
+}
+
+@Test func withNoNewerAnswerAServiceThatHasClosedIsListedWithItsNextStart() throws {
+    struct R: Decodable { let stops: [NearbyStop] }
+    let data = try Data(contentsOf: dir.appendingPathComponent("nearby-evening.json"))
+    let stop = try JSONDecoder().decode(R.self, from: data).stops[0]
+    let starts = try #require(stop.starts)
+    let got = try #require(parseISODate("2026-08-27T12:00:00Z"))
+    func said(_ time: String) -> (running: [String], stopped: [String]) {
+        let now = parseISODate(time)!
+        let (running, stopped) = stop.aged(got: got, now: now, old: 60).board.split(at: now)
+        return (
+            running.map { "\($0.svc) \($0.quality)" }.sorted(),
+            stopped.map { "\($0.svc) \(starts.at(now)?.day(of: $0)?.label ?? "-")" }
+        )
+    }
+    let rest = ["R1", "P", "R2"]
+    #expect(said("2026-08-27T14:59:59Z").stopped == rest.map { "\($0) Tomorrow" })
+    for (time, day) in [("2026-08-27T15:00:00Z", "Tomorrow"), ("2026-08-27T16:00:00Z", "Today")] {
+        #expect(said(time) == ([], (["D2", "D1"] + rest).map { "\($0) \(day)" }), "\(time)")
+    }
+    #expect(said("2026-08-27T23:20:00Z") == (["D1 unknown", "D2 unknown"], rest.map { "\($0) Today" }))
+    #expect(said("2026-08-28T15:10:00Z") == ([], ["D2 Tomorrow", "D1 Tomorrow"] + rest.map { "\($0) Monday" }), "the next closing too")
+}
+
+@Test func stoppedServicesAreListedByDayUntilEachStarts() throws {
+    struct R: Decodable { let stops: [NearbyStop] }
+    let stop = try JSONDecoder().decode(R.self, from: Data(contentsOf: dir.appendingPathComponent("nearby-night.json"))).stops[0]
+    let starts = try #require(stop.starts)
+    let (night, midnight) = (try #require(parseISODate("2026-08-27T15:50:00Z")), try #require(parseISODate("2026-08-27T16:00:00Z")))
+    for (now, day) in [(night, "Tomorrow"), (midnight, "Today")] {
+        let (running, stopped) = stop.board.split(at: now)
+        #expect(running.isEmpty)
+        #expect(stopped.compactMap { starts.at(now)?.day(of: $0)?.label } == Array(repeating: day, count: 5))
+    }
+    let first = try #require(stop.board.compactMap(\.resumes).min())
+    #expect(Set(stop.board.split(at: first).running.map(\.svc)) == ["D1", "D2"])
+    let d1 = try #require(stop.board.first { $0.svc == "D1" })
+    #expect(
+        NearbyBoard.spokenStart(d1, heading: starts.heading, day: "Tomorrow").hasSuffix("Service starts, Tomorrow, \(campusTime(first))"))
+}
+
+@Test func aBusEndingHereSaysSo() {
+    #expect(NearbyBoard.dest(BoardRow(svc: "D2", etaS: 60, quality: "live", dest: "to UTown", ends: true)) == ("Ends here", nil, ""))
+    #expect(NearbyBoard.dest(BoardRow(svc: "D2", etaS: nil, quality: "live", dest: "to UTown", ends: true)) == ("to UTown", nil, ""))
 }
 
 @Test func aDestinationWithoutItsPlaceIsAllMuted() {
@@ -791,4 +836,22 @@ extension TokenStoreTests {
     #expect(try ids("riding") == ["times-off", "wrong-stop", "walk-longer", "wrong-class"], "on the bus, it did come")
     #expect(try ids("rest") == [], "a day that's done has no bus or trip")
     #expect(ReportForm.offered(nil).count == 5, "a server that doesn't say offers them all")
+}
+
+@Test func nearbyCountsDownFromHalfAMinuteAndIsOldOnceTheNextAnswerIsLate() {
+    let later = [BoardRow.Later(etaS: 400, quality: "live", eta: "7 min")]
+    let leaves = BoardRow(svc: "D2", etaS: 80, quality: "live", eta: "1 min")
+    let gone = BoardRow(svc: "D1", etaS: 50, quality: "live", eta: "1 min")
+    let followed = BoardRow(svc: "R1", etaS: 50, quality: "live", later: later, eta: "1 min")
+    func said(_ r: BoardRow, lowPower: Bool) -> [String] {
+        [29, 31, 59, 61, 74, 76].map {
+            let row = r.aged(got: .distantPast, now: .distantPast.addingTimeInterval($0), old: AppModel.nearbyOldS(lowPower: lowPower))
+            return "\(row.etaS ?? -1) \(row.quality)"
+        }
+    }
+    #expect(said(leaves, lowPower: false) == ["80 live", "49 live", "21 live", "19 stale", "6 stale", "4 stale"])
+    #expect(said(leaves, lowPower: true) == ["80 live", "49 live", "21 live", "19 live", "6 live", "4 stale"])
+    #expect(said(gone, lowPower: false) == ["50 live", "19 live", "-1 scheduled", "-1 unknown", "-1 unknown", "-1 unknown"])
+    #expect(said(gone, lowPower: true) == ["50 live", "19 live", "-1 scheduled", "-1 scheduled", "-1 scheduled", "-1 unknown"])
+    #expect(said(followed, lowPower: true) == ["50 live", "19 live", "341 live", "339 live", "326 live", "324 stale"])
 }

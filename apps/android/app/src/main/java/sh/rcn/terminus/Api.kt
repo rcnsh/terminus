@@ -608,6 +608,7 @@ data class BoardRow(
     val running: Boolean = true,
     val stopped: String? = null,
     val resumesAtMs: Long? = null,
+    val offHours: List<OffHours> = emptyList(),
     val eta: String? = null,
     val laterText: String? = null,
     val toText: String? = null,
@@ -615,7 +616,10 @@ data class BoardRow(
     val destPlace: String? = null,
     val next: Boolean = false,
     val ends: Boolean = false,
-)
+) {
+    val endsNow: Boolean
+        get() = ends && etaS != null
+}
 
 data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null) {
     val guess: Boolean
@@ -651,6 +655,7 @@ fun parseBoardRow(r: JSONObject): BoardRow =
         running = r.optBoolean("running", true),
         stopped = r.optStringOrNull("stopped")?.takeIf { it in STOPPED },
         resumesAtMs = r.optStringOrNull("resumesAt")?.let(::parseInstant),
+        offHours = OffHours.parse(r.optJSONArray("offHours")),
         endsHere = r.optJSONArray("towards")?.let { a -> (0 until a.length()).none { a.optString(it).isNotBlank() } } ?: false,
         eta = r.optStringOrNull("eta")?.ifEmpty { null },
         laterText = r.optStringOrNull("laterText")?.ifEmpty { null },
@@ -675,6 +680,7 @@ data class NearbyStop(
     val oppositeAcross: Boolean = true,
     val oppositeName: String? = null,
     val viaText: String? = null,
+    val starts: Starts? = null,
 ) {
     val walkWords: String?
         get() = walkS?.let { if (it < 60) L.s(R.string.here) else L.s(R.string.min_walk, (it + 30) / 60) }
@@ -919,10 +925,8 @@ class Api(
 
     suspend fun nearby(lat: Double?, lon: Double?, acc: Double? = null): NearbyReply = NearbyReply.parse(nearbyJson(lat, lon, acc))
 
-    suspend fun nearbyJson(lat: Double?, lon: Double?, acc: Double? = null, stopped: Boolean = false): JSONObject {
-        val q = here(lat, lon, acc) + listOfNotNull("stopped=1".takeIf { stopped })
-        return request("GET", "/api/me/nearby" + query(q))
-    }
+    suspend fun nearbyJson(lat: Double?, lon: Double?, acc: Double? = null): JSONObject =
+        request("GET", "/api/me/nearby" + query(here(lat, lon, acc) + "stopped=1"))
 
     suspend fun stops(codes: List<String>, lat: Double?, lon: Double?): Pair<List<NearbyStop>, Long?> {
         val q = listOf("codes=" + codes.joinToString(",") { enc(it) }) + here(lat, lon) + "stopped=1"
@@ -1476,6 +1480,7 @@ fun parseNearby(json: JSONObject): List<NearbyStop> = parsing {
             oppositeName = (s.getJSONObject("stop").optStringOrNull("oppositeName") ?: s.optStringOrNull("oppositeName"))?.ifEmpty { null },
             viaText = s.optStringOrNull("viaText")?.ifEmpty { null },
             board = (0 until board.length()).map { j -> parseBoardRow(board.getJSONObject(j)) },
+            starts = Starts.parse(s.optJSONObject("starts")),
         )
     }
 }

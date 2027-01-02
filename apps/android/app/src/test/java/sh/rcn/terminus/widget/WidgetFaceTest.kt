@@ -19,11 +19,11 @@ import sh.rcn.terminus.ui.Road
 class WidgetFaceTest {
     private val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
 
-    private val notAnswers = setOf("day.json", "day-needs-stop.json", "nearby-home.json", "nearby-list.json", "setup.json")
+    private val notAnswers = setOf("day.json", "day-needs-stop.json", "setup.json")
 
     private fun answers(sub: String = ""): Map<String, NextAnswer> =
         File(dir, sub)
-            .listFiles { f -> f.name.endsWith(".json") && f.name !in notAnswers }!!
+            .listFiles { f -> f.name.endsWith(".json") && !f.name.startsWith("nearby-") && f.name !in notAnswers }!!
             .sortedBy { it.name }
             .associate { it.name to NextAnswer.parse(JSONObject(it.readText())) }
 

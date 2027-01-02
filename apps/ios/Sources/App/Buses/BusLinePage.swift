@@ -23,7 +23,7 @@ struct BusLinePage: View {
                         SkyBand(moonLow: true) {
                             VStack(alignment: .leading, spacing: 0) {
                                 PullRoom(below: 8)
-                                heading(line, color)
+                                heading(line, color, now)
                             }
                         }
                         .busBandEnd()
@@ -35,12 +35,12 @@ struct BusLinePage: View {
                 }
                 .background(Color.page)
                 .onChange(of: line?.here?.index ?? waitingAt, initial: true) { _, i in
-                    guard let i, !scrolled, line?.running != false else { return }
+                    guard let i, !scrolled, line?.hasStopped != true else { return }
                     scrolled = true
                     withAnimation(.snappy) { proxy.scrollTo("s\(i)", anchor: UnitPoint(x: 0.5, y: 0.35)) }
                 }
                 .onChange(of: line == nil) { _, waiting in
-                    guard !waiting, line?.running == false, scrolled else { return }
+                    guard !waiting, line?.hasStopped == true, scrolled else { return }
                     withAnimation(.snappy) { proxy.scrollTo("top", anchor: .top) }
                 }
             }
@@ -63,15 +63,15 @@ struct BusLinePage: View {
         }
     }
 
-    private func heading(_ line: Line?, _ color: String?) -> some View {
+    private func heading(_ line: Line?, _ color: String?, _ now: Date) -> some View {
         let waiting = line == nil && model.lineFailed[key] == nil && LineSkeleton.stops(svc, campus: model.campus) != nil
-        return SkyHeading(svc: svc, line: line, color: color, waiting: waiting)
+        return SkyHeading(svc: svc, line: line, color: color, now: now, waiting: waiting)
             .column()
             .padding(.top, 8)
     }
 
     @ViewBuilder private func content(_ line: Line?, _ color: String?, _ now: Date) -> some View {
-        if let line, let st = Stopped.of(running: line.running, why: line.stopped, resumesAt: line.resumesAt, now: now) {
+        if let st = line?.whyStopped(now: now) {
             let (why, back) = st.lines
             VStack(alignment: .leading, spacing: 2) {
                 Text(why).font(.headline)
@@ -99,7 +99,7 @@ struct BusLinePage: View {
             LineList(line: line, color: color, colors: model.campus?.colors ?? [:]) { code in
                 model.path.append(.stop(code))
             }
-            if line.here != nil && line.running {
+            if line.here != nil && !line.hasStopped {
                 Text(L("Times are shown for your stop only.")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
             }
         } else if let failure = model.lineFailed[key] {
@@ -222,6 +222,7 @@ private struct SkyHeading: View {
     let svc: String
     let line: Line?
     let color: String?
+    let now: Date
     var waiting = false
     @Environment(\.inks) private var inks
 
@@ -238,7 +239,7 @@ private struct SkyHeading: View {
             } else if let line {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(BusWords.running(line)).font(.title3.weight(.semibold)).foregroundStyle(inks.ink)
-                    if let end = line.endsAt.flatMap(parseISODate) {
+                    if let end = line.endsAt.flatMap(parseISODate), end > now {
                         Text(L("Runs until %@", campusTime(end))).foregroundStyle(inks.muted)
                     }
                 }

@@ -139,6 +139,7 @@ class MapCoverTest {
         val messages =
             listOf(
                 count.copy(busStatus = BusStatus.NoneRunning),
+                count.copy(busStatus = BusStatus.Old),
                 count.copy(busStatus = BusStatus.Unavailable),
                 count.copy(busesStale = true),
                 count.copy(downloadFailed = true),

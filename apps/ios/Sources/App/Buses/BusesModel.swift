@@ -338,11 +338,8 @@ final class BusesModel {
 
     private func fillPinned(_ code: String, from board: Board) {
         guard let own = pinnedOwn[code] else { return }
-        var stop = own.stop
         let now = ServerClock.now
-        stop.board = BusPinned.filled(own.stop.board, from: board.rows, since: Int(now.timeIntervalSince(own.got)))
-        stop.available = board.available
-        pinned[code] = stop
+        pinned[code] = BusPinned.filled(own.stop, from: board, since: Int(now.timeIntervalSince(own.got)))
         pinnedGot[code] = now
         asked["pin:" + code] = asked[code]
         answeredAt["pin:" + code] = answeredAt[code]
@@ -446,7 +443,7 @@ final class BusesModel {
 
     func livery(_ code: String?) -> UInt32? {
         let rows = code.map { boards[pageBoard($0)]?.rows } ?? pinFocus.flatMap { pinned[$0]?.board.filter(\.running) }
-        guard let row = rows.flatMap({ BusWords.runningFirst($0).first }) else { return nil }
+        guard let row = rows.flatMap({ $0.first(where: \.running) ?? $0.first }) else { return nil }
         return (row.color ?? color(row.svc)).flatMap(hexRGB)
     }
 

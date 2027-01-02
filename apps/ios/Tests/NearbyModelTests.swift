@@ -36,6 +36,15 @@ private func model(
     #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
 }
 
+@Test func aBusThatEndsHereIsSpokenSo() throws {
+    let rows = #"[{"svc":"K","etaS":600,"quality":"live","later":[1200],"ends":true},{"svc":"D2","etaS":660,"quality":"live"}]"#
+    let said = model([try stop("A", board: rows)], at: at(60)).spoken
+    #expect(said.components(separatedBy: L("Ends here")).count == 2)
+    let ends = try #require(said.range(of: L("Ends here")))
+    let (k, d2) = (try #require(said.range(of: "K ")), try #require(said.range(of: "D2 ")))
+    #expect(k.lowerBound < ends.lowerBound && ends.upperBound < d2.lowerBound)
+}
+
 @Test func anOldBoardHasAShorterWarningForNarrowWidgets() throws {
     let stops = [try stop("A", board: running)]
     #expect(model(stops, at: at(60)).notes == [])
@@ -150,6 +159,27 @@ private func model(
     #expect(!model(elsewhere, at: fetched).running(both: true))
     #expect(model([try stop("A", board: running)] + empty.dropFirst(), at: fetched).running(both: false))
     #expect(!model(empty, at: fetched).running(both: true))
+}
+
+@Test(arguments: [false, true]) func knowingTheHoursDoesNotChangeWhenTheWidgetAsksNext(hasFailed: Bool) throws {
+    func iso(_ s: TimeInterval) -> String { ISO8601DateFormatter().string(from: at(s)) }
+    let start = iso(30_000)
+    let hours = #","offHours":[{"from":"\#(iso(900))","until":"\#(start)"}]"#
+    let stopped = #"{"svc":"R1","etaS":null,"quality":"ended","running":false,"resumesAt":"\#(start)"}"#
+    func stops(_ hours: String) throws -> [NearbyStop] {
+        let waiting = #"[{"svc":"D1","etaS":null,"quality":"unknown"\#(hours)},\#(stopped)]"#
+        let due = #"[{"svc":"K","etaS":600,"quality":"live"\#(hours)}]"#
+        return [try stop("A", board: "[\(stopped)]"), try stop("B", board: waiting), try stop("C", board: due)]
+    }
+    for now in [0, 200, 1_000, 29_000, 31_000] as [TimeInterval] {
+        let error = hasFailed ? "Offline" : nil
+        for both in [false, true] {
+            let (known, unknown) = (model(try stops(hours), at: at(now), error: error), model(try stops(""), at: at(now), error: error))
+            #expect(known.running(both: both) == unknown.running(both: both), "\(now) s, both \(both)")
+            let next = WidgetReload.nearbyTurn(keeping: nil, isRunning: known.running(both: both), now: at(now))
+            #expect(next == at(now + 30 * 60), "\(now) s, both \(both)")
+        }
+    }
 }
 
 @Test func aSwapIsUndoneOnlyWhileItHolds() {

@@ -34,6 +34,8 @@ struct MapStop: Hashable {
     let lon: Double
     let services: [String]
     var longName: String? = nil
+
+    func unlisted(_ stopped: [BoardRow]) -> [String] { services.filter { svc in !stopped.contains { $0.svc == svc } } }
 }
 
 struct MapRoute: Equatable {

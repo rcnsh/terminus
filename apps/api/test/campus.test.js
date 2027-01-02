@@ -402,17 +402,23 @@ test('boardAt with stopped: services outside their hours come last, greyed, unle
   };
   const plain = boardAt(REAL, idx, 'PGP', sa, nowMs);
   assert.ok(
-    plain.every((r) => r.running === true && !('stopped' in r) && !('resumesAt' in r)),
+    plain.every((r) => r.running === true && !('stopped' in r) && !('resumesAt' in r) && !('offHours' in r)),
     'unchanged without it, apart from running',
   );
   assert.ok(!plain.some((r) => r.svc === 'R1'));
   const rows = boardAt(REAL, idx, 'PGP', sa, nowMs, { stopped: true });
-  assert.deepEqual(rows.slice(0, plain.length), plain, 'the running rows as before, first');
+  const running = rows.slice(0, plain.length);
+  assert.deepEqual(
+    running.map(({ offHours: _hours, ...r }) => r),
+    plain,
+    'the running rows as before, first',
+  );
+  assert.ok(running.every((r) => r.offHours.length === 2 && r.offHours[0].from === r.endsAt));
   const off = rows.slice(plain.length);
   assert.deepEqual(
     off.map((r) => r.svc),
     ['R1', 'R2'],
-    'then the stopped ones, by name',
+    'then the stopped ones, by when they start',
   );
   const r1 = off[0];
   assert.deepEqual(r1, {
@@ -429,6 +435,10 @@ test('boardAt with stopped: services outside their hours come last, greyed, unle
     running: false,
     stopped: 'ended',
     resumesAt: '2026-10-07T23:40:00.000Z',
+    offHours: [
+      { from: '2026-10-07T11:30:00.000Z', until: '2026-10-07T23:40:00.000Z' },
+      { from: '2026-10-08T11:30:00.000Z', until: '2026-10-11T23:40:00.000Z' },
+    ],
     eta: null,
     laterText: null,
     toText: r1.toText,

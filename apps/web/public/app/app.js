@@ -108,7 +108,7 @@ import {
   stamp,
   today,
 } from '/app/pressed.js';
-import { PIN } from '/app/board.js';
+import { PIN, aged } from '/app/board.js';
 import { MapWait, drawnOrFailed, giveFocus, mapAhead, noteFocus, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
@@ -220,6 +220,7 @@ const tab = store(null);
 const picked = store(null);
 const nearby = store({ loading: true });
 const nearbyUpdated = store('');
+const nearbyClock = store(0);
 const nearbyFinding = store(false);
 const busesModule = store(null);
 const mapModule = store(null);
@@ -550,6 +551,7 @@ const nearbyShown = () => document.visibilityState === 'visible' && tab.get() ==
 function showNearby(show, opening = false) {
   if (show === showingNearby) return;
   showingNearby = show;
+  nearbyClock.set(serverNow());
   if (show && nearbyShown() && (opening || Date.now() - nearbyAt >= PULL_FRESH_MS)) refreshNearby({ opening });
   if (!show) {
     if (nearbyFollowing !== nearbyAsked) nearbyAsked++;
@@ -562,6 +564,7 @@ let nearbyPending = 0;
 let nearbyPrompt = null;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
+const NEARBY_OLD_MS = 2 * REFRESH_MS;
 
 const areBoardsKept = () => Boolean(nearby.get().stops) && Date.now() - nearbyAt < NEARBY_KEEP_MS;
 const wasAllowedOnce = (state) => state === 'prompt' && unreported === 'granted';
@@ -585,7 +588,7 @@ async function placeForNearby({ timed, opening, state, mine }) {
 
 function askNearby(fix, sentAt = Date.now()) {
   const isStill = stillAsking();
-  return api(`/api/me/nearby${query(fix && !isWornOut(fix, sentAt) ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
+  return api(`/api/me/nearby${query({ ...(fix && !isWornOut(fix, sentAt) ? fixQuery(fix, sentAt) : {}), stopped: 1 })}`).catch((err) => {
     if (err.status !== 401) throw err;
     if (!isStill()) throw movedOn();
     stopTabs();
@@ -606,7 +609,11 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
   const show = ({ stops, origin }) => {
     if (!stops?.length) return none(t('No campus bus stops near you.'));
     nearbyAt = Date.now();
-    nearby.set({ stops: origin ? stops : stops.map((s) => ({ ...s, walkS: null })), home: origin?.kind === 'home' ? origin : null });
+    nearby.set({
+      stops: origin ? stops : stops.map((s) => ({ ...s, walkS: null })),
+      home: origin?.kind === 'home' ? origin : null,
+      got: serverNow(),
+    });
     nearbyUpdated.set(updatedAt(serverNow()));
   };
   nearbyPending++;
@@ -628,7 +635,9 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     if (mine === nearbyAsked && nearbySecond !== mine) show(first);
   } catch (err) {
     if (err.message === 'signed out' || mine !== nearbyAsked || nearbySecond === mine) return;
-    none(err.status === 400 ? err.message : t('Nearby needs a connection.'));
+    const kept = nearby.get();
+    if (err.status === 400 || !kept.stops) none(err.status === 400 ? err.message : t('Nearby needs a connection.'));
+    else if (!timed || !areBoardsKept()) nearby.set({ ...kept, text: t('Nearby needs a connection.') });
   } finally {
     nearbyPending--;
   }
@@ -1545,8 +1554,11 @@ function NearbyArea(props) {
   const n = useStore(nearby);
   const when = useStore(nearbyUpdated);
   const looking = useStore(nearbyFinding);
+  const now = useStore(nearbyClock);
   let body;
-  if (n.stops) body = html`<${NearbySigns} ...${props} stops=${n.stops} home=${n.home} />`;
+  const stops = n.stops?.map((s) => ({ ...s, board: s.board.map((r) => aged(r, n.got, now, NEARBY_OLD_MS)) }));
+  if (stops)
+    body = html`${n.text && html`<p class="hint nb-none" role="status">${n.text}</p>`}<${NearbySigns} ...${props} stops=${stops} home=${n.home} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else
     body = html`<p class="hint nb-none" role="status">${n.text}</p>
@@ -2056,7 +2068,12 @@ async function start() {
   setInterval(current.tick, REFRESH_MS);
   document.addEventListener('visibilitychange', current.cameBack);
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);
-  document.addEventListener('visibilitychange', () => nearbyShown() && refreshNearby());
+  setInterval(() => nearbyShown() && nearbyClock.set(serverNow()), 5_000);
+  document.addEventListener('visibilitychange', () => {
+    if (!nearbyShown()) return;
+    nearbyClock.set(serverNow());
+    refreshNearby();
+  });
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tab.get() === 'settings' && askWhoAgain());
   window.addEventListener('online', () => {
     askWho().catch(() => {});

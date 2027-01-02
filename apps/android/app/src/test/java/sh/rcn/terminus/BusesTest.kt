@@ -1,11 +1,14 @@
 package sh.rcn.terminus
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.NEARBY_OLD_MS
+import sh.rcn.terminus.ui.NearbyText
 import sh.rcn.terminus.ui.roadWords
 
 class BusesTest {
@@ -107,18 +110,136 @@ class BusesTest {
         assertEquals(260, p.etaS)
         assertEquals("scheduled", p.quality)
         assertNull(b.rows[1].etaS)
-        assertEquals("scheduled", b.rows[1].quality)
+        assertEquals("no time was given and none has come since", "unknown", b.rows[1].quality)
+        assertEquals("scheduled", Board.parse(arrivals).copy(gotMs = got).aged(got + 20_000).rows[1].quality)
     }
 
     @Test
-    fun busesLongPastHaveNoTime() {
+    fun aBusLongPastGivesWayToTheNextAndThenToNone() {
         val got = 1_000_000L
-        val k = Board.parse(arrivals).copy(gotMs = got).aged(got + 101_000).rows[0]
-        assertNull(k.etaS)
-        assertEquals("stale", k.quality)
-        assertEquals(0, Board.parse(arrivals).copy(gotMs = got).aged(got + 99_000).rows[0].etaS)
-        val far = Board.parse(arrivals).copy(gotMs = got).aged(got + 600_000).rows[0]
-        assertEquals(listOf(660), far.later.map { it.etaS })
+        fun k(s: Int) = Board.parse(arrivals).copy(gotMs = got).aged(got + s * 1_000L).rows[0]
+        assertEquals(0, k(99).etaS)
+        assertEquals(
+            listOf(459, "stale", null, listOf(1159)),
+            k(101).let { listOf(it.etaS, it.quality, it.crowd, it.later.map { b -> b.etaS }) },
+        )
+        assertEquals(listOf(660, "scheduled", 0), k(600).let { listOf(it.etaS, it.quality, it.later.size) })
+        assertEquals(listOf(null, "unknown", null), k(1_300).let { listOf(it.etaS, it.quality, BusTimes.thenText(it)) })
+    }
+
+    @Test
+    fun nearbyCountsDownFromHalfAMinuteAndIsOldAfterTwoMissedRefreshes() {
+        val got = 1_000_000L
+        val next = LaterBus(400, "live")
+        val gone = BoardRow("K", 50, "live", eta = "1 min")
+        val rows =
+            listOf(BoardRow("D2", 80, "live", eta = "1 min"), gone, gone.copy(later = listOf(next)), BoardRow("E", null, "scheduled"))
+        val stop = NearbyStop("YIH", "YIH", 60, true, rows)
+        fun at(s: Int) = stop.aged(got, got + s * 1_000, NEARBY_OLD_MS).board.map { it.etaS to it.quality }
+        val none = null to "scheduled"
+        val unknown = null to "unknown"
+        assertEquals(listOf(80 to "live", 50 to "live", 50 to "live", none), at(29))
+        assertEquals(listOf(49 to "live", 19 to "live", 19 to "live", none), at(31))
+        assertEquals("gone while the answer is still good", listOf(21 to "live", none, 341 to "live", none), at(59))
+        assertEquals(listOf(19 to "stale", unknown, 339 to "stale", unknown), at(61))
+        assertEquals(listOf(6 to "stale", unknown, 326 to "stale", unknown), at(74))
+        assertEquals(listOf(4 to "stale", unknown, 324 to "stale", unknown), at(76))
+        assertEquals(listOf(0 to "stale", unknown, 261 to "stale", unknown), at(139))
+        assertEquals(listOf(unknown, unknown, 260 to "stale", unknown), at(140))
+    }
+
+    @Test
+    fun aStoppedRowTurnsWithTheClock() {
+        val got = at("2026-10-07T15:05:00Z")
+        val row = BoardRow("D1", null, "ended", running = false, stopped = "ended", resumesAtMs = at("2026-10-07T23:15:00Z"))
+        fun said(r: BoardRow, iso: String) = BusTimes.aged(r, got, at(iso)).let { listOf(it.running, it.stopped, it.quality) }
+        assertEquals(listOf(false, "ended", "ended"), said(row, "2026-10-07T15:59:00Z"))
+        assertEquals(listOf(false, "notYet", "ended"), said(row, "2026-10-07T16:01:00Z"))
+        assertEquals(listOf(false, "noService", "ended"), said(row.copy(resumesAtMs = null), "2026-10-07T16:01:00Z"))
+        assertEquals(listOf(true, "ended", "unknown"), said(row, "2026-10-07T23:15:00Z"))
+        val due = BusTimes.aged(row, at("2026-10-07T23:14:50Z"), at("2026-10-07T23:15:00Z"))
+        assertEquals("read moments before it starts", listOf(true, "scheduled"), listOf(due.running, due.quality))
+    }
+
+    @Test
+    fun aServicePageLeftOpenOfflineNeverSaysMoreThanItKnows() {
+        TestStrings.install()
+        val got = at("2026-10-07T15:05:00Z")
+        val last = BoardRow("D1", 240, "live", eta = "4 min", resumesAtMs = null)
+        val none = LineOut(0, "None out", false)
+        val closed =
+            Line(
+                "D1",
+                0,
+                null,
+                listOf(LineStop("YIH", "YIH", emptyList())),
+                emptyList(),
+                LineHere("YIH", 0, last),
+                available = true,
+                asOfMs = got,
+                running = false,
+                stopped = "ended",
+                resumesAtMs = at("2026-10-07T23:15:00Z"),
+                quality = "live",
+                gotMs = got,
+                out = none,
+            )
+        fun Line.said(s: Long) =
+            aged(got + s * 1_000).let {
+                listOf(it.whyStopped(got + s * 1_000)?.lines(false), it.placesBuses, it.hasStopped, it.here?.row?.etaS)
+            }
+        val inDoubt = "No live times" to "Back tomorrow at 07:15"
+        assertEquals(listOf(null, false, false, 240), closed.said(20))
+        assertEquals(listOf(null, false, false, 0), closed.said(299))
+        assertEquals("its last bus ran out of time", listOf(inDoubt, false, true, null), closed.said(301))
+        val gone = closed.copy(quality = "ended", here = null)
+        assertEquals(listOf("Stopped for today" to "Back tomorrow at 07:15", true, true, null), gone.said(1_800))
+        assertEquals("past midnight", "Not running yet" to "Starts at 07:15", gone.said(3_600)[0])
+        assertEquals("the first bus is due", listOf(null, false, false, null), gone.said(8 * 3_600 + 601))
+
+        val running = closed.copy(running = true, stopped = null, resumesAtMs = null, quality = null, endsAtMs = got + 60_000)
+        assertEquals(listOf(null, true, false, 181), running.said(59))
+        assertEquals("closing, a bus still due here", listOf(null, false, false, 150), running.said(90))
+        val empty = running.copy(here = LineHere("YIH", 0, last.copy(etaS = null, eta = null, quality = "scheduled")))
+        assertEquals("closing, none out when last read", listOf("No live times" to null, false, true, null), empty.said(90))
+        val out = empty.copy(buses = listOf(LineBus("PD1", null, 0, 0)))
+        assertEquals("closing, a bus was out when last read", listOf(null, true, false, null), out.said(90))
+        assertEquals(1, out.aged(got + 300_000).buses.size)
+        assertEquals("five minutes on, it could be anywhere", 0, out.aged(got + 301_000).buses.size)
+        assertEquals(listOf("No live times" to null, false, true, null), out.said(301))
+
+        val soon = empty.copy(endsAtMs = got + 10_000)
+        for (row in listOf(soon.here!!.row!!, last.copy(etaS = 400, eta = "~7 min", quality = "scheduled"))) {
+            val closing = soon.copy(here = LineHere("YIH", 0, row)).aged(got + 12_000)
+            assertEquals("No live times", closing.whyStopped(got + 12_000)?.lines(false)?.first)
+            assertEquals("the stop says what the page does", "No live times", closing.here?.row?.let(NearbyText::noTime))
+            assertNull(closing.here?.row?.etaS)
+        }
+        val (close, next) = listOf(got + 60_000 to at("2026-10-07T23:15:00Z"), at("2026-10-08T15:00:00Z") to at("2026-10-08T23:15:00Z"))
+        val hours = listOf(close, next).map { (from, until) -> OffHours(from, until) }
+        val known = empty.copy(offHours = hours)
+        assertEquals("closing, and it knows the next start", listOf(inDoubt, false, true, null), known.said(90))
+        assertEquals("past midnight", "No live times" to "Starts at 07:15", known.said(3_600)[0])
+        val noon = at("2026-10-08T04:00:00Z")
+        assertEquals(
+            "the next day it runs until that day's closing",
+            listOf(true, next.first),
+            known.aged(noon).let { listOf(it.running, it.endsAtMs) },
+        )
+        val nextNight = (at("2026-10-08T15:10:00Z") - got) / 1_000
+        assertEquals(inDoubt, known.said(nextNight)[0])
+        assertEquals(
+            "finished was last night",
+            inDoubt,
+            gone.copy(offHours = listOf(hours[0].copy(fromMs = got)) + hours[1]).said(nextNight)[0],
+        )
+        val late = out.copy(endsAtMs = null, offHours = listOf(hours[0].copy(fromMs = got)) + hours[1])
+        assertEquals("a late bus out", listOf(null, true, false, null), late.said(299))
+        assertEquals("the late bus lost", listOf(inDoubt, false, true, null), late.said(301))
+
+        val midnight = at("2026-10-07T16:00:00Z")
+        val why = BusTimes.whyStopped("notYet", at("2026-10-07T23:15:00Z"), gotMs = midnight + 500, nowMs = midnight - 500)
+        assertEquals("a reply newer than the page's clock", "notYet", why)
     }
 
     @Test
@@ -162,6 +283,25 @@ class BusesTest {
     }
 
     @Test
+    fun aStopsPageLeftOpenSaysWhenItsServicesEndByTheClock() {
+        val (close, start, next) = listOf("2026-10-07T15:00:00Z", "2026-10-07T23:15:00Z", "2026-10-08T15:00:00Z").map(::at)
+        val row =
+            BoardRow("D1", 60, "live", endsAtMs = close, offHours = listOf(OffHours(close, start), OffHours(next, start + 86_400_000)))
+        val board = Board("YIH", "YIH", null, true, listOf(row), null, gotMs = close - 600_000)
+        assertEquals(listOf("D1" to close), board.endingSoon(close - 300_000))
+        assertEquals(emptyList<Pair<String, Long>>(), board.endingSoon(close + 1_000))
+        assertEquals("that day's closing", listOf("D1" to next), board.endingSoon(next - 3_600_000))
+    }
+
+    @Test
+    fun anOpenPinnedCardTakesTheHoursOfTheBoard() {
+        val (older, newer) = listOf(OffHours(1_000, 2_000)) to listOf(OffHours(900_000, 1_800_000))
+        val card = PinnedStop(NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 30, "live", offHours = older))), gotMs = 0L)
+        val board = Board("COM3", "Computing 3", null, true, listOf(BoardRow("D1", 40, "live", offHours = newer)), null, gotMs = 15_000L)
+        assertEquals(newer, card.withBoard(board).stop.board.single().offHours)
+    }
+
+    @Test
     fun campusTimeIsSingapores() {
         assertEquals(23 * 60 + 15, BusTimes.campusMinute(java.time.Instant.parse("2026-10-07T15:15:00Z").toEpochMilli()))
     }
@@ -197,6 +337,14 @@ class BusesTest {
         assertEquals("a bus placed off the list isn't drawn", 3, l.buses.count { it.at != null || it.after != null })
         assertEquals(2, l.here?.index)
         assertEquals(420, l.here?.row?.etaS)
+    }
+
+    @Test
+    fun aServicesPageTakesItsHoursFromTheAnswer() {
+        val hours = """[{"from": "2026-10-07T15:00:00.000Z", "until": "2026-10-07T23:15:00.000Z"}, {"from": "2026-10-08T15:00:00.000Z"}]"""
+        val parsed = Line.parse(JSONObject(line.toString()).put("offHours", JSONArray(hours))).offHours
+        val (close, start, next) = listOf("2026-10-07T15:00:00Z", "2026-10-07T23:15:00Z", "2026-10-08T15:00:00Z").map(::at)
+        assertEquals(listOf(OffHours(close, start), OffHours(next, null)), parsed)
     }
 
     @Test
@@ -477,6 +625,18 @@ class BusesTest {
     }
 
     @Test
+    fun anOpenPinnedCardTakesItsStartsAndWhereItsBusEndsFromTheBoard() {
+        val starts = Starts("Service starts", listOf(StartWords(0, "1 service finished for today", listOf(StartDay("Tomorrow", null)))))
+        val card =
+            PinnedStop(NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 30, "live"), BoardRow("D2", 60, "live"))), gotMs = 0L)
+        val rows = listOf(BoardRow("D1", null, "ended", running = false, resumesAtMs = 900_000), BoardRow("D2", 40, "live", ends = true))
+        val stop = card.withBoard(Board("COM3", "Computing 3", null, true, rows, null, gotMs = 15_000L, starts = starts)).stop
+        assertEquals(starts, stop.starts)
+        assertEquals(listOf("D1"), splitBoard(stop.board, 15_000L).stopped.map { it.svc })
+        assertEquals(listOf(false, true), stop.board.map { it.endsNow })
+    }
+
+    @Test
     fun anOpenPinnedCardAsksAgainWhenItsOwnAnswerIsOld() {
         val card = PinnedStop(NearbyStop("COM3", "COM 3", null, true, emptyList()), gotMs = 0L)
         assertTrue(card.answerFresh(PinnedStop.ANSWER_MS - 1))
@@ -705,6 +865,43 @@ class BusesTest {
         assertFalse(l.running)
         assertEquals("noService", l.stopped)
         assertTrue(Line.parse(JSONObject("""{"svc": "R1", "stops": [], "buses": []}""")).running)
+    }
+
+    @Test
+    fun aServicePageSaysStoppedOnlyWhenLiveDataDoes() {
+        TestStrings.install()
+        val now = at("2026-10-07T15:05:00Z")
+        val none = """{"out": 0, "outText": "None out", "stale": false}"""
+        fun page(quality: String?, out: String = none, why: String = "ended", available: Boolean = true) =
+            Line.parse(
+                JSONObject(
+                    """{"svc": "D1", "stops": [], "buses": [], "running": false, "stopped": "$why", "resumesAt": "2026-10-07T23:15:00.000Z",
+                    ${quality?.let { """"quality": "$it",""" }.orEmpty()} "out": $out, "available": $available}"""
+                )
+            )
+        fun said(l: Line) = l.whyStopped(now)?.lines(false) to l.placesBuses
+        val back = "Back tomorrow at 07:15"
+        assertEquals(("Stopped for today" to back) to true, said(page("ended")))
+        assertEquals("an older server", ("Stopped for today" to back) to true, said(page(null)))
+        assertEquals("read just before it closed", ("No live times" to back) to true, said(page("unknown")))
+        assertEquals("an old copy", ("No live times" to back) to false, said(page("unknown", out = "null")))
+        assertEquals("nothing at all", ("No live times" to back) to false, said(page("unknown", out = "null", available = false)))
+        for (why in listOf("notYet", "noService")) assertEquals(why, "No live times" to back, said(page("unknown", why = why)).first)
+        assertEquals("Not running yet" to back, said(page("ended", why = "notYet")).first)
+        for (q in listOf("live", "stale")) {
+            assertEquals("a bus is still due at the stop", null to false, said(page(q)))
+            assertFalse("the page stays at the stop, as for a running service", page(q).hasStopped)
+        }
+        for (q in listOf("ended", "unknown", null)) assertTrue(page(q).hasStopped)
+        val runs = Line.parse(JSONObject("""{"svc": "D1", "stops": [], "buses": [], "running": true, "quality": null, "out": null}"""))
+        assertEquals(null to true, said(runs))
+        assertFalse(runs.hasStopped)
+        try {
+            TestStrings.install("values-zh")
+            assertEquals("暂无实时时间" to "明天 07:15 恢复", said(page("unknown")).first)
+        } finally {
+            TestStrings.install()
+        }
     }
 
     @Test

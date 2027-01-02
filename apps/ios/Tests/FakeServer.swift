@@ -236,7 +236,7 @@ extension FakeServer {
     @MainActor static var account: [String: Reply] {
         [
             next: Reply(body: #"{"label":"D2","mode":"trip","places":[]}"#),
-            day: Reply(body: #"{"date":"2026-10-07","items":[]}"#),
+            day: Reply(body: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#),
             me: Reply(body: #"{"devices":1}"#),
             ticket: Reply(body: #"{"ticket":"ticket"}"#),
             profile: Reply(

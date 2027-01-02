@@ -188,6 +188,8 @@ extension TokenStoreTests {
         return app
     }
 
+    @MainActor func queuedRefreshesStart() async { await Task { @MainActor in }.value }
+
     @MainActor func quit(_ app: AppModel) {
         app.stop()
         app.paired = false

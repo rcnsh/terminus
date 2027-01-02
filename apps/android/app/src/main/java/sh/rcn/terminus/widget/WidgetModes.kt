@@ -417,13 +417,16 @@ object WidgetModes {
     internal suspend fun alarms(ctx: Context, now: Long, exact: Boolean): Alarms {
         if (!Store(ctx).paired) return Alarms(null, null, null)
         val chosen = chosen(ctx, now)
-        val shared = if (showsNearby(ctx, chosen)) NearbyShared.redrawAt(ctx, now) else null
+        val isNearbyShown = showsNearby(ctx, chosen)
+        val shared = if (isNearbyShown) NearbyShared.redrawAt(ctx, now) else null
         val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+        val silentAt = if (isNearbyShown) NearbyShared.silentRedrawAt(ctx, now) else null
         val busGoneAt =
             chosen
                 .mapNotNull { c -> c.answer?.let { Refresher.oldBusGoneAt(it, ServerClock.fromDevice(now)) } }
+                .map(ServerClock::toDevice)
+                .plus(listOfNotNull(silentAt))
                 .minOrNull()
-                ?.let(ServerClock::toDevice)
         fun set(at: Long?) = at?.let { stepTo(it + 1_000, now, exact) }
         return Alarms(set(at), backstopAt(at, exact), set(busGoneAt))
     }

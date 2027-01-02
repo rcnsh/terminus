@@ -81,6 +81,7 @@ import { ImportInputError, type ShareUrl, fetchLatest, parseShareUrl, resolveTri
 import { termName } from '../timetable/calendar.ts';
 import { isDate, loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
+import { startsOf } from '../answer/starts.ts';
 import { type ServiceBoard, departuresFrom } from '../answer/departures.ts';
 import { stopVia, viaText } from '../answer/via.ts';
 import { haversineM } from '../geo.ts';
@@ -944,6 +945,7 @@ function nearbyStop<T extends object>(
   const boards = new Map<string, ServiceBoard>();
   const board = boardAt(graph, idx, stop.code, sa, nowMs, { stopped, boards });
   const via = stopVia(board);
+  const starts = startsOf(board, nowMs, sa);
   return {
     stop: { code: stop.code, name: stop.name, longName: displayName(stop, stop.code) },
     ...oppositeOf(stop, idx.byCode),
@@ -961,6 +963,7 @@ function nearbyStop<T extends object>(
       ),
       ...nearbyDest(idx, r.svc, stop.code, r.via, r.towards),
     })),
+    ...(starts && { starts }),
   };
 }
 

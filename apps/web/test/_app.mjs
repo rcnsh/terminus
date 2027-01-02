@@ -23,10 +23,12 @@ export const passWait = (ms) => runTimers((x) => x === ms);
 const intervals = [];
 globalThis.setInterval = (f, ms) => intervals.push({ f, ms });
 globalThis.clearInterval = (n) => void (intervals[n - 1] = null);
-export const everyHalfMinute = async () => {
-  for (const x of intervals) if (x?.ms === 30_000) x.f();
+const every = async (ms) => {
+  for (const x of intervals) if (x?.ms === ms) x.f();
   await settle(20);
 };
+export const everyHalfMinute = () => every(30_000);
+export const everyFiveSeconds = () => every(5_000);
 
 registerHooks({
   resolve(spec, ctx, next) {

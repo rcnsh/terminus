@@ -14,7 +14,7 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { dropTiming, endTiming, quietMs, send, signedOut, startTiming, t } from '/account/dom.js';
+import { dropTiming, endTiming, quietMs, send, serverNow, signedOut, startTiming, t } from '/account/dom.js';
 import {
   campus as campusStore,
   haversineM,
@@ -31,7 +31,22 @@ import {
 } from '/account/profile.js';
 import { WALKER, walkingTo } from '/account/journey.js';
 import { MAPLIBRE, PMTILES, focusOnceShown, hasFailed, hasLines, isDark, isDrawn, styleUrl } from '/app/map-files.js';
-import { Chip, Dest, NEXT, Row, WaitingRows, colorOf, etaText, stoppedWords, svcVars } from '/app/board.js';
+import {
+  CHEVRON_DOWN,
+  Chip,
+  Dest,
+  NEXT,
+  Row,
+  Starts,
+  WaitingRows,
+  aged,
+  colorOf,
+  etaText,
+  splitBoard,
+  stoppedWords,
+  svcVars,
+  useTurns,
+} from '/app/board.js';
 import { MARK, NAME_LIFT, centrePoint, fitBounds, stepAside, namedMark, showPoint } from '/app/visible.js';
 
 const BUSES_MS = 5_000;
@@ -1228,13 +1243,13 @@ function Summary({ stop, board, svc }) {
   }
   const when =
     r.running === false
-      ? stoppedWords(r.stopped, r.resumesAt)[0]
+      ? stoppedWords(r)[0]
       : r.etaS == null
         ? r.quality === 'unknown'
           ? t('No live times')
           : t('No time yet')
         : (r.eta ?? etaText(r.etaS, r.quality));
-  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`${r.ends ? t('Ends here') : html`<${Dest} r=${r} />`} · ` : ''}<span class="sum-at">${when}</span></span></span>`;
+  return html`<span class="sum-bus"><${Chip} svc=${r.svc} color=${r.color} paid=${r.paid} cls="bt-chip" /><span class="sum-to">${r.running !== false || r.towards?.length ? html`<${Dest} r=${r} /> · ` : ''}<span class="sum-at">${when}</span></span></span>`;
 }
 
 function SectionBand({ text, open = true, onToggle, controls }) {
@@ -1253,7 +1268,6 @@ function CrowdMeter({ crowd }) {
 }
 
 const AHEAD_SHOWN = 4;
-const CHEVRON_DOWN = '<path d="m6 9 6 6 6-6" />';
 
 function StopStrip({ b, all, onStop }) {
   const ahead = stopsAhead(b);
@@ -1384,6 +1398,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
   const [saveMsg, setSaveMsg] = useState(null);
   const [saving, setSaving] = useState(false);
   const [asked, setAsked] = useState(false);
+  const last = useRef(null);
 
   useEffect(() => {
     setSaveMsg(null);
@@ -1410,16 +1425,20 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       if (!gone && !document.hidden) load();
     };
     const load = async () => {
-      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list ? null : was));
+      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list && !was.isLost ? null : was));
       try {
         const data = await getJSON(`/api/arrivals?stop=${encodeURIComponent(code)}${pub ? '&public=1' : ''}&stopped=1`);
         if (gone) return;
-        const list = data.available ? data.board : [];
+        const list = data.available || data.board.some((r) => r.running === false) ? data.board : [];
+        const text = data.available ? t('No buses due') : t('No times right now');
         heardAt = Date.now();
-        setBoard(list.length ? { list } : { text: data.available ? t('No buses due') : t('No times right now') });
+        const got = serverNow();
+        last.current = { code, got, list: data.board, starts: data.starts };
+        setBoard(list.length ? { got, list, starts: data.starts, text: data.available ? null : text } : { text });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
         setBoard({
+          ...(last.current?.code === code && last.current),
           text: navigator.onLine ? t("Couldn't load the times. Trying again.") : t('Live times need a connection.'),
           isLost: true,
         });
@@ -1435,6 +1454,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
     };
   }, [code, active, pub, known]);
 
+  const now = useTurns(board?.starts);
   if (!stop) return null;
   const same = p?.places.find((x) => x.to === stop.code);
   const save = async () => {
@@ -1469,10 +1489,13 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       setSaving(false);
     }
   };
-  const rows = board?.list ?? [];
+  const { running, stopped } = splitBoard(board?.list?.map((r) => aged(r, board.got, now)) ?? [], now);
+  const rows = board?.isLost ? [] : running;
+  const unlisted = stop.services.filter((svc) => !board?.list || !stopped.some((r) => r.svc === svc));
   const more = beside ? rows.length - PEEK_ROWS : 0;
+  const pick = (svc) => choose(svc === selected.get() ? null : svc);
   const folded = !beside && !open;
-  const services = new Set(board?.list ? rows.map((r) => r.svc) : stop.services).size;
+  const services = new Set(board?.list ? board.list.map((r) => r.svc) : stop.services).size;
   const followed = picked && (line || stop.services.includes(picked)) ? picked : null;
   const sub = stop.longName && stop.longName !== stop.name ? stop.longName : null;
   const onHandle = (up) => {
@@ -1497,7 +1520,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
             <button type="button" key="unfold" class=${folded ? 'sheet-summary' : 'sheet-band'} aria-expanded=${String(!folded)} aria-controls=${folded ? undefined : 'sheet-board'} onClick=${() => unfold(folded)}>
               ${
                 folded
-                  ? html`<${Summary} stop=${stop} board=${board} svc=${followed} /><span class="sum-more">${line || services < 2 ? t('Show arrivals') : t('All {0} services', services)}</span>`
+                  ? html`<${Summary} stop=${stop} board=${board && { ...board, list: [...rows, ...stopped] }} svc=${followed} /><span class="sum-more">${line || services < 2 ? t('Show arrivals') : t('All {0} services', services)}</span>`
                   : html`${t('Buses here')}<${Icon} paths=${CHEVRON_DOWN} class="chev" />`
               }
             </button>
@@ -1515,19 +1538,21 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       ${
         !folded &&
         board?.text &&
+        !rows.length &&
         html`
         <div class="sheet-note">
           <div class="hint">${board.text}</div>
-          <div class="svc-tags">${stop.services.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>
+          ${(!board.list || board.isLost) && unlisted.length > 0 && html`<div class="svc-tags">${unlisted.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>`}
         </div>
       `
       }
       ${
         !folded &&
-        rows.length > 0 &&
+        rows.length + stopped.length > 0 &&
         html`
         <div class="sheet-board" id="sheet-board">
-          ${(all || more <= 1 ? rows : rows.slice(0, PEEK_ROWS)).map((r) => html`<${Row} key=${r.svc} r=${r} picked=${r.svc === picked} onPick=${(svc) => choose(svc === selected.get() ? null : svc)} />`)}
+          ${(all || more <= 1 ? rows : rows.slice(0, PEEK_ROWS)).map((r) => html`<${Row} key=${r.svc} r=${r} picked=${r.svc === picked} onPick=${pick} />`)}
+          <${Starts} key=${`starts ${code}`} starts=${board.starts} rows=${stopped} now=${now} alone=${board.isLost ? !unlisted.length : !rows.length} picked=${picked} onPick=${pick} />
         </div>
         ${more > 1 && html`<button type="button" class="sheet-more" aria-expanded=${String(all)} aria-controls="sheet-board" onClick=${() => setAll(!all)}>${all ? t('Show fewer') : t('Show {0} more', more)}</button>`}
       `

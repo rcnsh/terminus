@@ -39,8 +39,11 @@ private let arrivals = "GET /api/arrivals"
 
     private func summary() -> String {
         let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2"])
-        return StopSummary.of(stop, board: map.board, selected: "D2", following: true).words(note: map.timesLost(folded: true), now: Date())
-            .shown
+        let lost = map.timesLost(folded: true)
+        return StopSummary.of(stop, board: map.board?.aged(ServerClock.now), selected: "D2", following: true, lost: lost != nil).words(
+            note: lost, now: Date()
+        )
+        .shown
     }
 
     func testTimesThatCouldNotBeRefreshedGoUntilTheyCanBe() async {
@@ -59,7 +62,6 @@ private let arrivals = "GET /api/arrivals"
             FakeServer.fail(arrivals, code)
             let isLost = await map.refreshBoard()
             XCTAssertTrue(isLost)
-            XCTAssertNil(map.board)
             XCTAssertEqual(summary(), "Couldn't update")
             XCTAssertEqual(map.timesLost(folded: false), says, "the open sheet says why")
         }
@@ -68,6 +70,34 @@ private let arrivals = "GET /api/arrivals"
         await map.refreshBoard()
         XCTAssertNil(map.timesLost(folded: false))
         XCTAssertTrue(summary().contains("2 min"), "back with the next answer")
+    }
+
+    func testTheOpenListOfAStopKeepsWhenAClosedServiceStartsWhateverFails() async throws {
+        let iso = { (s: TimeInterval) in Date(timeIntervalSinceNow: s).ISO8601Format() }
+        let off = #""offHours":[{"from":"\#(iso(-60))","until":"\#(iso(3_600))"}]"#
+        let starts =
+            #"{"heading":"Service starts","words":[{"from":"\#(iso(-60))","title":"1 service starts later","days":[{"label":"Later","until":null}]}]}"#
+        let rows = #"[{"svc":"D2","etaS":null,"quality":"scheduled","running":true,\#(off)},{"svc":"K","etaS":120,"quality":"live"}]"#
+        FakeServer.reply(arrivals, .init(body: #"{"stop":{"code":"COM3"},"board":\#(rows),"starts":\#(starts)}"#))
+        await map.refreshBoard()
+        let failed = "Couldn't load the times. Trying again."
+        for (says, code, reply) in [
+            ("Live times need a connection.", .notConnectedToInternet, nil), (failed, nil, .init(status: 503)),
+            (failed, nil, .init(body: "<html>")),
+        ] as [(String, URLError.Code?, FakeServer.Reply?)] {
+            FakeServer.fail(arrivals, code)
+            if let reply { FakeServer.reply(arrivals, reply) }
+            await map.refreshBoard()
+            XCTAssertEqual(map.timesLost(folded: false), says)
+            let board = try XCTUnwrap(map.board)
+            let stopped = board.rows.split(at: Date()).stopped
+            XCTAssertEqual(stopped.map(\.svc), ["D2"])
+            XCTAssertNotNil(board.starts)
+            XCTAssertTrue(summary().contains("No live times"), summary())
+            let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2", "K"])
+            XCTAssertEqual(stop.unlisted(stopped), ["K"], "listed or offered, never both")
+        }
+        FakeServer.fail(arrivals, nil)
     }
 
     func testAnAnswerThatFailsAfterAnotherStopWasOpenedSaysNothingAboutThatOne() async {
@@ -91,7 +121,7 @@ private let arrivals = "GET /api/arrivals"
     func testOnlyACountFadesAndAMessageStepsAside() {
         defer { (map.busStatus, map.busesStale, map.aside) = (nil, false, nil) }
         let by = CGSize(width: 72, height: 5)
-        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .finding] {
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .old, .unavailable, .finding] {
             map.busStatus = status
             map.aside = nil
             XCTAssertFalse(map.wordsFade)
@@ -104,6 +134,31 @@ private let arrivals = "GET /api/arrivals"
         map.busesStale = true
         XCTAssertFalse(map.wordsFade, "the count stays with a message beside it")
         XCTAssertEqual(map.wordsMove, by)
+    }
+
+    func testAnOldEmptyListOfBusesDoesNotSayNoneAreRunning() async {
+        let bus = #"{"id":"b1","lat":1.3,"lon":103.77}"#
+        map.choose("D1")
+        for (available, stale, buses, says) in [
+            (true, false, "", "No D1 buses running right now."), (true, true, "", "Bus positions may be out of date"),
+            (true, true, bus, "1 bus on D1"), (false, false, "", "Live buses aren't available right now."),
+        ] {
+            FakeServer.reply(
+                "GET /api/buses", .init(body: #"{"svc":"D1","available":\#(available),"stale":\#(stale),"buses":[\#(buses)]}"#))
+            await map.refreshBuses()
+            XCTAssertEqual(map.busStatus?.text("D1"), says)
+            XCTAssertEqual(map.busesStale, stale && !buses.isEmpty, "the words below a count")
+        }
+    }
+
+    func testEveryBoardIsAskedForWithTheServicesThatHaveStopped() async throws {
+        let api = Api(token: "first-token")
+        _ = try? await api.nearby(lat: nil, lon: nil)
+        _ = try? await api.pinnedStops(["COM3"], lat: nil, lon: nil)
+        for line in [arrivals, "GET /api/me/nearby", FakeServer.stops] {
+            let query = try XCTUnwrap(FakeServer.asked(line).last?.query, line)
+            XCTAssertTrue(query.split(separator: "&").contains("stopped=1"), "\(line): \(query)")
+        }
     }
 
     func testAnotherStopStartsWithNoBuses() {

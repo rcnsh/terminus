@@ -1,12 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, PROFILE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
+import {
+  $,
+  CARD,
+  DAY,
+  NINE,
+  PROFILE,
+  drawn,
+  everyFiveSeconds,
+  everyHalfMinute,
+  fakePlace,
+  fixAt,
+  minutes,
+  openApp,
+  setNow,
+} from './_app.mjs';
 import { CAMPUS } from './_campus.mjs';
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 import { MAX_FIX_ACC_M } from '../../api/src/config.ts';
 
 const { t } = await web('account/dom.js');
+const { aged } = await web('app/board.js');
 test.beforeEach(() => setNow(NINE));
 
 const HERE = 1.29;
@@ -206,6 +221,7 @@ const startPolls = async (app) => {
 test('allowed, with a place known: asked for at once, and once more when the new fix is far from it', async () => {
   const { place, app } = await open({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
   assert.deepEqual(lats(app), [HERE]);
+  assert.equal(app.nearby()[0].query.stopped, '1', 'with the services that have stopped');
   assert.equal(skeleton(), true);
   assert.doesNotMatch(text(), /Finding/);
   await app.nearby()[0].answer(stopNamed('PGP'));
@@ -524,6 +540,123 @@ test('allowed after all, in the browser’s own settings: the next refresh bring
   await app.nearby()[0].answer(stopNamed('PGP'));
   assert.match(signs().join(), /PGP/);
   assert.doesNotMatch(text(), /Continue/);
+});
+
+test('a live bus that leaves before the answer is old gives way to the next, or to none', () => {
+  const bus = (etaS, later = []) => ({ svc: 'D2', etaS, eta: '1 min', quality: 'live', running: true, later });
+  const at = (r, s, oldS) => {
+    const { etaS, quality } = aged(r, NINE, NINE + s * 1_000, oldS * 1_000);
+    return [etaS, quality];
+  };
+  const seconds = [29, 31, 59, 61, 74, 76];
+  const said = (r, oldS) => seconds.map((s) => at(r, s, oldS).join(' '));
+  assert.deepEqual(said(bus(80), 60), ['80 live', '49 live', '21 live', '19 stale', '6 stale', '4 stale']);
+  assert.deepEqual(said(bus(50), 60), ['50 live', '19 live', ' scheduled', ' unknown', ' unknown', ' unknown']);
+  const later = [{ etaS: 400, quality: 'live', eta: '7 min' }];
+  assert.deepEqual(said(bus(50, later), 60), ['50 live', '19 live', '341 live', '339 stale', '326 stale', '324 stale']);
+  assert.deepEqual(at(bus(20), 31, 30), [0, 'stale'], 'a board that is old from 30 s keeps its last bus for a minute');
+});
+
+test('with no answer since, Nearby counts its times down, marks them as guesses and then has none', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  const bus = (etaS, quality) => ({ etaS, eta: `${etaS / 60} min`, quality });
+  const row = (svc, more) => ({ svc, dest: 'to PGP', destPlace: 'PGP', towards: ['PGP'], running: true, later: [], ...more });
+  const board = [
+    row('D2', { ...bus(60, 'live'), later: [bus(240, 'live')] }),
+    row('A1', bus(120, 'live')),
+    row('K', { etaS: null, quality: 'scheduled' }),
+  ];
+  await startPolls(app);
+  await app.nearby()[0].answer({ origin: { kind: 'here' }, stops: [{ stop: { code: 'YIH', name: 'YIH' }, available: true, board }] });
+  const said = () =>
+    [...document.querySelectorAll('#tab-buses .nearby-row .sr-only')].map((x) => x.textContent.replace(/^Bus (\w+), to PGP, /, '$1: '));
+  const shown = () => [...document.querySelectorAll('#tab-buses .nearby-row .nb-time.pick')].map((x) => x.textContent);
+  const at = async (s) => {
+    setNow(NINE + s * 1_000);
+    await everyFiveSeconds();
+    await drawn();
+    return said();
+  };
+  const fresh = ['D2: 1 minute, live, then 4 minutes', 'A1: 2 minutes, live', 'K: No time yet'];
+  assert.deepEqual(await at(0), fresh);
+  assert.deepEqual(await at(25), fresh);
+  assert.deepEqual(
+    await at(55),
+    ['D2: Arriving, then 3 minutes', 'A1: 1 minute, live', 'K: No time yet'],
+    'counted down, and old only after two refreshes',
+  );
+  assert.deepEqual(await at(65), ['D2: about 3 minutes', 'A1: about 1 minute', 'K: No live times']);
+  assert.deepEqual(shown(), ['~3 min', '~1 min']);
+  assert.match(text(), /~ is an estimate, not a live time/);
+  setNow(NINE + 125_000);
+  await comeBack();
+  assert.equal(said()[1], 'A1: about 1 minute', 'back from another app, before the next tick');
+  setNow(NINE + 190_000);
+  await comeBack();
+  assert.deepEqual(said(), ['D2: about 1 minute', 'A1: No live times', 'K: No live times']);
+  await everyHalfMinute();
+  await pass(1_500);
+  await app.nearby().at(-1).fails();
+  assert.deepEqual(signs(), ['YIH'], 'the stops stay after two minutes');
+  assert.match(text(), /Nearby needs a connection\./);
+  await comeBack();
+  await pass(1_500);
+  await app.nearby().at(-1).answer(stopNamed('PGP'));
+  assert.deepEqual([signs(), /needs a connection/.test(text())], [['PGP'], false]);
+});
+
+test('a refresh that fails says nothing for two minutes, and the server’s refusal takes the place of old stops', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await startPolls(app);
+  await app.nearby()[0].answer(stopNamed('YIH'));
+  const poll = async (ms, answer) => {
+    setNow(NINE + ms);
+    const polling = everyHalfMinute();
+    await pass(1_500);
+    await polling;
+    await answer(app.nearby().at(-1));
+    await drawn();
+    return [signs(), /Nearby needs a connection\./.test(text())];
+  };
+  const fails = (one) => one.fails();
+  assert.deepEqual(await poll(minutes(1), fails), [['YIH'], false]);
+  assert.deepEqual(await poll(minutes(2) - 5_000, fails), [['YIH'], false]);
+  assert.deepEqual(await poll(minutes(2) + 5_000, fails), [['YIH'], true]);
+  const refuses = (one) => one.answer({ error: 'No stops on this campus.' }, { status: 400 });
+  assert.deepEqual(await poll(minutes(3), refuses), [[], false]);
+  assert.match(text(), /No stops on this campus\./);
+});
+
+test('left open with no connection, Nearby lists a service with its next start once its hours end', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  const iso = (ms) => new Date(ms).toISOString();
+  const closes = NINE + minutes(1) + 30_000;
+  const offHours = [{ from: iso(closes), until: iso(NINE + minutes(60)) }];
+  const d1 = { svc: 'D1', dest: 'to PGP', towards: ['PGP'], running: true, etaS: 60, eta: '1 min', quality: 'live', later: [], offHours };
+  const words = [
+    { from: iso(NINE), title: '', days: [] },
+    { from: iso(closes), title: '1 service starts later', days: [{ label: 'Today', until: null }] },
+  ];
+  await startPolls(app);
+  const stop = { stop: { code: 'YIH', name: 'YIH' }, available: true, board: [d1], starts: { heading: 'Service starts', words } };
+  await app.nearby()[0].answer({ origin: { kind: 'here' }, stops: [stop] });
+  const at = async (ms) => {
+    setNow(ms);
+    await everyFiveSeconds();
+    await drawn();
+    return ['nearby-row', 'st-row'].map((x) => document.querySelectorAll(`#tab-buses .${x}`).length);
+  };
+  assert.deepEqual(await at(closes - 1_000), [1, 0]);
+  assert.deepEqual(await at(closes + 1_000), [0, 1]);
+  setNow(NINE + minutes(30));
+  await everyHalfMinute();
+  await pass(1_500);
+  const asked = app.nearby().length;
+  await app.nearby().at(-1).fails();
+  assert.deepEqual(await at(NINE + minutes(31)), [0, 1]);
+  assert.match($('#tab-buses .st-row').textContent, /Today.*10:00/);
+  assert.equal(app.nearby().length, asked, 'its ageing asks for nothing');
+  assert.deepEqual(await at(NINE + minutes(61)), [1, 0]);
 });
 
 test('a poll waits for the fix, sends one request, and says nothing about the place', async () => {

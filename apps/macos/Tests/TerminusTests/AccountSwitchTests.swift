@@ -106,6 +106,7 @@ extension TokenStoreTests {
         #expect(kept() == [])
         let again = reopened()
         #expect(again.plan?.label == (cardFailsToo ? nil : "CARD OF B") && again.day == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func aLaunchWithAnotherAccountsTokenStartsOver() async throws {
@@ -518,11 +519,23 @@ extension TokenStoreTests {
         map.open(stop: "COM3")
         await map.refreshBoard(app: app)
         #expect(map.board?.rows.map(\.svc) == ["D2"])
+        #expect(FakeServer.queries(path) == ["stop=COM3&stopped=1"], "with the services that have stopped")
+        _ = try await Api(token: tokenB).nearby(lat: nil, lon: nil)
+        #expect(FakeServer.queries("/api/me/nearby").last == "stopped=1")
         FakeServer.answer(path, status: 503)
         #expect(await map.refreshBoard(app: app))
-        #expect(map.board == nil)
+        #expect(map.boardFailed)
         #expect(map.note(online: true) == "Couldn't load the times. Trying again.")
         #expect(map.note(online: false) == "Live times need a connection.")
+        #expect(map.board?.rows.map(\.svc) == ["D2"], "the last answer stays, for when its services start")
+        FakeServer.hold(path)
+        map.boardAt = Date(timeIntervalSinceNow: -60)
+        let again = Task { await map.refreshBoard(app: app) }
+        await until { FakeServer.waiting(path) == 1 }
+        #expect(map.board?.rows.map(\.svc) == ["D2"] && map.boardFailed, "and while the next try is out")
+        FakeServer.release(path)
+        _ = await again.value
+        #expect(map.board?.rows.map(\.svc) == ["D2"] && map.boardFailed, "and after it fails too")
         FakeServer.answer(path, status: 200)
         await map.refreshBoard(app: app)
         #expect(map.board?.rows.count == 1 && !map.boardFailed, "back with the next answer")
@@ -541,6 +554,13 @@ extension TokenStoreTests {
             _ = await asking.value
         }
         #expect(map.board == nil && !map.boardFailed, "a late failure is not this stop's")
+        FakeServer.answer(path, status: 200)
+        await map.refreshBoard(app: app)
+        #expect(map.board != nil)
+        map.open(stop: "COM3")
+        FakeServer.answer(path, status: 503)
+        await map.refreshBoard(app: app)
+        #expect(map.board == nil && map.boardFailed, "nor is the last stop's list")
     }
 
     @MainActor @Test func theMapNoticesAnotherAccountsTokenToo() async throws {
@@ -585,10 +605,10 @@ extension TokenStoreTests {
         defer { quit(app) }
         defer { window.close() }
         let sheet = try #require(window.attachedSheet)
-        await readOut()
+        readOut(window)
         try replaceOnDisk(with: tokenB)
         _ = app.currentToken()
-        press(yes, in: sheet)
+        OnScreen.press(yes, in: sheet)
         try await Task.sleep(for: .milliseconds(700))
         #expect(window.attachedSheet == nil)
         #expect(app.paired && TokenStore.read() == tokenB && FakeServer.changes(from: tokenB) == [])
@@ -607,51 +627,20 @@ extension TokenStoreTests {
         let window = NSWindow(
             contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.title = "account-switch"
         await settings.load()
         window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .data, app: app, setup: settings))
         window.orderFrontRegardless()
         #expect(settings.sharesTimetable)
-        await readOut()
-        #expect(press(question, in: window))
+        readOut(window)
+        #expect(OnScreen.press(question, in: window))
         await until(within: 5) { window.attachedSheet != nil }
         return (app, settings, window)
     }
 
-    private func readOut() async {
-        let pid = getpid()
-        await withCheckedContinuation { read in
-            Thread.detachNewThread {
-                func children(_ e: AXUIElement, _ name: String) -> [AXUIElement] {
-                    var v: AnyObject?
-                    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v as? [AXUIElement] ?? [] : []
-                }
-                func walk(_ e: AXUIElement) { children(e, kAXChildrenAttribute).forEach(walk) }
-                children(AXUIElementCreateApplication(pid), kAXWindowsAttribute).forEach(walk)
-                read.resume()
-            }
-        }
-    }
-
-    @discardableResult
-    @MainActor private func press(_ button: String, in window: NSWindow) -> Bool {
-        func get(_ o: NSObject, _ name: String) -> Any? {
-            let ask = NSSelectorFromString(name)
-            return o.responds(to: ask) ? o.perform(ask)?.takeUnretainedValue() : nil
-        }
-        func find(_ e: Any) -> NSObject? {
-            guard let e = e as? NSObject else { return nil }
-            let names = ["accessibilityLabel", "accessibilityTitle"].map { get(e, $0) as? String }
-            if get(e, "accessibilityRole") as? String == "AXButton", names.contains(button) { return e }
-            for child in get(e, "accessibilityChildren") as? [Any] ?? [] { if let hit = find(child) { return hit } }
-            return nil
-        }
-        let press = NSSelectorFromString("accessibilityPerformPress")
-        guard let hit = find(window), hit.responds(to: press) else {
-            Issue.record("no button \(button)")
-            return false
-        }
-        typealias Press = @convention(c) (NSObject, Selector) -> Bool
-        return unsafeBitCast(hit.method(for: press), to: Press.self)(hit, press)
+    @MainActor private func readOut(_ window: NSWindow) {
+        func walk(_ e: AXUIElement) { OnScreen.children(e).forEach(walk) }
+        OnScreen.window(window.title).map(walk)
     }
 
     func campusReply() throws -> String {

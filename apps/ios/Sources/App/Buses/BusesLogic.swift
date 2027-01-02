@@ -61,6 +61,14 @@ enum BusPinned {
         force ? window : window.filter { askedAt($0).map { now.timeIntervalSince($0) >= gap } ?? true }
     }
 
+    static func filled(_ card: NearbyStop, from board: Board, since: Int) -> NearbyStop {
+        var stop = card
+        stop.board = filled(card.board, from: board.rows, since: since)
+        stop.available = board.available
+        stop.starts = board.starts
+        return stop
+    }
+
     static func filled(_ card: [BoardRow], from rows: [BoardRow], since: Int) -> [BoardRow] {
         var left = rows
         var match = [BoardRow?](repeating: nil, count: card.count)
@@ -90,6 +98,8 @@ enum BusPinned {
             r.running = b.running
             r.stopped = b.stopped
             r.resumesAt = b.resumesAt
+            r.offHours = b.offHours
+            r.ends = b.ends
             let mine = (row.etaS.map { [BoardRow.Later(etaS: $0, quality: row.quality, eta: nil)] } ?? []) + row.later
             r.later = b.later + guessesAfter(mine, since: since, shown: (b.etaS == nil ? 0 : 1) + b.later.count)
             r.laterText = nil
@@ -242,16 +252,12 @@ enum BusLineItem: Identifiable {
 }
 
 enum BusWords {
-    static func runningFirst(_ rows: [BoardRow]) -> [BoardRow] {
-        rows.filter(\.running) + rows.filter { !$0.running }
-    }
-
     static func destination(_ r: BoardRow) -> String? {
-        r.towards.last ?? r.toText
+        r.endsNow ? L("Ends here") : r.towards.last ?? r.toText
     }
 
     static func nextStop(_ r: BoardRow) -> String? {
-        r.towards.count > 1 ? L("Next stop %@", r.towards[0]) : nil
+        r.towards.count > 1 && !r.endsNow ? L("Next stop %@", r.towards[0]) : nil
     }
 
     static func isLive(_ r: BoardRow) -> Bool { r.etaS != nil && r.quality == "live" }
@@ -282,11 +288,15 @@ enum BusWords {
     }
 
     static func running(_ line: Line) -> String {
-        if !line.available { return L("Live buses aren't available right now.") }
+        if !line.placesBuses { return L("Live buses aren't available right now.") }
         switch line.buses.count {
         case 0: return L("No buses running")
         case 1: return L("1 bus running")
         case let n: return L("%@ buses running", "\(n)")
         }
     }
+}
+
+extension Board {
+    func endingSoon(_ now: Date) -> [(svc: String, at: Date)] { BusWords.endingSoon(aged(now).rows.filter(\.running), now: now) }
 }

@@ -243,7 +243,9 @@ private struct NearbySky: View {
     }
 }
 
-private func noteInk(_ v: NearbyModel, _ inks: Inks) -> Color { v.error == WidgetFace.updating ? inks.muted : inks.late }
+private func noteInk(_ v: NearbyModel, _ inks: Inks) -> Color {
+    v.error == WidgetFace.updating || v.notes == v.missing ? inks.muted : inks.late
+}
 
 struct LabelledNote: View {
     let from: String?
@@ -304,8 +306,11 @@ private struct HeadWords: View {
     var body: some View {
         if v.error == WidgetFace.updating {
             small(L("Updating…"), inks.muted, 12)
-        } else if let warning = v.warning {
-            small(warning, inks.late, 12)
+        } else if let short = v.notes.last {
+            ViewThatFits(in: .horizontal) {
+                ForEach(v.notes, id: \.self) { small($0, noteInk(v, inks), 12).fixedSize() }
+                small(short, noteInk(v, inks), 12)
+            }
         } else if let first = v.first {
             if let from = v.origin.label {
                 ViewThatFits(in: .horizontal) {
@@ -399,7 +404,11 @@ private struct NearbySides: View {
             Badge(b: b, size: 12).frame(width: badgeW, alignment: .leading)
             TimeText(v: v, b: b, inks: inks, size: 15)
             Spacer(minLength: 4)
-            if let left = v.minutes(b) {
+            if b.first {
+                FirstDay(v: v, b: b, ink: inks.muted, size: 11)
+            } else if b.endsHere {
+                small(L("Ends here"), inks.muted, 11)
+            } else if let left = v.minutes(b) {
                 MinutesChip(b: b, left: left, inks: inks, size: 11)
             } else if let next = b.later.first {
                 small(v.clock(next), inks.muted, 11)
@@ -420,7 +429,7 @@ private struct NearbySides: View {
                 small(b.via.isEmpty ? v.nextLine(b, shown) : b.via.joined(separator: " · "), inks.ink, 10, bold: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if b.first {
-                    small(" " + v.firstLabel(b), inks.muted, 10)
+                    FirstDay(v: v, b: b, ink: inks.muted, size: 10).padding(.leading, 3)
                 } else if b.crowd == "high" {
                     small(" " + L("Packed"), inks.late, 10, bold: true)
                 } else if b.liveNow {
@@ -431,6 +440,19 @@ private struct NearbySides: View {
             }
         }
         .frame(height: NearbyFit.sideRowNew)
+    }
+}
+
+struct FirstDay: View {
+    let v: NearbyModel
+    let b: StopBus
+    let ink: Color
+    let size: CGFloat
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(v.firstLabels(b), id: \.self) { small($0, ink, size) }
+        }
     }
 }
 
@@ -453,7 +475,7 @@ private struct NearbyRows: View {
                         if let left = v.minutes(b) { MinutesChip(b: b, left: left, inks: inks, size: 10) }
                     }
                     if b.first {
-                        small(v.firstLabel(b), inks.muted, 12)
+                        FirstDay(v: v, b: b, ink: inks.muted, size: 12)
                     } else {
                         small(v.nextLine(b, buses), inks.ink, 12, bold: true)
                     }
@@ -587,7 +609,9 @@ struct NearbyPills: View {
 
     var body: some View {
         if b.first {
-            PillView(pill: WidgetPill(text: v.firstLabel(b), good: false), inks: inks)
+            ViewThatFits(in: .horizontal) {
+                ForEach(v.firstLabels(b), id: \.self) { PillView(pill: WidgetPill(text: $0, good: false), inks: inks).fixedSize() }
+            }
         } else {
             HStack(spacing: 4) {
                 if b.liveNow {
@@ -760,7 +784,7 @@ private struct NearbyRectangular: View {
                         Text(verbatim: v.timeText(b)).font(.system(size: 15, weight: .bold)).monospacedDigit()
                             .foregroundStyle(v.old && !b.first ? .secondary : .primary)
                         if b.first {
-                            Text(verbatim: v.firstLabel(b)).font(.system(size: 12)).lineLimit(1)
+                            FirstDay(v: v, b: b, ink: .primary, size: 12)
                         } else if let left = v.minutes(b) {
                             Text(verbatim: NearbyBoard.minutesText(left, live: b.live)).font(.system(size: 13)).lineLimit(1)
                         }

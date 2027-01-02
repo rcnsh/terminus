@@ -253,7 +253,9 @@ object Refresher {
         WidgetModes.armChosen(ctx)
     }
 
-    internal fun online(ctx: Context): Boolean {
+    internal var online: (Context) -> Boolean = ::hasConnection
+
+    private fun hasConnection(ctx: Context): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -416,6 +418,7 @@ object Refresher {
             cancel(WidgetModes.backstopIntent(ctx))
             cancel(busGoneIntent(ctx))
         }
+        TapsOut.forget(ctx)
         if (active(ctx)) return
         WorkManager.getInstance(ctx).run {
             cancelUniqueWork(WORK)

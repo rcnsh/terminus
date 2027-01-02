@@ -64,7 +64,7 @@ object KeptCard {
 
     fun old(answer: NextAnswer, now: Long): Boolean = standing(answer, now).old
 
-    private fun midnightAfter(ms: Long): Long =
+    fun midnightAfter(ms: Long): Long =
         Instant.ofEpochMilli(ms).atOffset(SINGAPORE).truncatedTo(ChronoUnit.DAYS).plusDays(1).toInstant().toEpochMilli()
 
     fun oldFrom(answer: NextAnswer, now: Long): Long =

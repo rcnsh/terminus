@@ -108,7 +108,9 @@ enum Spoken {
 
     static var sentenceStop: String { Lang.zh ? "。" : ". " }
 
-    static func sentences(_ parts: String?...) -> String {
+    static func sentences(_ parts: String?...) -> String { sentences(parts) }
+
+    static func sentences(_ parts: [String?]) -> String {
         let comma = Lang.zh ? "，" : ", "
         let body = parts.compactMap { $0 }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map { p -> String in
             var s = spell(p.replacingOccurrences(of: " · ", with: comma))

@@ -389,6 +389,16 @@ test('/api/me/nearby?stopped=1 lists the services not running too', async () => 
     const r1 = body.stops[0].board.find((r) => r.svc === 'R1');
     assert.deepEqual([r1.running, r1.stopped, r1.resumesAt], [false, 'ended', '2026-10-07T23:40:00.000Z']);
     assert.equal(body.stops[0].board.at(-1).running, false, 'after the running ones');
+    const { starts } = body.stops[0];
+    assert.equal(starts.words[0].title, '2 services finished for today');
+    const same = async (path, stopOf) => assert.deepEqual(stopOf(await (await call(env, path, { cookie })).json()).starts, starts, path);
+    const code = body.stops[0].stop.code;
+    await same(`/api/me/stops?codes=${code}&stopped=1`, (b) => b.stops[0]);
+    await same(`/api/arrivals?stop=${code}&stopped=1`, (b) => b);
+    for (const path of ['/api/me/nearby?lat=1.2918&lon=103.7804', `/api/arrivals?stop=${code}`]) {
+      const plain = await (await call(env, path, { cookie })).json();
+      assert.equal('starts' in (plain.stops?.[0] ?? plain), false, `${path} without it`);
+    }
   } finally {
     Date.now = realNow;
   }

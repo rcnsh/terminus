@@ -40,6 +40,7 @@ final class MapModel {
     var sheet: Sheet?
     var board: StopBoard?
     var boardFailed = false
+    private var lastBoard: StopBoard?
     var boardAt: Date?
     var me: Spot?
     var downloading = false
@@ -221,6 +222,7 @@ final class MapModel {
     func open(stop code: String, from: Sheet.Bus? = nil) {
         if openStop != code {
             board = nil
+            lastBoard = nil
             boardFailed = false
         }
         sheet = .stop(code, from: from)
@@ -247,6 +249,7 @@ final class MapModel {
             closeSheet()
         }
         board = nil
+        lastBoard = nil
         boardFailed = false
     }
 
@@ -255,11 +258,11 @@ final class MapModel {
         guard let code = openStop, let q = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), mayAsk() else {
             return false
         }
-        if let boardAt, Date().timeIntervalSince(boardAt) > 30 { board = nil }
+        if let boardAt, !boardFailed, Date().timeIntervalSince(boardAt) > 30 { board = nil }
         let token = app.currentToken()
         var b: StopBoard?
         do {
-            b = StopBoard.parse(try await MapFiles.get("/api/arrivals?stop=\(q)", token: token))
+            b = StopBoard.parse(try await MapFiles.get("/api/arrivals?stop=\(q)&stopped=1", token: token))
         } catch {
             if let e = Self.refusal(error) {
                 refuse(e, token: token, app: app)
@@ -268,7 +271,8 @@ final class MapModel {
             if Task.isCancelled { return false }
         }
         guard code == openStop else { return false }
-        board = b
+        if let b { lastBoard = b }
+        board = lastBoard
         boardAt = Date()
         boardFailed = b == nil
         return b == nil
@@ -981,6 +985,7 @@ struct StopCard: View {
     let campus: CampusMap
     let app: AppModel
     @State var sent = false
+    @State private var open: Bool?
 
     var body: some View {
         MapCardFrame(
@@ -1002,56 +1007,98 @@ struct StopCard: View {
                 rows.font(.system(size: 12))
             }
         }
-        .onChange(of: stop.code) { sent = false }
+        .onChange(of: stop.code) { (sent, open) = (false, nil) }
     }
 
     @ViewBuilder private var rows: some View {
-        if let board = map.board, !board.rows.isEmpty, map.refused == nil, !map.boardFailed {
-            VStack(spacing: 0) {
-                ForEach(Array(board.rows.enumerated()), id: \.element.svc) { i, r in
+        if let board = map.board, map.refused == nil, map.boardFailed || !board.rows.isEmpty {
+            Turning(starts: [board.starts]) { now in times(board, now) }
+        } else {
+            noted(stop.services)
+        }
+    }
+
+    private func noted(_ services: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(map.note(online: app.online)).foregroundStyle(.secondary)
+            if !services.isEmpty, map.board != nil || map.boardFailed || map.refused != nil {
+                HStack(spacing: 5) {
+                    ForEach(services, id: \.self) { svc in
+                        Button {
+                            if map.selected != svc { map.choose(svc) }
+                        } label: {
+                            SvcTag(svc: svc, hex: campus.color(svc))
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("%@: show its line and live buses", svc))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func starts(_ board: StopBoard, _ stopped: [BoardRow], now: Date, alone: Bool) -> some View {
+        StartsList(
+            starts: board.starts, rows: stopped, now: now, alone: alone, inset: 14, height: 30,
+            ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) }), fold: $open
+        ) {
+            SvcTag(svc: $0.svc, hex: campus.color($0.svc))
+        }
+    }
+
+    private func times(_ board: StopBoard, _ now: Date) -> some View {
+        let (running, stopped) = board.rows.split(at: now)
+        let unlisted = stop.services.filter { svc in !stopped.contains { $0.svc == svc } }
+        return VStack(alignment: .leading, spacing: 0) {
+            if map.boardFailed {
+                noted(unlisted)
+            } else {
+                if running.isEmpty, !board.available {
+                    Text(map.note(online: app.online)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+                }
+                ForEach(Array(running.enumerated()), id: \.offset) { i, r in
                     if i > 0 { Divider().padding(.leading, 14) }
                     let picked = map.selected == r.svc
+                    let ends = r.endsNow ? L("Ends here") : nil
                     Button {
                         map.choose(r.svc)
                     } label: {
                         HStack {
                             SvcTag(svc: r.svc, hex: campus.color(r.svc))
+                            if let ends { Text(ends).foregroundStyle(.secondary) }
                             Spacer()
-                            Text(NearbyBoard.eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                            Text(Self.time(r)).font(.system(size: 12, weight: r.etaS == nil ? .regular : .semibold)).monospacedDigit()
+                                .foregroundStyle(r.etaS == nil ? .secondary : .primary)
                         }
                         .padding(.horizontal, 14)
                         .frame(minHeight: 30)
-                        .background(picked ? (Color(hex: campus.color(r.svc)) ?? .gray).opacity(0.16) : .clear)
+                        .background(ground(r))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(picked ? L("%@: hide its line", r.svc) : L("%@: show its line and live buses", r.svc))
+                    .help(help(r))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spokenTimes(L("%@: %@", r.svc, NearbyBoard.eta(r))))
+                    .accessibilityLabel(
+                        [spokenTimes(L("%@: %@", r.svc, Self.time(r))), ends].compactMap { $0 }.joined(separator: L(", "))
+                    )
                     .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
                 }
             }
-            .padding(.top, 4)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(map.note(online: app.online)).foregroundStyle(.secondary)
-                if map.board != nil || map.boardFailed || map.refused != nil {
-                    HStack(spacing: 5) {
-                        ForEach(stop.services, id: \.self) { svc in
-                            Button {
-                                if map.selected != svc { map.choose(svc) }
-                            } label: {
-                                SvcTag(svc: svc, hex: campus.color(svc))
-                            }
-                            .buttonStyle(.plain)
-                            .help(L("%@: show its line and live buses", svc))
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            starts(board, stopped, now: now, alone: map.boardFailed ? unlisted.isEmpty : running.isEmpty)
         }
+        .padding(.top, map.boardFailed ? 0 : 4)
+    }
+
+    static func time(_ r: BoardRow) -> String { r.etaS == nil ? NearbyBoard.noTime(r) : NearbyBoard.eta(r) }
+
+    private func ground(_ r: BoardRow) -> Color {
+        map.selected == r.svc ? (Color(hex: campus.color(r.svc)) ?? .gray).opacity(0.16) : .clear
+    }
+
+    private func help(_ r: BoardRow) -> String {
+        map.selected == r.svc ? L("%@: hide its line", r.svc) : L("%@: show its line and live buses", r.svc)
     }
 
     @ViewBuilder private var footer: some View {

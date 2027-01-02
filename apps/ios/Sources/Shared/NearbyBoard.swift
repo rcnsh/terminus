@@ -23,8 +23,31 @@ enum NearbyBoard {
     static let minutesUnder: TimeInterval = 15 * 60
 
     static func buses(_ stop: NearbyStop, fetchedAt: Date, now: Date, skew: TimeInterval = 0) -> [StopBus] {
+        let stop = closed(stop, by: now.addingTimeInterval(skew))
+        return stop.board.contains(where: \.running)
+            ? running(stop, fetchedAt: fetchedAt, now: now) : firsts(stop, now: now, skew: skew)
+    }
+
+    static func asRead(_ stop: NearbyStop, fetchedAt: Date, now: Date, skew: TimeInterval) -> [StopBus] {
         let running = running(stop, fetchedAt: fetchedAt, now: now)
         return running.isEmpty ? firsts(stop, now: now, skew: skew) : running
+    }
+
+    private static func closed(_ stop: NearbyStop, by now: Date) -> NearbyStop {
+        var s = stop
+        s.board = stop.board.map { r in
+            guard let off = r.offHours.last(where: { $0.began(by: now) }) else { return r }
+            var row = r
+            row.close(until: off.until)
+            return row
+        }
+        return s
+    }
+
+    private static func lastCloses(_ stop: NearbyStop, now: Date, skew: TimeInterval) -> Date? {
+        let running = closed(stop, by: now.addingTimeInterval(skew)).board.filter(\.running)
+        let closes = running.compactMap { $0.offHours.first.flatMap { parseISODate($0.from) } }
+        return closes.count == running.count ? closes.max()?.addingTimeInterval(1 - skew) : nil
     }
 
     private static func running(_ stop: NearbyStop, fetchedAt: Date, now: Date) -> [StopBus] {
@@ -34,9 +57,11 @@ enum NearbyBoard {
                 .map { (due: $0, at: fetchedAt.addingTimeInterval(TimeInterval($0.0))) }
                 .filter { $0.at > now.addingTimeInterval(-gone) }
             guard let soonest = times.first else { return nil }
+            let ends = r.ends && soonest.due.0 == first
             return StopBus(
-                svc: r.svc, color: r.color, paid: r.paid, at: soonest.at, live: soonest.due.1, crowd: soonest.due.2, next: r.towards.first,
-                end: r.towards.count > 1 ? r.towards.last : nil, endsHere: r.endsHere, later: times.dropFirst().map(\.at), via: r.via)
+                svc: r.svc, color: r.color, paid: r.paid, at: soonest.at, live: soonest.due.1, crowd: soonest.due.2,
+                next: ends ? nil : r.towards.first, end: ends || r.towards.count < 2 ? nil : r.towards.last, endsHere: ends || r.endsHere,
+                later: times.dropFirst().map(\.at), via: ends ? [] : r.via)
         }
         .sorted { $0.at < $1.at }
     }
@@ -78,14 +103,23 @@ enum NearbyBoard {
         return (goes + ticks).filter { $0 > now }.min()
     }
 
+    static func dayTurnsAt(_ buses: [StopBus], now: Date, skew: TimeInterval = 0) -> Date? {
+        guard let midnight = OfflineDay.midnight(after: now.addingTimeInterval(skew))?.addingTimeInterval(-skew) else { return nil }
+        return buses.contains { $0.first && $0.at >= midnight } ? midnight.addingTimeInterval(1) : nil
+    }
+
     static func redraws(
-        _ stops: (Date) -> [NearbyStop], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?, skew: TimeInterval = 0, max: Int = 60
+        _ stops: (Date) -> [NearbyStop], of all: [NearbyStop] = [], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?,
+        skew: TimeInterval = 0, max: Int = 60
     ) -> [Date] {
         var out: [Date] = []
         var t = now
         while out.count < max {
             let shown = stops(t).flatMap { buses($0, fetchedAt: fetchedAt, now: t, skew: skew) }
-            guard let next = redrawAt(shown, now: t, minutesUntil: minutesUntil), next < until else { break }
+            let turns =
+                [redrawAt(shown, now: t, minutesUntil: minutesUntil), dayTurnsAt(shown, now: t, skew: skew)]
+                + all.map { lastCloses($0, now: t, skew: skew) }
+            guard let next = turns.compactMap({ $0 }).min(), next < until else { break }
             out.append(next)
             t = next
         }
@@ -98,16 +132,19 @@ enum NearbyBoard {
         return rest.first { $0.stop.code == first.opposite } ?? rest.first { !buses($0).isEmpty }
     }
 
-    static func firstLabel(_ at: Date, now: Date) -> String {
+    static func firstLabels(_ at: Date, now: Date) -> [String] {
         let cal = Calendar.campus
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0
-        if days <= 0 { return L("First bus") }
-        if days == 1 { return L("First bus tomorrow") }
-        let f = DateFormatter()
-        f.locale = Lang.locale
-        f.timeZone = .campus
-        f.setLocalizedDateFormatFromTemplate("EEEE")
-        return L("First bus %@", f.string(from: at))
+        if days <= 0 { return [L("Starts today"), L("Today")] }
+        func named(_ template: String) -> String {
+            let f = DateFormatter()
+            f.locale = Lang.locale
+            f.timeZone = .campus
+            f.setLocalizedDateFormatFromTemplate(template)
+            return f.string(from: at)
+        }
+        if days == 1 { return [L("Starts tomorrow"), L("Tomorrow"), named("EEE")] }
+        return [L("Starts %@", named("EEEE")), named("EEEE"), named("EEE")]
     }
 
     static func minutesText(_ left: Int, live: Bool) -> String {

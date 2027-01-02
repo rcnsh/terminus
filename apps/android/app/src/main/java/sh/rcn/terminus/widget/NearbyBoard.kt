@@ -1,6 +1,7 @@
 package sh.rcn.terminus.widget
 
 import sh.rcn.terminus.BoardRow
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
@@ -31,7 +32,23 @@ internal object NearbyBoard {
     private const val GREY = 0xFF8A939CL
 
     fun buses(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long = 0L): List<StopBus> =
+        stop.closed(now + skewMs).let { if (it.board.none(BoardRow::running)) firsts(it, now, skewMs) else running(it, fetchedAt, now) }
+
+    private fun asRead(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long): List<StopBus> =
         running(stop, fetchedAt, now).ifEmpty { firsts(stop, now, skewMs) }
+
+    private fun NearbyStop.closed(now: Long): NearbyStop =
+        copy(
+            board =
+                board.map { r ->
+                    r.offHours.lastOrNull { it.fromMs <= now }?.let { r.copy(running = false, resumesAtMs = it.untilMs) } ?: r
+                }
+        )
+
+    private fun lastCloses(stop: NearbyStop, now: Long, skewMs: Long): Long? {
+        val running = stop.closed(now + skewMs).board.filter { it.running }
+        return running.maxOfOrNull { it.offHours.firstOrNull()?.fromMs ?: return null }?.minus(skewMs)
+    }
 
     private fun firsts(stop: NearbyStop, now: Long, skewMs: Long): List<StopBus> =
         stop.board
@@ -51,11 +68,19 @@ internal object NearbyBoard {
                         .map { it to fetchedAt + it.s * 1000L }
                         .filter { (_, at) -> at > now - GONE_MS }
                 val (due, at) = times.firstOrNull() ?: return@mapNotNull null
-                stopBus(r, at, due.live, due.crowd, later = times.drop(1).map { it.second })
+                stopBus(r, at, due.live, due.crowd, later = times.drop(1).map { it.second }, ends = r.ends && due.s == first)
             }
             .sortedBy { it.atMs }
 
-    private fun stopBus(r: BoardRow, atMs: Long, live: Boolean, crowd: String?, later: List<Long>, first: Boolean = false) =
+    private fun stopBus(
+        r: BoardRow,
+        atMs: Long,
+        live: Boolean,
+        crowd: String?,
+        later: List<Long>,
+        first: Boolean = false,
+        ends: Boolean = false,
+    ) =
         StopBus(
             svc = r.svc,
             color = r.color?.let(::parseColor) ?: GREY,
@@ -63,10 +88,10 @@ internal object NearbyBoard {
             atMs = atMs,
             live = live,
             crowd = crowd,
-            next = r.towards.firstOrNull(),
-            end = r.towards.drop(1).lastOrNull(),
-            via = r.via,
-            endsHere = r.endsHere,
+            next = r.towards.firstOrNull()?.takeUnless { ends },
+            end = r.towards.drop(1).lastOrNull()?.takeUnless { ends },
+            via = if (ends) emptyList() else r.via,
+            endsHere = ends || r.endsHere,
             later = later,
             first = first,
         )
@@ -102,13 +127,24 @@ internal object NearbyBoard {
         return listOfNotNull(old, drawnRedrawAt(stops, fetchedAt, now, exact, skewMs)).filter { it > now }.minOrNull()
     }
 
-    fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
+    fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? =
+        redrawAt(stops, now, fetchedAt, exact) { asRead(it, fetchedAt, now, skewMs) }
+
+    private fun redrawAt(stops: List<NearbyStop>, now: Long, fetchedAt: Long, exact: Boolean, at: (NearbyStop) -> List<StopBus>): Long? =
+        redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+
+    fun silentRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
-        return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+        val midnight = KeptCard.midnightAfter(now + skewMs) - skewMs
+        val isStartPast = drawn(stops, at).flatMap(at).any { it.first && it.atMs >= midnight }
+        val turns = stops.map { lastCloses(it, now, skewMs) } + midnight.takeIf { isStartPast } + redrawAt(stops, now, fetchedAt, exact, at)
+        val next = turns.filterNotNull().filter { it > now }.minOrNull() ?: return null
+        val asks = boardRedrawAt(stops, fetchedAt, now, exact, skewMs)
+        return next.takeIf { asks == null || it < asks }
     }
 
     fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long {
-        val at = { stop: NearbyStop -> buses(stop, fetchedAt, fetchedAt, skewMs) }
+        val at = { stop: NearbyStop -> asRead(stop, fetchedAt, fetchedAt, skewMs) }
         val sides = listOfNotNull(stops.firstOrNull(), beside(stops, at))
         return listOfNotNull(fetchedAt + WidgetModes.NEARBY_OLD_MS, redrawAt(sides.flatMap(at), fetchedAt)).min()
     }

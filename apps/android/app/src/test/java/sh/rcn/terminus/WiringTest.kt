@@ -97,6 +97,31 @@ class WiringTest {
     }
 
     @Test
+    fun eachRedrawOfTheWidgetsHasAnAlarmOfItsOwn() {
+        val codes = Regex("requestCode(?:: Int)? = (\\d+)").findAll(source("widget/Refresher")).map { it.groupValues[1] }.toList()
+        assertTrue(codes.toString(), codes.size == 3 && codes.toSet().size == 3)
+    }
+
+    @Test
+    fun signingOutAndRemovingTheLastWidgetCancelEveryRedraw() {
+        val refresher = source("widget/Refresher")
+        val pending = Regex("fun (\\w+Intent)\\(ctx: Context.*\\): PendingIntent")
+        val intents =
+            pending.findAll(refresher).map { it.groupValues[1] } +
+                pending.findAll(source("widget/WidgetModes")).map { "WidgetModes." + it.groupValues[1] }
+        val redraws = intents.toSet() - setOf("alarmIntent", "wakeIntent")
+        assertEquals(
+            setOf("redrawIntent", "busGoneIntent", "WidgetModes.alarmIntent", "WidgetModes.backstopIntent"),
+            redraws,
+        )
+        for (start in listOf("fun cancel(ctx: Context) {", "fun widgetsGone(ctx: Context) {")) {
+            val body = refresher.substringAfter(start).substringBefore("\n    }\n").substringBefore("if (active(ctx)) return")
+            for (redraw in redraws) assertTrue("$start $redraw", "cancel($redraw(ctx))" in body)
+            assertTrue(start, "TapsOut.forget(ctx)" in body)
+        }
+    }
+
+    @Test
     fun everyScreenHearsOfANewLanguage() {
         val changed = source("ui/MainActivity").substringAfter("before.locales != newConfig.locales").substringBefore("}")
         for (model in listOf("vm", "account", "buses")) assertTrue(model, "$model.languageChanged()" in changed)
@@ -282,9 +307,17 @@ class WiringTest {
     }
 
     @Test
+    fun nearbyCountsItsTimesFromWhenTheyCame() {
+        assertTrue("state.nearbyLoading, act, chosen, state.nearbyFetchedAt)\n" in source("ui/NearbyScreen"))
+        assertTrue("    val stops = counted(answered, answeredAt)\n" in source("ui/NearbyList"))
+    }
+
+    @Test
     fun aLinePageScrollsToItsMessageOrYourStop() {
         val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
-        assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)
+        assertTrue("val aim = LineAim.of(line?.hasStopped, failure)\n" in page)
+        assertTrue("if (line.hasStopped) scroll.animateScrollTo(0)\n" in page)
+        assertTrue("if (line.here != null && !line.hasStopped)\n" in page)
         assertTrue("LaunchedEffect(aim) {" in page)
         assertTrue("lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }" in page)
     }

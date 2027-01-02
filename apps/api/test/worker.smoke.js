@@ -399,10 +399,13 @@ test('/api/arrivals?stopped=1 adds the services not running, after the others; w
   const cache = installGlobals(fetchImpl);
   Date.now = () => Date.UTC(2026, 9, 7, 13, 30);
   const plain = await (await call('/api/arrivals?stop=PGP', { fetchImpl, cache })).res.json();
-  assert.ok(plain.board.every((r) => r.running === true && !('stopped' in r)));
+  assert.ok(plain.board.every((r) => r.running === true && !('stopped' in r) && !('offHours' in r)));
   assert.ok(!plain.board.some((r) => r.svc === 'R1'));
   const all = await (await call('/api/arrivals?stop=PGP&stopped=1', { fetchImpl, cache })).res.json();
-  assert.deepEqual(all.board.slice(0, plain.board.length), plain.board);
+  assert.deepEqual(
+    all.board.slice(0, plain.board.length).map(({ offHours: _hours, ...r }) => r),
+    plain.board,
+  );
   const off = all.board.slice(plain.board.length);
   assert.deepEqual(
     off.map((r) => [r.svc, r.running, r.stopped, r.resumesAt]),

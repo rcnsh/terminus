@@ -73,7 +73,7 @@ class NearbyHomeFitTest {
         val v = board(home = true, zh = false, first("D2", morning))
         val text = bar(v, 373f, 100f)
         assertEquals("Near home · PGP Foyer", text.heads.words())
-        assertEquals(listOf("Next TCOMS", "First bus tomorrow"), text.under.single().map { it.text })
+        assertEquals(listOf("Next TCOMS", "Starts tomorrow"), text.under.single().map { it.text })
         assertEquals(1f to 1f, text.time to text.words)
     }
 
@@ -85,9 +85,15 @@ class NearbyHomeFitTest {
             val at = "$w x $h at $font, zh=$zh"
             val text = bar(v, w, h, font)
             assertTrue(at, text.heads.words().startsWith(v.home!!.label))
-            assertTrue(at, text.under[0].last().text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
+            assertTrue(
+                at,
+                text.under[0].last().text in if (zh) listOf("明天开始运营", "明天", "周六") else listOf("Starts tomorrow", "Tomorrow", "Sat"),
+            )
             if (v === two)
-                assertTrue(at, text.under[1].last().text in if (zh) listOf("星期一首班车", "星期一") else listOf("First bus Monday", "Monday"))
+                assertTrue(
+                    at,
+                    text.under[1].last().text in if (zh) listOf("星期一开始运营", "星期一", "周一") else listOf("Starts Monday", "Monday", "Mon"),
+                )
             assertTrue(at, room(font).tall(11f * text.words) + text.columnsTall <= h)
         }
     }
@@ -118,7 +124,7 @@ class NearbyHomeFitTest {
             val text = mini(v, w, h, font)
             assertTrue(at, text.heads.words().startsWith(v.home!!.label))
             assertTrue(at, room(font).holds(text.heads[0].words, 11f * text.words, w - 24f))
-            assertTrue(at, text.under!!.text in if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow"))
+            assertTrue(at, text.under!!.text in if (zh) listOf("明天开始运营", "明天", "周六") else listOf("Starts tomorrow", "Tomorrow", "Sat"))
             if (h > 100f) assertTrue(at, "PGP Foyer" in text.heads.words())
         }
     }

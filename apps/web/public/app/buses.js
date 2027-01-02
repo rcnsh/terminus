@@ -29,18 +29,23 @@ import {
   Quality,
   Row,
   ServicesSkeleton,
+  Starts,
   WaitingRows,
+  aged,
   colorOf,
+  hasPassed,
+  splitBoard,
+  stoppedOn,
   stoppedWords,
   svcVars,
   thenText,
+  useTurns,
 } from '/app/board.js';
 import { NoPins, PinnedSkeleton, StopSign, anyGuess } from '/app/sign.js';
 import { PULL_FRESH_MS } from '/app/timing.js';
 
 const REFRESH_MS = 15_000;
 const LINES_MS = 60_000;
-const OLD_MS = 2 * REFRESH_MS;
 const ENDS_SOON_MS = 2 * 3600_000;
 
 const sectionFor = (hash) => (hash === '#buses/services' ? 'services' : hash === '#buses' || hash === '#nearby' ? 'nearby' : 'pinned');
@@ -103,6 +108,7 @@ export async function loadBoard(code) {
     keep(code, {
       stop: { ...data.stop, opposite: data.stop.opposite ?? stopOf(code)?.opposite ?? null },
       board: data.board,
+      starts: data.starts,
       available: data.available !== false,
       at: Date.now(),
       got: serverNow(),
@@ -350,21 +356,27 @@ const BACK = '<path d="m15 5-7 7 7 7"/>';
 const CLEAR = '<path d="M6 6l12 12M18 6 6 18"/>';
 const BUS = '<rect x="5" y="3.5" width="14" height="13.5" rx="3"/><path d="M5 10.5h14M8 17v2.5M16 17v2.5"/>';
 
-export function aged(r, got, now) {
-  const s = (now - got) / 1000;
-  if (r?.etaS == null || !(s * 1000 > OLD_MS)) return r;
-  const left = r.etaS - s;
-  return {
-    ...r,
-    old: true,
-    eta: null,
-    etaS: left > -60 ? Math.max(0, left) : null,
-    quality: r.quality === 'live' ? 'stale' : r.quality,
-    laterText: null,
-    later: r.later
-      ?.map((x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(x.quality === 'live' ? { quality: 'stale' } : {}) }))
-      .filter((x) => x.etaS > 0),
-  };
+export { aged };
+
+const PLACES_LOST_MS = 5 * 60_000;
+const isMeasured = (x) => x?.quality === 'live' || x?.quality === 'stale';
+
+export function agedLine(data, got, now) {
+  const row = aged(data.stop?.row, got, now);
+  const isLost = data.quality !== 'ended' && now - Math.min(got, Date.parse(data.asOf) || got) > PLACES_LOST_MS;
+  const line = { ...data, ...(data.stop && { stop: { ...data.stop, row } }), ...(isLost && { buses: [], available: false }) };
+  const hours = data.offHours ?? [];
+  const i = line.buses.length ? -1 : hours.findLastIndex(({ from }) => hasPassed(from, now));
+  const hasClosed = i > (data.running === false ? 0 : -1);
+  const resumesAt = hasClosed ? hours[i].until : data.resumesAt;
+  if (hasPassed(resumesAt, now)) {
+    const endsAt = hours[i + 1]?.from ?? null;
+    return { ...line, running: true, stopped: null, resumesAt: null, quality: null, available: false, endsAt };
+  }
+  if (!hasClosed && !isMeasured(data)) return stoppedOn(line, got, now);
+  if (row?.etaS != null && isMeasured(row)) return { ...line, running: false, quality: row.quality };
+  const stopped = hasClosed ? 'ended' : data.stopped;
+  return stoppedOn({ ...line, running: false, stopped, resumesAt, quality: 'unknown', out: null }, got, now);
 }
 
 function Updated({ asOf, live = false }) {
@@ -382,6 +394,7 @@ function Board({ code }) {
   const all = useStore(boards);
   const now = useStore(tick);
   const b = all.get(code);
+  const turned = useTurns(b?.starts);
   if (b?.error && !b.board) return html`<p class="hint bt-empty">${b.error}</p>`;
   if (!b?.board) {
     return html`
@@ -391,14 +404,21 @@ function Board({ code }) {
       <//>
     `;
   }
-  const ending = b.board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
-  const rows = b.board.map((r) => aged(r, b.got, now));
-  const live = rows.some((r) => r.running !== false && r.quality === 'live' && r.etaS != null);
+  const board = b.board.map((r) => aged(r, b.got, Math.max(now, turned)));
+  const ending = board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
+  const split = splitBoard(board, turned);
+  const rows = split.running;
+  const live = rows.some((r) => r.quality === 'live' && r.etaS != null);
+  const pick = (svc) => go(lineHash(svc, code));
   return html`
+    ${!b.available && html`<p class="hint bt-empty">${t('No live data')}</p>`}
     ${
-      rows.length
-        ? html`<div class="card bt-board">${rows.map((r) => html`<${Row} key=${r.svc} r=${r} now=${now} chevron onPick=${(svc) => go(lineHash(svc, code))} />`)}</div>`
-        : html`<p class="hint bt-empty">${b.available ? t('No buses due') : t('No times right now')}</p>`
+      b.board.length
+        ? html`<div class="card bt-board">
+            ${rows.map((r) => html`<${Row} key=${r.svc} r=${r} chevron onPick=${pick} />`)}
+            <${Starts} key=${`starts ${code}`} starts=${b.starts} rows=${split.stopped} now=${turned} alone=${!rows.length} onPick=${pick} />
+          </div>`
+        : b.available && html`<p class="hint bt-empty">${t('No buses due')}</p>`
     }
     <div class="bt-foot">
       <div class="bt-ends">${ending.map((r) => html`<div key=${r.svc}><${Chip} svc=${r.svc} color=${r.color} cls="small" /> ${t('Runs until {0}', clock(r.endsAt))}</div>`)}</div>
@@ -514,14 +534,16 @@ export function withBoard(s, got, board) {
       eta: b.eta,
       quality: b.quality,
       crowd: b.crowd,
+      ends: b.ends,
       running: b.running,
       stopped: b.stopped,
       resumesAt: b.resumesAt,
+      offHours: b.offHours,
       later: [...later, ...after].slice(0, Math.max(later.length, (row.later?.length ?? 0) + (b.etaS != null ? 0 : 1))),
       laterText: null,
     };
   });
-  return { ...s, board: rows, available: board.available };
+  return { ...s, board: rows, starts: board.starts, available: board.available };
 }
 
 function signWithBoard(code) {
@@ -885,10 +907,9 @@ const BusMark = ({ between = false }) =>
   html`<span class="bt-bus" aria-hidden="true"><${Icon} paths=${BUS} /></span><span class="sr-only">${between ? t('Bus between stops') : t('Bus here')}</span>`;
 const Plate = ({ b }) => html`${b.plate && html`<span class="bt-plate">${b.plate}</span>`}<${Crowd} crowd=${b.crowd} />`;
 
-function YourTime({ r }) {
-  if (!r) return null;
-  if (r.running === false)
-    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(r.stopped, r.resumesAt, tick.get())[0]}</span></span>`;
+function YourTime({ r, stopped }) {
+  if (!r || (r.running === false && !stopped)) return null;
+  if (stopped) return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped, tick.get())[0]}</span></span>`;
   return html`
     <span class="bt-yours">
       <${Big} r=${r} />
@@ -942,7 +963,7 @@ function LinePage({ svc, stop }) {
   const now = useStore(tick);
   const key = `${svc}/${stop ?? ''}`;
   const mine = l?.key === key ? l : null;
-  const data = mine?.data;
+  const data = mine?.data && agedLine(mine.data, mine.got, now);
   const scrolled = useRef(null);
   const color = data?.color ?? colorOf(svc);
   const r = c?.routes[svc];
@@ -953,11 +974,13 @@ function LinePage({ svc, stop }) {
     scrolled.current = key;
     document.querySelector('.bt-stop.mine')?.scrollIntoView({ block: 'center' });
   }, [key, drawn]);
+  const isDueHere = isMeasured(data);
+  const stopped = data?.running === false && !isDueHere;
   const arrived = useRef(null);
   useEffect(() => {
     if (!data || arrived.current === key) return;
     arrived.current = key;
-    if (data.running === false && stop) window.scrollTo({ top: 0 });
+    if (stopped && stop) window.scrollTo({ top: 0 });
   }, [key, Boolean(data)]);
   const where = r?.name;
   const head = html`
@@ -974,8 +997,8 @@ function LinePage({ svc, stop }) {
   const stops = data?.stops ?? campusLine(svc, r);
 
   const n = new Set(stops.map((s) => s.code)).size;
-  const stopped = data?.running === false;
-  const buses = data?.available && !stopped ? data.buses : [];
+  const isPlaced = data?.available && !isDueHere;
+  const buses = isPlaced && !stopped ? data.buses : [];
   const running =
     buses.length === 0 ? t('No buses running') : buses.length === 1 ? t('1 bus running') : t('{0} buses running', buses.length);
   const ends = data?.endsAt && Date.parse(data.endsAt) > now ? t('Runs until {0}', clock(data.endsAt)) : null;
@@ -986,12 +1009,12 @@ function LinePage({ svc, stop }) {
       !data
         ? html`<p class="bt-summary" aria-hidden="true"><${Bar} w="40%" /></p>`
         : stopped
-          ? html`<p class="bt-stopped-note">${stoppedWords(data.stopped, data.resumesAt, now)
+          ? html`<p class="bt-stopped-note">${stoppedWords(data, now)
               .filter(Boolean)
               .map((w, i) => html`<span key=${i}>${w}</span>`)}</p>`
-          : html`<p class="bt-summary">${[data.available ? running : null, ends].filter(Boolean).join(' · ')}</p>`
+          : html`<p class="bt-summary">${[isPlaced ? running : null, ends].filter(Boolean).join(' · ')}</p>`
     }
-    ${data && !data.available && !stopped && html`<p class="bt-note">${t('Bus positions are unavailable right now.')}</p>`}
+    ${data && !isPlaced && !stopped && html`<p class="bt-note">${t('Bus positions are unavailable right now.')}</p>`}
     <div class="bt-line-label">
       <span class="eyebrow">${t('{0} stops', n)}</span>
       <span class="bt-status">${data ? html`<${Status} asOf=${mine.asOf} error=${mine.error} />` : html`<span aria-hidden="true"><${Bar} w="6rem" /></span>`}</span>
@@ -1011,7 +1034,7 @@ function LinePage({ svc, stop }) {
                 ${here.map((b) => html`<span class="bt-bus-info" key=${b.id}><${Plate} b=${b} /></span>`)}
                 ${s.services?.length > 0 && html`<span class="bt-others">${s.services.map((x) => html`<${Chip} key=${x} svc=${x} cls="tiny" />`)}</span>`}
               </span>
-              ${isMine && (data ? html`<${YourTime} r=${aged(data.stop.row, mine.got, now)} />` : html`<${YourTimeWaiting} />`)}
+              ${isMine && (data ? html`<${YourTime} r=${data.stop.row} stopped=${stopped ? data : null} />` : html`<${YourTimeWaiting} />`)}
             </button>
           </li>
           ${between.map(

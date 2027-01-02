@@ -112,7 +112,7 @@ class NearbyTextTest {
         val cells = NearbyText.cells(a2)
         assertEquals(List(3) { Cell("–") }, cells)
         assertNull(cells[0].said)
-        assertEquals("Bus A2, to KR\u00a0Bus\u00a0Ter", NearbyText.said(a2, cells))
+        assertEquals("Bus A2, to KR\u00a0Bus\u00a0Ter, No time yet", NearbyText.said(a2, cells))
     }
 
     @Test

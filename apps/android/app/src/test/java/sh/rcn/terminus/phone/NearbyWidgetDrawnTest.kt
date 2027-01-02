@@ -12,7 +12,9 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.OffHours
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Starts
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
 import sh.rcn.terminus.widget.Mode
@@ -23,7 +25,9 @@ import sh.rcn.terminus.widget.NearbyRefreshAction
 import sh.rcn.terminus.widget.NearbyView
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
+import sh.rcn.terminus.widget.firstLabels
 import sh.rcn.terminus.widget.nearbySpoken
+import sh.rcn.terminus.widget.shortClock
 
 internal fun drawnWords(phone: Context, font: Float, widget: @Composable () -> Unit): List<String> =
     drawnTexts(phone, font, widget).map { it.text }
@@ -183,5 +187,130 @@ class NearbyWidgetDrawnTest {
         assertEquals("No buses due · Something went wrong.", said(373f, 100f, 1f))
         assertEquals("No buses due · Couldn't load", said(130f, 102f, 1f))
         assertEquals("Couldn't load", said(110f, 50f, 1f))
+    }
+
+    private val day = 86_400_000L
+
+    private fun start(svc: String, at: Long) =
+        BoardRow(svc, null, "ended", towards = listOf("University Hall"), running = false, resumesAtMs = at)
+
+    private fun night(available: Boolean, vararg rows: BoardRow): NearbyView {
+        val stops = listOf("PGPR", "PGP").map { NearbyStop(it, it, null, available, rows.toList()) }
+        return NearbyView.of(true, NearbyReply(stops, null), null, now, null, 0, now)
+    }
+
+    @Test
+    fun everyWidgetNamesTheDayAServiceStarts() {
+        val sides =
+            mapOf<String, @Composable (NearbyView) -> Unit>(
+                "two columns" to { v -> NearbyLayout(look, 387f, 212f, v, NearbyControls(null, null)) { _, _ -> } }
+            )
+        for ((shape, widget) in shapes + sides) for (font in listOf(0.85f, 1f, 2f)) {
+            val rows = arrayOf(start("D1", now + day))
+            val at = "$shape at $font"
+            val open = words(font) { widget(night(true, *rows)) }
+            val days = firstLabels(night(true, *rows).buses(now)[0], now)
+            assertTrue("$at: $open", open.any { it.trim() in days })
+            assertTrue("$at: $open", "No live data" !in open.joinToString())
+            val down = words(font) { widget(night(false, *rows)) }
+            assertTrue("$at: $down", down.any { it.trim() in days } && "No live data" in down.joinToString())
+        }
+    }
+
+    private val sizes =
+        listOf(
+                110f to 50f,
+                110f to 102f,
+                130f to 102f,
+                160f to 102f,
+                200f to 70f,
+                220f to 50f,
+                276f to 51f,
+                373f to 100f,
+                160f to 200f,
+                320f to 200f,
+                387f to 212f,
+                412f to 400f,
+            )
+            .associate { (w, h) ->
+                "$w x $h" to @Composable { v: NearbyView -> NearbyLayout(look, w, h, v, NearbyControls(null, null)) { _, _ -> } }
+            }
+
+    @Test
+    fun everyWidgetShowsTheStartItsDayAndTheNoteTogether() {
+        val missing = mutableListOf<String>()
+        for (language in listOf("values", "values-zh")) {
+            TestStrings.install(language)
+            val failed = listOf("Offline", L.s(R.string.couldnt_load))
+            for ((shape, widget) in shapes + sizes) for (font in listOf(0.85f, 1f, 1.3f, 2f)) for (home in listOf(false, true)) {
+                for ((error, notes) in mapOf("Offline" to failed, UPDATING to listOf(L.s(R.string.updating)))) {
+                    val v = view(home, 300, error, listOf(start("D1", now + day), start("A2", now + 3 * day)))
+                    val first = v.buses(now)[0]
+                    val text = words(font) { widget(v) }
+                    val said = nearbySpoken(phone, v, now)
+                    val at = "$language, $shape at $font, home=$home, $error: $text, $said"
+                    if (text.none { it.trim() in firstLabels(first, now) }) missing += "day: $at"
+                    if (text.none { shortClock(phone, first.atMs) in it }) missing += "time: $at"
+                    if (text.none { t -> notes.any { it in t } }) missing += "note: $at"
+                    if (firstLabels(first, now)[0] !in said || notes.none { it.trimEnd('…') in said }) missing += "spoken: $at"
+                }
+            }
+        }
+        TestStrings.install()
+        assertEquals("${missing.size} missing", "", missing.joinToString("\n"))
+    }
+
+    @Test
+    fun aBoardThatClosedWithoutAConnectionShowsItsNextStartsWithTheNote() {
+        val closed = live("D2").copy(etaS = 60, offHours = listOf(OffHours(now - 60_000, now + day)))
+        for ((shape, widget) in shapes + sizes) for (font in listOf(1f, 2f)) {
+            val v = view(home = false, 3_600, "Offline", listOf(closed))
+            val text = words(font) { widget(v) }
+            assertTrue("$shape at $font: $text", text.any { it.trim() in firstLabels(v.buses(now)[0], now) })
+            assertTrue("$shape at $font: $text", text.any { "Offline" in it || "Couldn't load" in it })
+        }
+    }
+
+    @Test
+    fun everyWidgetSaysWhenLiveDataIsMissingForSomeServices() {
+        val note = "No live data for some services"
+        val starts = Starts("Service starts", emptyList(), note)
+        val stops = listOf("PGPR", "PGP").map { NearbyStop(it, it, null, true, listOf(start("D1", now + day)), starts = starts) }
+        val partly = NearbyView.of(true, NearbyReply(stops, null), null, now, null, 0, now)
+        for ((shape, widget) in shapes) for (font in listOf(0.85f, 1f, 2f)) {
+            val said = words(font) { widget(partly) }.joinToString()
+            assertTrue("$shape at $font: $said", "No live data" in said)
+        }
+        val spoken = nearbySpoken(phone, partly, now)
+        assertTrue(spoken, note in spoken && "No buses now" !in spoken)
+    }
+
+    @Test
+    fun theStartsAreSpokenByDayWithoutSayingServiceHasEndedWhenTheFeedIsDown() {
+        val rows = arrayOf(start("D1", now + day), start("D2", now + day), start("P", now + 3 * day))
+        val v = night(true, *rows)
+        val (tomorrow, later) = v.buses(now).let { b -> firstLabels(b[0], now)[0] to firstLabels(b[2], now)[0] }
+        val clock = shortClock(phone, now + day)
+        assertEquals("Starts tomorrow", tomorrow)
+        assertEquals(
+            "Buses near you. At PGPR: No buses now. $tomorrow: D1 $clock, D2 $clock. $later: P $clock.",
+            nearbySpoken(phone, v, now),
+        )
+        assertTrue("No live data. $tomorrow: D1" in nearbySpoken(phone, night(false, *rows), now))
+        val unknown = BoardRow("D1", null, "unknown")
+        assertEquals("Buses near you. At PGPR: No live data.", nearbySpoken(phone, night(false, unknown, start("P", now + day)), now))
+    }
+
+    @Test
+    fun aBusEndingHereSaysSoInEveryWidgetThatNamesAPlaceOrHasTheRoom() {
+        val ending = live("K").copy(towards = listOf("UTown", "COM 3"), ends = true)
+        for ((w, h) in listOf(130f to 102f, 373f to 100f, 160f to 200f, 320f to 200f, 387f to 212f)) {
+            val text =
+                words(1f) { NearbyLayout(look, w, h, view(home = false, 0, null, listOf(ending)), NearbyControls(null, null)) { _, _ -> } }
+            assertTrue("$w x $h: $text", "Ends here" in text && text.none { "UTown" in it })
+        }
+        val v = view(home = false, 0, null, listOf(ending))
+        for ((shape, widget) in shapes) assertTrue(shape, words(1f) { widget(v) }.none { "UTown" in it })
+        assertTrue("Ends here" in nearbySpoken(phone, v, now))
     }
 }

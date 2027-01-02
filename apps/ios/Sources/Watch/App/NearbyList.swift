@@ -6,8 +6,9 @@ struct NearbyList: View {
 
     var body: some View {
         if let stops = model.nearby {
-            let shown = stops.map { $0.aged(got: model.nearbyAt, now: now) }
-            let cells = shown.map { s in s.board.filter(\.running).map { ($0, NearbyCells.cells($0)) } }
+            let shown = model.counted(stops, now)
+            let boards = shown.map { $0.board.split(at: now) }
+            let cells = boards.map { $0.running.map { ($0, NearbyCells.cells($0)) } }
             VStack(alignment: .leading, spacing: 10) {
                 if stops.isEmpty { Text(L("Nothing yet")).foregroundStyle(Color.muted) }
                 if let home = model.nearHome {
@@ -29,10 +30,14 @@ struct NearbyList: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isHeader)
-                        if cells[i].isEmpty {
-                            Text(s.available ? L("Nothing yet") : L("Offline")).font(.footnote).foregroundStyle(Color.muted)
+                        let stopped = boards[i].stopped
+                        if !s.available {
+                            Text(L("No live data")).font(.footnote).foregroundStyle(Color.muted)
+                        } else if cells[i].isEmpty, stopped.isEmpty || s.starts == nil {
+                            Text(L("No buses due")).font(.footnote).foregroundStyle(Color.muted)
                         }
                         ForEach(Array(cells[i].enumerated()), id: \.offset) { _, line in Row(row: line.0, cells: line.1) }
+                        Later(starts: s.starts, rows: stopped, now: now, alone: cells[i].isEmpty)
                     }
                     .accessibilityIdentifier("nearby.stop.\(s.stop.code)")
                 }
@@ -47,6 +52,95 @@ struct NearbyList: View {
             }
         } else {
             Text(model.error ?? L("Nothing yet")).font(.footnote).foregroundStyle(Color.warn)
+        }
+    }
+
+    private struct Later: View {
+        let starts: Starts?
+        let rows: [BoardRow]
+        let now: Date
+        let alone: Bool
+        @State private var open = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            if let starts, let words = starts.at(now), !rows.isEmpty {
+                if let note = starts.note { Text(note).font(.footnote).foregroundStyle(Color.muted) }
+                if !alone {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { open.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(words.title).font(.footnote.weight(.semibold)).multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.muted)
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 38)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(open ? L("Expanded") : L("Collapsed"))
+                    .accessibilityIdentifier("starts.more")
+                }
+                if alone || open {
+                    ForEach(words.days, id: \.self) { day in
+                        let mine = rows.filter { words.day(of: $0) == day }
+                        if !mine.isEmpty {
+                            ViewThatFits(in: .horizontal) {
+                                Text(verbatim: "\(starts.heading) · \(day.label)").fixedSize()
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(starts.heading)
+                                    Text(day.label)
+                                }
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.muted)
+                            .accessibilityHidden(true)
+                            ForEach(Array(mine.enumerated()), id: \.offset) { _, row in
+                                Start(row: row)
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(NearbyCells.spokenStart(row, heading: starts.heading, day: day.label))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct Start: View {
+        let row: BoardRow
+
+        var body: some View {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    badge
+                    dest.fixedSize()
+                    Spacer(minLength: 0)
+                    time
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        badge
+                        Spacer(minLength: 0)
+                        time
+                    }
+                    dest
+                }
+            }
+            .padding(.vertical, 2)
+        }
+
+        private var badge: some View { BusBadge(svc: row.svc, color: row.color, size: 13, paid: row.paid, even: true) }
+
+        private var dest: some View {
+            Text(NearbyCells.destText(row)).font(.caption2).foregroundStyle(Color.muted).lineLimit(2)
+        }
+
+        private var time: some View {
+            Text(row.resumes.map(campusTime) ?? "").font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
         }
     }
 

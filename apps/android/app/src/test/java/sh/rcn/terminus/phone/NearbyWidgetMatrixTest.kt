@@ -105,8 +105,8 @@ class NearbyWidgetMatrixTest {
     private fun day(b: StopBus, zh: Boolean): List<String> =
         when {
             !b.first -> emptyList()
-            b.atMs == tomorrow -> if (zh) listOf("明天首班车", "明天") else listOf("First bus tomorrow", "Tomorrow")
-            else -> if (zh) listOf("星期一首班车", "星期一") else listOf("First bus Monday", "Monday")
+            b.atMs == tomorrow -> if (zh) listOf("明天开始运营", "明天", "周六") else listOf("Starts tomorrow", "Tomorrow", "Sat")
+            else -> if (zh) listOf("星期一开始运营", "星期一", "周一") else listOf("Starts Monday", "Monday", "Mon")
         }
 
     private fun wholeOnMain(

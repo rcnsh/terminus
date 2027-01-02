@@ -8,7 +8,10 @@ import org.junit.Test
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.LaterBus
 import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.OffHours
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.parseInstant
 
 class NearbyBoardTest {
     private val fetched = 1_000_000L
@@ -169,9 +172,113 @@ class NearbyBoardTest {
     }
 
     @Test
+    fun onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBusesByTheAlarmThatCannotAsk() {
+        for (skew in listOf(0L, 90_000L, -90_000L)) {
+            fun row(svc: String, closes: Long, starts: Long) =
+                BoardRow(svc, 60, "live", offHours = listOf(OffHours(fetched + skew + closes, fetched + skew + starts)))
+            val rows = listOf(row("D1", 300_000, 30_000_000), row("K", 200_000, 29_000_000))
+            val open = stop("UTOWN", rows = rows)
+            val shown = { stop: NearbyStop, ms: Long -> NearbyBoard.buses(stop, fetched, fetched + ms, skew).map { it.svc to it.first } }
+            assertEquals(emptyList<Pair<String, Boolean>>(), shown(open, 299_999))
+            assertEquals(listOf("K" to true, "D1" to true), shown(open, 300_000))
+            assertEquals(listOf("D1" to true), shown(open, 29_000_000))
+            val turns = { stop: NearbyStop, ms: Long -> NearbyBoard.silentRedrawAt(listOf(stop), fetched, fetched + ms, true, skew) }
+            assertEquals(fetched + 300_000, turns(open, 200_000))
+            assertEquals("the first buses go a minute after their times", fetched + 29_060_000, turns(open, 28_999_999))
+            assertEquals(fetched + 30_060_000, turns(open, 29_060_000))
+            assertNull(turns(open, 30_060_000))
+            for (ms in listOf(200_000L, 300_000L, 28_999_999L)) assertNull(
+                "not by the alarm that may fetch",
+                NearbyBoard.drawnRedrawAt(listOf(open), fetched, fetched + ms, true, skew),
+            )
+            assertEquals("the first bus has gone", fetched + 120_000, NearbyBoard.boardRefetchAt(listOf(open), fetched, skew))
+            val unknown = stop("UTOWN", rows = rows + BoardRow("151", null, "unknown"))
+            assertEquals(emptyList<Pair<String, Boolean>>(), shown(unknown, 300_000))
+            assertNull(turns(unknown, 200_000))
+        }
+    }
+
+    @Test
+    fun startTimesAreRedrawnAtSingaporesMidnightWithoutBeingFetched() {
+        TestStrings.install()
+        val at = { iso: String -> parseInstant(iso)!! }
+        val midnight = at("2026-10-07T16:00:00Z")
+        val kept = at("2026-10-07T15:58:00Z")
+        val row = BoardRow("D1", null, "ended", running = false, stopped = "ended", resumesAtMs = at("2026-10-07T23:15:00Z"))
+        val stops = listOf(stop("UTOWN", rows = listOf(row)))
+        val clockIs = { skew: Long -> ServerClock.observe("Wed, 07 Oct 2026 15:58:00 GMT", kept - skew) }
+        try {
+            for (skew in listOf(0L, 90_000L, -90_000L)) {
+                clockIs(skew)
+                val fetched = kept - skew
+                val turns = NearbyBoard.silentRedrawAt(stops, fetched, fetched, true, skew)!!
+                assertEquals(midnight - skew, turns)
+                val label = { now: Long -> firstLabels(NearbyBoard.buses(stops[0], fetched, now, skew).single(), now)[0] }
+                assertEquals("Starts tomorrow", label(turns - 1))
+                assertEquals("Starts today", label(turns))
+                assertNull("the alarm that may fetch is next", NearbyBoard.silentRedrawAt(stops, fetched, turns, true, skew))
+                assertEquals(
+                    "and it still goes off when the first bus has gone",
+                    at("2026-10-07T23:16:00Z") - skew,
+                    NearbyBoard.boardRedrawAt(stops, fetched, fetched + WidgetModes.NEARBY_OLD_MS, true, skew),
+                )
+                val old = fetched + WidgetModes.NEARBY_OLD_MS
+                assertEquals(
+                    "the alarm that may fetch is left as it was",
+                    old,
+                    NearbyBoard.boardRedrawAt(stops, fetched, fetched, true, skew),
+                )
+                assertEquals(old, NearbyBoard.boardRefetchAt(stops, fetched, skew))
+            }
+        } finally {
+            clockIs(0)
+        }
+        assertNull("no start is shown", NearbyBoard.silentRedrawAt(listOf(utown), fetched, fetched, true))
+    }
+
+    @Test
+    fun theStartOfAServiceStoppedWhenItWasReadStaysWithTheAlarmThatMayFetch() {
+        val starts = fetched + 30_000_000
+        val stopped = BoardRow("R1", null, "ended", running = false, stopped = "ended", resumesAtMs = starts)
+        val open = BoardRow("D1", 60, "live", offHours = listOf(OffHours(fetched + 300_000, starts + 600_000)))
+        val stops = listOf(stop("UTOWN", rows = listOf(open, stopped)))
+        val after = fetched + 200_000
+        assertEquals("no start is drawn while D1 runs", emptyList<StopBus>(), NearbyBoard.buses(stops[0], fetched, after))
+        assertEquals(starts + NearbyBoard.GONE_MS, NearbyBoard.drawnRedrawAt(stops, fetched, after, true))
+        assertEquals("closing", fetched + 300_000, NearbyBoard.silentRedrawAt(stops, fetched, after, true))
+        assertNull(NearbyBoard.silentRedrawAt(stops, fetched, starts - 1_000, true))
+        assertEquals("D1's start was not read", starts + 660_000, NearbyBoard.silentRedrawAt(stops, fetched, starts + 60_000, true))
+    }
+
+    @Test
     fun aRunningBusHidesTheFirstBuses() {
         val mixed = night.copy(board = night.board + BoardRow("D2", 300, "live", towards = listOf("TCOMS", "COM 3")))
         assertEquals(listOf("D2"), NearbyBoard.buses(mixed, fetched, fetched).map { it.svc })
+    }
+
+    @Test
+    fun aRunningServiceWithNoTimesIsNotAStopThatHasClosed() {
+        val down = night.copy(available = false, board = night.board + BoardRow("D2", null, "unknown"))
+        assertEquals(emptyList<StopBus>(), NearbyBoard.buses(down, fetched, fetched))
+    }
+
+    @Test
+    fun aBusEndingHereNamesNoNextStopButTheOneAfterItDoes() {
+        val row =
+            BoardRow(
+                "D2",
+                60,
+                "live",
+                towards = listOf("COM 3", "UTown"),
+                via = listOf("S 17"),
+                ends = true,
+                later = listOf(LaterBus(900, "live")),
+            )
+        val stop = night.copy(board = listOf(row))
+        val ending = NearbyBoard.buses(stop, fetched, fetched).single()
+        assertEquals(Triple(true, null, emptyList<String>()), Triple(ending.endsHere, ending.next, ending.via))
+        val after = NearbyBoard.buses(stop, fetched, fetched + 200_000).single()
+        assertEquals(Triple(false, "COM 3", listOf("S 17")), Triple(after.endsHere, after.next, after.via))
     }
 
     @Test

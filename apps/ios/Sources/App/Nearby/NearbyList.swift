@@ -9,26 +9,10 @@ struct NearbyList: View {
             if stops.isEmpty {
                 Text(L("Nothing yet")).foregroundStyle(Color.muted)
             }
-            let cells = stops.map { s in s.board.filter(\.running).map(NearbyCells.cells) }
-            NearbySigns { cols in
-                VStack(spacing: 12) {
-                    if let home = model.home { NearHomeLabel(home: home) }
-                    ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
-                        let code = s.stop.code
-                        StopSign(stop: s, cells: cells[i], cols: cols, onStop: { buses.open(.stop(code)) }) { svc in
-                            buses.open(.line(svc: svc, from: code))
-                        }
-                        .chosenCard(buses.chosen == .stop(code), radius: 14)
-                    }
-                    if let foot = NearbyCells.foot(cells.flatMap { $0 }) {
-                        Text(foot)
-                            .font(.footnote)
-                            .foregroundStyle(Color.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 6)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("nearbyFoot")
-                    }
+            Turning(starts: stops.map(\.starts)) { _ in
+                TimelineView(.periodic(from: .now, by: 5)) { _ in
+                    let now = ServerClock.now
+                    signs(model.counted(stops, now), now)
                 }
             }
         } else if model.loading || model.error == nil {
@@ -39,6 +23,31 @@ struct NearbyList: View {
             .skeletonSpoken()
         } else {
             Text(L("Nothing yet")).font(.title3)
+        }
+    }
+
+    private func signs(_ stops: [NearbyStop], _ now: Date) -> some View {
+        let cells = stops.map { $0.board.split(at: now).running.map(NearbyCells.cells) }
+        return NearbySigns { cols in
+            VStack(spacing: 12) {
+                if let home = model.home { NearHomeLabel(home: home) }
+                ForEach(stops) { s in
+                    let code = s.stop.code
+                    StopSign(stop: s, now: now, cols: cols, onStop: { buses.open(.stop(code)) }) { svc in
+                        buses.open(.line(svc: svc, from: code))
+                    }
+                    .chosenCard(buses.chosen == .stop(code), radius: 14)
+                }
+                if let foot = NearbyCells.foot(cells.flatMap { $0 }) {
+                    Text(foot)
+                        .font(.footnote)
+                        .foregroundStyle(Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("nearbyFoot")
+                }
+            }
         }
     }
 }
@@ -210,11 +219,10 @@ struct StopSign: View {
     @ScaledMetric(relativeTo: .body) private var percent: CGFloat = 100
     private var scale: CGFloat { percent / 100 }
     let stop: NearbyStop
-    let cells: [[NearbyCell]]
+    let now: Date
     let cols: NearbyColumns
     var note: String?
     var pending: [String]?
-    var listsStopped = false
     let onStop: () -> Void
     let onRow: (String) -> Void
 
@@ -259,23 +267,19 @@ struct StopSign: View {
             if !stop.available {
                 Text(L("No live data")).foregroundStyle(Color.muted).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
-            let rows = stop.board.filter(\.running)
+            let (rows, stopped) = stop.board.split(at: now)
+            let listed = !stopped.isEmpty && stop.starts != nil
             if stop.available, rows.isEmpty, let pending {
                 StopSignSkeletonRows(services: pending, colors: BusesModel.shared.campus?.colors ?? [:], badgeWidth: cols.badge)
                     .shimmering().skeletonSpoken()
-            } else if stop.available, rows.isEmpty, let note {
-                Text(note).foregroundStyle(Color.muted).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                if listsStopped {
-                    ForEach(Array(stop.board.filter { !$0.running }.enumerated()), id: \.offset) { _, row in
-                        Rectangle().fill(Color.line).frame(height: 1)
-                        BusBoardRowView(row: row, color: row.color, now: ServerClock.now, onTap: row.paid ? nil : { onRow(row.svc) })
-                    }
-                }
+            } else if stop.available, rows.isEmpty, !listed {
+                Text(note ?? L("No buses are running here now")).foregroundStyle(Color.muted).padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !rows.isEmpty { heading }
             ForEach(Array(rows.enumerated()), id: \.offset) { j, row in
                 if j > 0 { Rectangle().fill(Color.line).frame(height: 1) }
-                let cells = j < self.cells.count ? self.cells[j] : NearbyCells.cells(row)
+                let cells = NearbyCells.cells(row)
                 let id = "nearbyRow.\(stop.stop.code).\(row.svc)"
                 let stacked = cols.layout.stacked
                 Button {
@@ -312,6 +316,12 @@ struct StopSign: View {
                 .accessibilityHint(row.paid ? "" : L("See the %@ line", row.svc))
                 .accessibilityAddTraits(row.paid ? [] : .isButton)
                 .accessibilityIdentifier(id)
+            }
+            StartsList(
+                starts: stop.starts, rows: stopped, now: now, alone: rows.isEmpty, rowID: { "nearbyRow.\(stop.stop.code).\($0)" },
+                badge: { NearbyBadge(svc: $0.svc, color: $0.color, paid: $0.paid, width: cols.badge) }
+            ) {
+                onRow($0.svc)
             }
         }
         .foregroundStyle(Color.ink)

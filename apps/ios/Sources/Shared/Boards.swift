@@ -1,6 +1,6 @@
 import Foundation
 
-struct BoardRow: Decodable, Hashable, Sendable {
+struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     struct Later: Decodable, Hashable, Sendable {
         var etaS: Int
         var quality: String
@@ -36,23 +36,24 @@ struct BoardRow: Decodable, Hashable, Sendable {
     let towards: [String]
     let via: [String]
     var crowd: String?
-    let endsAt: String?
+    var endsAt: String?
     let endsHere: Bool
     var running: Bool
     var stopped: String?
     var resumesAt: String?
+    var offHours: [OffHours]
     var eta: String?
     var laterText: String?
     let toText: String?
-    let at: String?
+    var at: String?
     var dest: String?
     var destPlace: String?
     let next: Bool
-    let ends: Bool
+    var ends: Bool
 
     enum CodingKeys: String, CodingKey {
-        case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, eta, laterText, toText, at,
-            dest, destPlace, next, ends
+        case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, offHours, eta, laterText,
+            toText, at, dest, destPlace, next, ends
     }
 
     init(from d: Decoder) throws {
@@ -72,6 +73,7 @@ struct BoardRow: Decodable, Hashable, Sendable {
         running = c.bool(.running) ?? true
         stopped = c.string(.stopped).flatMap { ["ended", "notYet", "noService"].contains($0) ? $0 : nil }
         resumesAt = c.string(.resumesAt)
+        offHours = c.lenientList(OffHours.self, forKey: .offHours) ?? []
         eta = c.string(.eta).flatMap { $0.isEmpty ? nil : $0 }
         laterText = c.string(.laterText).flatMap { $0.isEmpty ? nil : $0 }
         toText = c.string(.toText).flatMap { $0.isEmpty ? nil : $0 }
@@ -80,6 +82,25 @@ struct BoardRow: Decodable, Hashable, Sendable {
         destPlace = c.string(.destPlace).flatMap { $0.isEmpty ? nil : $0 }
         next = c.bool(.next) ?? false
         ends = c.bool(.ends) ?? false
+    }
+
+    var endsNow: Bool { ends && etaS != nil }
+
+    mutating func run(until: String?) { endsAt = until }
+
+    mutating func close(until: String?) {
+        running = false
+        stopped = "ended"
+        quality = "unknown"
+        resumesAt = until
+        endsAt = nil
+        etaS = nil
+        eta = nil
+        later = []
+        laterText = nil
+        at = nil
+        crowd = nil
+        ends = false
     }
 
     var etaText: String? { eta ?? etaS.map { BusTimes.words($0, quality: quality) } }
@@ -108,14 +129,15 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     let oppositeAcross: Bool
     let oppositeName: String?
     let viaText: String?
+    var starts: Starts?
     var id: String { stop.code }
 
-    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText }
+    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText, starts }
 
-    func aged(got: Date?, now: Date) -> NearbyStop {
+    func aged(got: Date?, now: Date, old: TimeInterval = BusTimes.oldS) -> NearbyStop {
         guard let got else { return self }
         var s = self
-        s.board = board.map { BusTimes.aged($0, got: got, now: now) }
+        s.board = board.map { BusTimes.aged($0, got: got, now: now, old: old) }
         return s
     }
 
@@ -140,6 +162,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         oppositeAcross = c.bool(.oppositeAcross) ?? true
         oppositeName = c.string(.oppositeName)
         viaText = c.string(.viaText).flatMap { $0.isEmpty ? nil : $0 }
+        starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
     }
 }
 
@@ -153,6 +176,7 @@ struct Board: Sendable, Equatable {
     var rows: [BoardRow]
     let asOf: Date?
     var got: Date? = nil
+    var starts: Starts? = nil
 
     func aged(_ now: Date) -> Board {
         guard let got else { return self }
@@ -171,7 +195,7 @@ extension Board: Decodable {
         let oppositeAcross: Bool?
         let oppositeName: String?
     }
-    enum CodingKeys: String, CodingKey { case stop, available, board, asOf }
+    enum CodingKeys: String, CodingKey { case stop, available, board, asOf, starts }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         let s = try c.decode(StopJSON.self, forKey: .stop)
@@ -183,6 +207,7 @@ extension Board: Decodable {
         available = c.bool(.available) ?? true
         rows = c.lenientList(BoardRow.self, forKey: .board) ?? []
         asOf = c.string(.asOf).flatMap(parseISODate)
+        starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
     }
 }
 
@@ -217,22 +242,24 @@ struct Line: Decodable, Sendable {
 
     let svc: String
     let color: String?
-    let endsAt: String?
+    var endsAt: String?
     let stops: [Stop]
-    let buses: [Bus]
+    var buses: [Bus]
     var here: Here?
-    let available: Bool
+    var available: Bool
     let asOf: Date?
-    let running: Bool
-    let stopped: String?
-    let resumesAt: String?
-    let out: LineCount?
+    var running: Bool
+    var stopped: String?
+    var resumesAt: String?
+    var quality: String?
+    var out: LineCount?
+    let offHours: [OffHours]
     var got: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case svc, color, endsAt, stops, buses
         case here = "stop"
-        case available, asOf, running, stopped, resumesAt, out
+        case available, asOf, running, stopped, resumesAt, quality, out, offHours
     }
 
     init(from d: Decoder) throws {
@@ -253,13 +280,66 @@ struct Line: Decodable, Sendable {
         running = c.bool(.running) ?? true
         stopped = c.string(.stopped)
         resumesAt = c.string(.resumesAt)
+        quality = c.string(.quality)
         out = (try? c.decodeIfPresent(LineCount.self, forKey: .out)).flatMap { $0 }
+        offHours = c.lenientList(OffHours.self, forKey: .offHours) ?? []
     }
 
+    private var isDueHere: Bool { quality == "live" || quality == "stale" }
+
+    var placesBuses: Bool { available && !isDueHere && (quality != "unknown" || out != nil) }
+
+    var hasStopped: Bool { !running && !isDueHere }
+
+    func whyStopped(now: Date) -> Stopped? {
+        Stopped.of(running: !hasStopped, why: stopped, resumesAt: resumesAt, now: now, quality: quality)
+    }
+
+    private static let placesLostS: TimeInterval = 5 * 60
+
     func aged(_ now: Date) -> Line {
-        guard let got, let row = here?.row else { return self }
+        guard let got else { return self }
         var l = self
-        l.here?.row = BusTimes.aged(row, got: got, now: now)
+        let row = here?.row.map { BusTimes.aged($0, got: got, now: now) }
+        l.here?.row = row
+        if quality != "ended", now.timeIntervalSince(min(got, asOf ?? got)) > Self.placesLostS {
+            l.buses = []
+            l.available = false
+        }
+        let hours = offHours.isEmpty ? endsAt.map { [OffHours(from: $0, until: nil)] } ?? [] : offHours
+        let i = l.buses.isEmpty ? hours.lastIndex { $0.began(by: now) } ?? -1 : -1
+        let closed = i > (running ? -1 : 0)
+        let next = closed ? hours[i].until : resumesAt
+        let resumes = next.flatMap(parseISODate)
+        if let resumes, resumes <= now {
+            l.running = true
+            l.stopped = nil
+            l.resumesAt = nil
+            l.quality = nil
+            l.available = false
+            l.endsAt = i + 1 < hours.count ? hours[i + 1].from : nil
+            return l
+        }
+        guard closed || isDueHere else {
+            l.stopped = BusTimes.whyStopped(stopped, resumes: resumes, got: got, now: now)
+            return l
+        }
+        l.running = false
+        if let row, row.etaS != nil, row.quality == "live" || row.quality == "stale" {
+            l.quality = row.quality
+            return l
+        }
+        l.stopped = BusTimes.whyStopped(closed ? "ended" : stopped ?? "ended", resumes: resumes, got: got, now: now)
+        l.resumesAt = next
+        l.quality = "unknown"
+        l.out = nil
+        if row?.running == true {
+            l.here?.row?.etaS = nil
+            l.here?.row?.eta = nil
+            l.here?.row?.quality = "unknown"
+            l.here?.row?.later = []
+            l.here?.row?.laterText = nil
+        }
         return l
     }
 }
@@ -267,22 +347,47 @@ struct Line: Decodable, Sendable {
 enum BusTimes {
     static let arrivingS = 45
     static let refreshS: TimeInterval = 15
-    static let oldS: TimeInterval = 2 * refreshS
+    private static let countedFromS: TimeInterval = 2 * refreshS
+    static let oldS = countedFromS
 
-    static func aged(_ r: BoardRow, got: Date, now: Date) -> BoardRow {
+    static func whyStopped(_ why: String?, resumes: Date?, got: Date, now: Date) -> String? {
+        let cal = Calendar.campus
+        guard why != nil, got < cal.startOfDay(for: now) else { return why }
+        return resumes.map { cal.isDate($0, inSameDayAs: now) } == true ? "notYet" : "noService"
+    }
+
+    static func aged(_ raw: BoardRow, got: Date, now: Date, old oldS: TimeInterval = BusTimes.oldS) -> BoardRow {
+        let r = raw.byHours(now)
         let age = now.timeIntervalSince(got)
-        guard let eta = r.etaS, age > oldS else { return r }
-        let s = Int(age)
-        let left = eta - s
+        let old = age > oldS
         var out = r
-        out.etaS = left > -60 ? max(0, left) : nil
-        out.eta = nil
-        out.quality = r.quality == "live" ? "stale" : r.quality
-        out.laterText = nil
-        out.later = r.later.map {
-            BoardRow.Later(etaS: $0.etaS - s, quality: $0.quality == "live" ? "stale" : $0.quality, eta: nil, at: $0.at)
+        if !r.running {
+            if let at = r.resumes, at <= now {
+                out.running = true
+                out.quality = old ? "unknown" : "scheduled"
+            } else {
+                out.stopped = whyStopped(r.stopped, resumes: r.resumes, got: got, now: now)
+            }
+            return out
         }
-        .filter { $0.etaS > 0 }
+        guard old || (age > countedFromS && r.etaS != nil) else { return r }
+        let s = Int(age)
+        func aged(_ quality: String) -> String { old && quality == "live" ? "stale" : quality }
+        out.eta = nil
+        out.laterText = nil
+        out.later = r.later.map { BoardRow.Later(etaS: $0.etaS - s, quality: aged($0.quality), eta: nil, at: $0.at) }
+            .filter { $0.etaS > 0 }.sorted { $0.etaS < $1.etaS }
+        if let eta = r.etaS, eta - s > (r.quality == "live" && oldS > countedFromS && TimeInterval(eta) <= oldS ? 0 : -60) {
+            out.etaS = max(0, eta - s)
+            out.quality = aged(r.quality)
+            return out
+        }
+        let next = out.later.isEmpty ? nil : out.later.removeFirst()
+        out.etaS = next?.etaS
+        out.quality = next?.quality ?? (old ? "unknown" : "scheduled")
+        out.at = next?.at
+        out.crowd = nil
+        out.ends = false
         return out
     }
 
@@ -304,7 +409,7 @@ struct Stopped: Equatable {
     let why: String
     let back: Back?
 
-    static func of(running: Bool, why: String?, resumesAt: String?, now: Date) -> Stopped? {
+    static func of(running: Bool, why: String?, resumesAt: String?, now: Date, quality: String? = nil) -> Stopped? {
         guard !running else { return nil }
         let cal = Calendar.campus
         let back = resumesAt.flatMap(parseISODate).flatMap { at -> Back? in
@@ -312,7 +417,7 @@ struct Stopped: Equatable {
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0
             return Back(at: at, today: days <= 0, tomorrow: days == 1)
         }
-        return Stopped(why: why ?? "ended", back: back)
+        return Stopped(why: quality == "unknown" ? "unknown" : why ?? "ended", back: back)
     }
 
     var lines: (String, String?) {
@@ -320,6 +425,7 @@ struct Stopped: Equatable {
             switch why {
             case "notYet": L("Not running yet")
             case "noService": L("No service today")
+            case "unknown": L("No live times")
             default: L("Stopped for today")
             }
         guard let b = back else { return (first, nil) }

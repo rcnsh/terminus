@@ -146,6 +146,13 @@ final class WatchModel {
         }
     }
 
+    private static let roomForTheNextReply: TimeInterval = 15
+    static let nearbyOldS = NearbyShared.refetch + roomForTheNextReply
+
+    func counted(_ stops: [NearbyStop], _ now: Date) -> [NearbyStop] {
+        stops.map { $0.aged(got: nearbyAt, now: now, old: Self.nearbyOldS) }
+    }
+
     func nextLoad(now: Date = ServerClock.now) -> TimeInterval {
         let wait: TimeInterval
         switch view {

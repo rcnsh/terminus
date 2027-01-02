@@ -40,6 +40,8 @@ sealed interface BusStatus {
 
     data object NoneRunning : BusStatus
 
+    data object Old : BusStatus
+
     data object Unavailable : BusStatus
 }
 
@@ -266,7 +268,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
             val status =
                 when {
                     !list.available -> BusStatus.Unavailable
-                    list.buses.isEmpty() -> BusStatus.NoneRunning
+                    list.buses.isEmpty() -> if (list.stale) BusStatus.Old else BusStatus.NoneRunning
                     else -> BusStatus.Running(list.buses.size)
                 }
             if (status !is BusStatus.Running) noBuses()
@@ -359,12 +361,12 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update {
                             it.copy(board = Board(code, "", null, false, emptyList(), null), boardFailed = false, boardError = false)
                         }
-                else -> if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
+                else -> if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
             }
         } catch (e: ParseError) {
-            if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
+            if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
         } catch (e: Exception) {
-            if (open()) _state.update { it.copy(board = null, boardFailed = true, boardError = false) }
+            if (open()) _state.update { it.copy(boardFailed = true, boardError = false) }
         }
     }
 

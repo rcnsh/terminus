@@ -267,7 +267,8 @@ import sh.rcn.terminus.Waits
 import sh.rcn.terminus.WalkTo
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
-import sh.rcn.terminus.runningFirst
+import sh.rcn.terminus.splitBoard
+import sh.rcn.terminus.unlisted
 
 private const val NEAR_CAMPUS_DEG = 0.027
 
@@ -1263,6 +1264,7 @@ private fun BusStatusLine(status: BusStatus, svc: String) {
             is BusStatus.Running ->
                 if (status.count == 1) stringResource(R.string.map_one_bus, svc) else stringResource(R.string.map_buses, status.count, svc)
             BusStatus.NoneRunning -> stringResource(R.string.map_no_buses, svc)
+            BusStatus.Old -> stringResource(R.string.map_buses_stale)
             BusStatus.Unavailable -> stringResource(R.string.map_buses_unavailable)
         }
     StatusChip(text)
@@ -1841,7 +1843,10 @@ private fun StopSheet(stop: MapStop, sheet: MapSheet.Stop, ui: MapUi, campus: Ca
         footer = foot.takeIf { open || !sheet.line },
     ) {
         if (beside) SectionBand(stringResource(R.string.map_buses_here))
-        else UnfoldRow(StopSummary.of(stop, ui.board, ui.selected, sheet.line), sheet, ui, campus) { actions.unfold(!sheet.open) }
+        else
+            UnfoldRow(StopSummary.of(stop, ui.board, ui.selected, sheet.line, isLost(ui)), sheet, ui, campus) {
+                actions.unfold(!sheet.open)
+            }
         FadingRows(open) {
             StopRows(stop, ui, campus, actions, peek = beside, all, folded) { now ->
                 folded = all
@@ -1971,16 +1976,18 @@ internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
         when {
             !servedHere -> L.s(R.string.map_not_here)
             r == null -> L.s(note ?: if (svc == null) R.string.map_buses_here else R.string.map_no_times)
-            stopped != null -> stopped
-            r.etaS == null -> L.s(if (r.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
+            stopped != null && r.quality != "unknown" -> stopped
+            r.etaS == null -> NearbyText.noTime(r)
             else -> r.eta ?: eta(r.etaS, r.quality)
         }
     val said = r?.etaS?.let { Spoken.eta(it, r.quality) } ?: time
-    val to = r?.let { if (it.ends) L.s(R.string.buses_ends_here) else destination(it) }
+    val to = r?.let(::destination)
     return SummaryWords(listOfNotNull(to, time).joinToString(" · "), listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)))
 }
 
-internal fun summaryNote(ui: MapUi): Int? = if (ui.boardFailed || ui.boardError) R.string.pull_failed else boardNote(ui)
+internal fun isLost(ui: MapUi) = ui.boardFailed || ui.boardError
+
+internal fun summaryNote(ui: MapUi): Int? = if (isLost(ui)) R.string.pull_failed else boardNote(ui)
 
 internal fun boardNote(ui: MapUi): Int? {
     val board = ui.board
@@ -2007,21 +2014,42 @@ private fun ColumnScope.StopRows(
     val c = MaterialTheme.colorScheme
     val board = ui.board
     val note = boardNote(ui)
+    val now = turned(listOf(board?.starts))
+    val (rows, stopped) = splitBoard(board?.rows.orEmpty(), now)
+    val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
+    val pick = { row: BoardRow -> actions.choose(if (ui.selected == row.svc) null else row.svc) }
+    val starts: @Composable (Boolean) -> Unit = { alone ->
+        key(stop.code) {
+            StartsList(
+                board?.starts,
+                stopped,
+                now,
+                alone,
+                colors,
+                compact = true,
+                clickLabel = { stringResource(R.string.on_the_map, it) },
+                picked = Picked(ui.selected),
+                onRow = pick,
+            )
+        }
+    }
     if (note != null || board == null) {
+        val unlisted = stop.unlisted(stopped)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(note ?: R.string.refreshing), color = c.onSurfaceVariant)
-            if (note != R.string.refreshing) {
+            if (note != R.string.refreshing && unlisted.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (svc in stop.services) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
+                    for (svc in unlisted) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
                         if (ui.selected != svc) actions.choose(svc)
                     }
                 }
             }
         }
+        starts(unlisted.isEmpty())
     } else {
-        val rows = runningFirst(board.rows)
         val more = if (peek) rows.size - PEEK_ROWS else 0
-        val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
+        if (!board.available && rows.isEmpty())
+            Text(stringResource(R.string.map_no_times), color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
             BoardRows(
                 some,
@@ -2030,9 +2058,8 @@ private fun ColumnScope.StopRows(
                 dividerFirst = dividerFirst,
                 clickLabel = { stringResource(R.string.on_the_map, it) },
                 picked = Picked(ui.selected),
-            ) {
-                actions.choose(if (ui.selected == it.svc) null else it.svc)
-            }
+                onRow = pick,
+            )
         }
         part(if (more > 1) rows.take(PEEK_ROWS) else rows, false)
         if (more > 1) {
@@ -2058,6 +2085,7 @@ private fun ColumnScope.StopRows(
                 )
             }
         }
+        starts(rows.isEmpty())
     }
 }
 

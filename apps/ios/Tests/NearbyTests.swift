@@ -150,14 +150,14 @@ private let night = stop(
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = .campus
     let wed = cal.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 22))!
-    #expect(NearbyBoard.firstLabel(wed.addingTimeInterval(1800), now: wed) == L("First bus"))
-    #expect(NearbyBoard.firstLabel(wed.addingTimeInterval(9 * 3600), now: wed) == L("First bus tomorrow"))
+    #expect(NearbyBoard.firstLabels(wed.addingTimeInterval(1800), now: wed) == [L("Starts today"), L("Today")])
+    #expect(Array(NearbyBoard.firstLabels(wed.addingTimeInterval(9 * 3600), now: wed).prefix(2)) == [L("Starts tomorrow"), L("Tomorrow")])
     let f = DateFormatter()
     f.locale = Lang.locale
     f.timeZone = .campus
     f.setLocalizedDateFormatFromTemplate("EEEE")
     let fri = wed.addingTimeInterval(86400 + 9 * 3600)
-    #expect(NearbyBoard.firstLabel(fri, now: wed) == L("First bus %@", f.string(from: fri)))
+    #expect(Array(NearbyBoard.firstLabels(fri, now: wed).prefix(2)) == [L("Starts %@", f.string(from: fri)), f.string(from: fri)])
 }
 
 @Test func nearbyBesideIsTheOppositeStopAcrossTheRoad() {
@@ -350,6 +350,26 @@ private let noon = row(
     #expect(aged.etaText == L("~%@ min", "1"))
 }
 
+@MainActor @Test func nearbyCountsDownFromHalfAMinuteAndIsOldAfterTwoMissedRefreshes() throws {
+    let json = """
+        {"stop":{"code":"YIH","name":"YIH"},"board":[{"svc":"D2","etaS":80,"quality":"live"},{"svc":"D1","etaS":50,"quality":"live"},
+        {"svc":"R1","etaS":50,"quality":"live","later":[{"etaS":400,"quality":"live"}]},{"svc":"K","etaS":null,"quality":"scheduled"}]}
+        """
+    let stop = try JSONDecoder().decode(NearbyStop.self, from: Data(json.utf8))
+    func at(_ s: TimeInterval) -> [String] {
+        stop.aged(got: fetched, now: fetched.addingTimeInterval(s), old: NearbyTabModel.oldS).board.map {
+            "\($0.svc) \($0.etaS ?? -1) \($0.quality)"
+        }
+    }
+    #expect(at(29) == ["D2 80 live", "D1 50 live", "R1 50 live", "K -1 scheduled"])
+    #expect(at(31) == ["D2 49 live", "D1 19 live", "R1 19 live", "K -1 scheduled"])
+    #expect(at(59) == ["D2 21 live", "D1 -1 scheduled", "R1 341 live", "K -1 scheduled"], "gone while the answer is still good")
+    #expect(at(61) == ["D2 19 stale", "D1 -1 unknown", "R1 339 stale", "K -1 unknown"])
+    #expect(at(74) == ["D2 6 stale", "D1 -1 unknown", "R1 326 stale", "K -1 unknown"])
+    #expect(at(76) == ["D2 4 stale", "D1 -1 unknown", "R1 324 stale", "K -1 unknown"])
+    #expect(at(140) == ["D2 -1 unknown", "D1 -1 unknown", "R1 260 stale", "K -1 unknown"])
+}
+
 @Test func theRoadLineSaysArrivingOnlyForALiveBus() {
     #expect(RoadLine.words(stop: "COM3", left: 20, live: true) == L("arriving at %@", "COM3"))
     #expect(RoadLine.words(stop: "COM3", left: 20, live: false) == L("reaches %@ in about %@ min", "COM3", "1"))
@@ -358,14 +378,173 @@ private let noon = row(
     #expect(RoadLine.words(stop: "COM3", left: 0, live: false) == L("from %@", "COM3"))
 }
 
+private let answers = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../fixtures/answers").standardizedFileURL
+
+private func golden(_ name: String) throws -> NearbyReply {
+    try JSONDecoder().decode(NearbyReply.self, from: Data(contentsOf: answers.appending(path: "\(name).json")))
+}
+
+private let evening = parseISODate("2026-08-27T12:00:00Z")!
+private let lateNight = parseISODate("2026-08-27T15:50:00Z")!
+private let midnight = parseISODate("2026-08-27T16:00:00Z")!
+
+@Test(arguments: [("", "3 services finished for today"), ("zh/", "3 条线路今天已停运")])
+func anEveningStopKeepsItsRunningRowsAndCountsTheRest(lang: String, title: String) throws {
+    let stop = try golden(lang + "nearby-evening").stops[0]
+    let (running, stopped) = stop.board.split(at: evening)
+    #expect(running.map(\.svc).sorted() == ["D1", "D2"])
+    #expect(stopped.map(\.svc) == ["R1", "P", "R2"])
+    #expect(stop.starts?.at(evening)?.title == title)
+}
+
+@Test func atMidnightTomorrowBecomesTodayAndEachServiceReturnsAtItsStart() throws {
+    let stop = try golden("nearby-night").stops[0]
+    let starts = try #require(stop.starts)
+    func labels(_ now: Date) -> [String?] { stop.board.split(at: now).stopped.map { starts.at(now)?.day(of: $0)?.label } }
+    #expect(labels(lateNight) == Array(repeating: "Tomorrow", count: 5))
+    #expect(labels(midnight) == Array(repeating: "Today", count: 5))
+    let first = try #require(stop.board.compactMap(\.resumes).min())
+    let (running, stopped) = stop.board.split(at: first)
+    #expect(Set(running.map(\.svc)) == ["D1", "D2"] && stopped.count == 3)
+    #expect(running.allSatisfy { $0.running && $0.etaS == nil })
+    #expect(NearbyCells.noTime(running[0]) == L("No time yet"))
+}
+
+@Test func missingLiveDataForAStoppedServiceIsSaidInTheServersWords() throws {
+    #expect(try golden("nearby-evening-unread").stops[0].starts?.note == "No live data for some services")
+    #expect(try golden("zh/nearby-evening-unread").stops[0].starts?.note == "部分线路没有实时数据")
+    #expect(try golden("nearby-evening").stops[0].starts?.note == nil)
+    #expect(try golden("nearby-night-down").stops[0].starts?.note == nil)
+}
+
+@Test func aWidgetOfStartTimesSaysWhenLiveDataIsMissingForSomeServices() throws {
+    func widget(_ stop: NearbyStop) -> NearbyModel {
+        NearbyModel(
+            paired: true, all: [stop], swap: nil, fetchedAt: lateNight, error: nil, now: lateNight, skew: 0, slot: nil, refresh: false)
+    }
+    var stop = try golden("nearby-night").stops[0]
+    #expect(widget(stop).notes == [])
+    stop.starts?.note = "No live data for some services"
+    #expect(widget(stop).notes == ["No live data for some services", L("No live data")])
+    #expect(widget(stop).spoken.contains("No live data for some services"))
+    #expect(widget(try golden("nearby-night-down").stops[0]).notes == [L("No live data")])
+}
+
+@Test(arguments: [0, 90, -90] as [TimeInterval])
+func widgetsTurnTomorrowIntoTodayAtSingaporesMidnight(skew: TimeInterval) throws {
+    let stops = try golden("nearby-night").stops
+    let now = lateNight.addingTimeInterval(-skew)
+    let model = NearbyModel(
+        paired: true, all: stops, swap: nil, fetchedAt: now, error: nil, now: now, skew: skew, slot: nil, refresh: false)
+    let turns = try #require(model.redraws(both: false, until: now.addingTimeInterval(3 * 3600)).first)
+    #expect(turns == midnight.addingTimeInterval(1 - skew))
+    func label(_ t: Date) throws -> String {
+        var then = model
+        then.now = t
+        return then.firstLabels(try #require(then.busesAt(stops[0]).first))[0]
+    }
+    #expect(try label(turns.addingTimeInterval(-2)) == L("Starts tomorrow"))
+    #expect(try label(turns) == L("Starts today"))
+}
+
+@Test func aWidgetWithNoStartTimesHasNothingToTurnAtMidnight() throws {
+    let stop = try golden("nearby-evening").stops[0]
+    let buses = NearbyBoard.buses(stop, fetchedAt: evening, now: evening)
+    #expect(!buses.isEmpty && NearbyBoard.dayTurnsAt(buses, now: evening) == nil)
+}
+
+@Test func aRunningServiceWithNoTimesIsNeverListedAsStopped() throws {
+    let stop = try golden("nearby-night-down").stops[0]
+    #expect(!stop.available)
+    #expect(stop.starts?.at(lateNight)?.title.contains("finished") == false)
+    let unknown = row(#"{"svc":"D1","etaS":null,"quality":"unknown"}"#)
+    #expect([unknown].split(at: lateNight).running == [unknown])
+    #expect(NearbyCells.spoken(unknown, cells: NearbyCells.cells(unknown)).hasSuffix(L("No live times")))
+}
+
+@Test func aStartIsSpokenWithItsHeadingDayAndTime() throws {
+    let d1 = try #require(try golden("nearby-night").stops[0].board.first { $0.svc == "D1" })
+    let said = NearbyCells.spokenStart(d1, heading: "Service starts", day: "Tomorrow")
+    let parts = [L("Bus %@", "D1"), NearbyCells.destText(d1), "Service starts", "Tomorrow", campusTime(d1.resumes!)]
+    #expect(said == parts.joined(separator: Lang.zh ? "，" : ", "))
+}
+
+@Test func aBusEndingHereSaysSoUntilItHasGone() {
+    var ending = row(
+        #"{"svc":"D2","etaS":60,"quality":"live","towards":["COM 3","UTown"],"dest":"to UTown","destPlace":"UTown","ends":true}"#)
+    #expect(NearbyCells.destText(ending) == L("Ends here"))
+    #expect(BusWords.destination(ending) == L("Ends here") && BusWords.nextStop(ending) == nil)
+    ending.etaS = nil
+    #expect(NearbyCells.destText(ending) == "to UTown")
+}
+
+@Test func aFeedThatIsDownDoesNotCloseTheStopInTheWidget() {
+    let down = stop(
+        "PGPF",
+        board: """
+            [{"svc":"D2","etaS":null,"quality":"unknown"},
+             {"svc":"K","etaS":null,"quality":"","running":false,"stopped":"ended","resumesAt":"\(isoAt(19_000))"}]
+            """)
+    #expect(NearbyBoard.buses(down, fetchedAt: fetched, now: fetched).isEmpty)
+}
+
 @MainActor @Test func bothStoppedRowsOfOneServiceAreDrawn() throws {
     func image(_ destinations: [String]) throws -> Data {
         let rows = destinations.map { #"{"svc":"151","etaS":null,"quality":"ended","running":false,"dest":"\#($0)","towards":["\#($0)"]}"# }
+        var both = stop("16009", board: "[\(rows.joined(separator: ","))]")
+        both.starts = Starts(heading: "Service starts", words: [.init(from: fetched, title: "", days: [.init(label: "Today", until: nil)])])
         let sign = StopSign(
-            stop: stop("16009", board: "[\(rows.joined(separator: ","))]"), cells: [],
-            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), note: "None",
-            listsStopped: true, onStop: {}, onRow: { _ in })
+            stop: both, now: fetched,
+            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), onStop: {},
+            onRow: { _ in })
         return try #require(ImageRenderer(content: sign.frame(width: 360)).uiImage?.pngData())
     }
     #expect(try image(["Hougang", "Bukit Merah"]) != image(["Hougang", "Hougang"]))
+}
+
+@Test func withNoNewerAnswerAServiceThatHasClosedIsListedWithItsNextStart() throws {
+    let stop = try golden("nearby-evening").stops[0]
+    let starts = try #require(stop.starts)
+    func said(_ time: String) -> (running: [String], stopped: [String]) {
+        let now = parseISODate(time)!
+        let (running, stopped) = stop.aged(got: evening, now: now).board.split(at: now)
+        return (
+            running.map { "\($0.svc) \($0.quality)" }.sorted(),
+            stopped.map { "\($0.svc) \(starts.at(now)?.day(of: $0)?.label ?? "-")" }
+        )
+    }
+    let rest = ["R1", "P", "R2"]
+    #expect(said("2026-08-27T14:59:59Z").stopped == rest.map { "\($0) Tomorrow" })
+    for (time, day) in [("2026-08-27T15:00:00Z", "Tomorrow"), ("2026-08-27T16:00:00Z", "Today")] {
+        #expect(said(time) == ([], (["D2", "D1"] + rest).map { "\($0) \(day)" }), "\(time)")
+    }
+    #expect(said("2026-08-27T23:20:00Z") == (["D1 unknown", "D2 unknown"], rest.map { "\($0) Today" }))
+    #expect(said("2026-08-28T15:10:00Z") == ([], ["D2 Tomorrow", "D1 Tomorrow"] + rest.map { "\($0) Monday" }), "the next closing too")
+    let closed = try #require(stop.board.split(at: parseISODate("2026-08-27T15:00:00Z")!).stopped.first)
+    #expect(closed.quality == "unknown" && closed.etaS == nil, "nothing read since says it has finished")
+}
+
+@Test func onTheSecondDayAServiceRunsUntilThatDaysClosing() throws {
+    let d1 = try #require(try golden("nearby-evening").stops[0].board.first { $0.svc == "D1" })
+    let now = parseISODate("2026-08-28T13:30:00Z")!
+    let row = BusTimes.aged(d1, got: evening, now: now)
+    #expect(BusWords.endingSoon([row], now: now).map(\.at) == [parseISODate("2026-08-28T15:00:00Z")!])
+}
+
+@Test(arguments: [0, 90, -90] as [TimeInterval])
+func onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBuses(skew: TimeInterval) throws {
+    let stops = Array(try golden("nearby-evening").stops.prefix(1))
+    let now = evening.addingTimeInterval(-skew)
+    let model = NearbyModel(
+        paired: true, all: stops, swap: nil, fetchedAt: now, error: nil, now: now, skew: skew, slot: nil, refresh: false)
+    let closes = parseISODate("2026-08-27T15:00:00Z")!.addingTimeInterval(1 - skew)
+    #expect(model.redraws(both: false, until: now.addingTimeInterval(4 * 3600)).contains(closes))
+    func shown(_ t: Date) -> [String] {
+        var then = model
+        then.now = t
+        return then.buses.map { "\($0.svc) \($0.first)" }
+    }
+    #expect(shown(closes.addingTimeInterval(-2)) == [])
+    #expect(shown(closes) == ["D2 true", "D1 true", "R1 true", "P true", "R2 true"])
+    #expect(shown(closes.addingTimeInterval(8.5 * 3600)) == ["R1 true", "P true", "R2 true"])
 }

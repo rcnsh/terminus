@@ -227,6 +227,7 @@ extension MapModel.BusStatus {
         case .running(1): L("1 bus on %@", svc)
         case .running(let n): L("%1$@ buses on %2$@", String(n), svc)
         case .noneRunning: L("No %@ buses running right now.", svc)
+        case .old: L("Bus positions may be out of date")
         case .unavailable: L("Live buses aren't available right now.")
         }
     }

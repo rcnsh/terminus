@@ -63,6 +63,15 @@ class NearbyViewTest {
     }
 
     @Test
+    fun aBusThatEndsHereIsSpokenSo() {
+        val terminal =
+            stop.copy(
+                board = listOf(BoardRow("K", 200, "live", eta = "3 min", ends = true), BoardRow("A1", 500, "scheduled", eta = "~8 min"))
+            )
+        assertEquals("Buses near you. At PGP: K 3 min, Ends here. A1 about 8 min.", nearbySpoken(phone, view(terminal), after(40)))
+    }
+
+    @Test
     fun aFailedRefreshIsSpokenWithTheTimes() {
         val said = nearbySpoken(phone, view(stop, error = "Offline"), after(40))
         assertEquals("Buses near you. At PGP: D2 3 min, A1 about 8 min. Offline.", said)

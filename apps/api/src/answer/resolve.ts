@@ -22,7 +22,17 @@ import { approxQ, etaText, footS, minsShown } from './format.ts';
 import { listOf, m } from '../i18n.ts';
 import { viaFrom } from './via.ts';
 import { type Departure, FIRST_BUS_LEAD_S, type ServiceBoard, nextDeparture, serviceBoard } from './departures.ts';
-import { type StoppedReason, headwayFor, inService, serviceClosedAt, serviceEndsAt, serviceResumesAt, stoppedReason } from './hours.ts';
+import {
+  type OffHours,
+  type StoppedReason,
+  headwayFor,
+  inService,
+  offHours,
+  serviceClosedAt,
+  serviceEndsAt,
+  serviceResumesAt,
+  stoppedReason,
+} from './hours.ts';
 import { type HomeWalk, atHome, residenceStops } from './residences.ts';
 import { ON_TIME_SLACK_S } from '../timetable/profile.ts';
 
@@ -409,6 +419,7 @@ export interface BoardRow {
   running: boolean;
   stopped?: StoppedReason;
   resumesAt?: string | null;
+  offHours?: OffHours[];
   eta: string | null;
   laterText: string | null;
   toText: string;
@@ -497,10 +508,28 @@ export function nearbyDest(
 }
 
 export const BOARD_GONE_S = 60;
+const BOARD_OFF_HOURS = 2;
+const NEVER_MS = 8.64e15;
+
+const startOf = (r: BoardRow): number => (r.running ? 0 : r.resumesAt ? Date.parse(r.resumesAt) : NEVER_MS);
 
 export function boardAsOf(sas: (StopArrivals | undefined)[], nowMs: number): number {
   const times = sas.filter((sa): sa is StopArrivals => sa !== undefined && sa.available !== false).map((sa) => sa.fetchedAt);
   return times.length ? Math.min(nowMs, ...times) : nowMs;
+}
+
+export function isReadSinceClosing(graph: Graph, svc: string, fetchedAt: number, nowMs: number): boolean {
+  const closed = serviceClosedAt(graph, svc, nowMs);
+  return closed === null || fetchedAt >= closed;
+}
+
+export function offHoursAfter(graph: Graph, svc: string, nowMs: number, lastEtaS: number | undefined): OffHours[] {
+  if (lastEtaS === undefined) return offHours(graph, svc, nowMs, BOARD_OFF_HOURS);
+  const gone = nowMs + (lastEtaS + BOARD_GONE_S) * 1000;
+  return offHours(graph, svc, nowMs, BOARD_OFF_HOURS + 1)
+    .filter(({ until }) => until === null || Date.parse(until) > gone)
+    .map(({ from, until }) => ({ from: new Date(Math.max(Date.parse(from), gone)).toISOString(), until }))
+    .slice(0, BOARD_OFF_HOURS);
 }
 
 export function boardAt(
@@ -536,7 +565,7 @@ export function boardAt(
       out.push({
         svc: svcName(svc),
         etaS: null,
-        quality: 'ended',
+        quality: available && isReadSinceClosing(graph, svc, fetchedAt ?? 0, nowMs) ? 'ended' : 'unknown',
         ambiguousBerth: false,
         ...(pub ? { paid: true as const } : {}),
         later: [],
@@ -548,6 +577,7 @@ export function boardAt(
         running: false,
         stopped: stoppedReason(graph, svc, nowMs) ?? 'ended',
         resumesAt: resumes === null ? null : new Date(resumes).toISOString(),
+        offHours: offHoursAfter(graph, svc, nowMs, undefined),
         eta: null,
         laterText: null,
         toText: towardsText(towardsFrom(idx, svc, stopCode)),
@@ -581,6 +611,7 @@ export function boardAt(
       crowd: etas[0]?.crowd ?? null,
       endsAt: ends === null ? null : new Date(ends).toISOString(),
       running: true,
+      ...(opts.stopped && { offHours: offHoursAfter(graph, svc, nowMs, etas.at(-1)?.etaS) }),
       eta: etaS === null ? null : etaText(etaS, quality),
       laterText: thenText(later),
       toText: towardsText(towards),
@@ -590,6 +621,7 @@ export function boardAt(
   out.sort(
     (a, b) =>
       Number(a.running === false) - Number(b.running === false) ||
+      startOf(a) - startOf(b) ||
       Number(a.paid === true) - Number(b.paid === true) ||
       Number(isMeasured(b.quality)) - Number(isMeasured(a.quality)) ||
       (a.etaS ?? Infinity) - (b.etaS ?? Infinity) ||

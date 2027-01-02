@@ -468,6 +468,19 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
     #expect(none.words(note: "No buses due", now: now).shown == "No buses due", "no buses at all")
 }
 
+@Test(arguments: [("ended", "Stopped for today"), ("unknown", "No live times")])
+func aFoldedStopSaysAServiceHasStoppedOnlyWhenItsLiveDataWasRead(quality: String, said: String) throws {
+    let stop = MapStop(code: "UTOWN", name: "UTown", lat: 1.3036, lon: 103.7745, services: ["D2"])
+    let json =
+        #"{"stop":{"code":"UTOWN"},"available":false,"board":[{"svc":"D2","etaS":null,"quality":"\#(quality)","running":false,"#
+        + #""stopped":"ended","resumesAt":"2026-10-07T23:15:00Z","towards":["COM 3"]}]}"#
+    let board = try JSONDecoder().decode(Board.self, from: Data(json.utf8))
+    let now = try #require(parseISODate("2026-10-07T15:02:00Z"))
+    let words = StopSummary.of(stop, board: board, selected: "D2", following: true).words(note: nil, now: now)
+    #expect(words.shown == "COM 3 · " + L(said))
+    #expect(words.said == "COM 3, " + L(said))
+}
+
 @Test func theDeviceIsNamedAsItIs() async {
     let pad = await MainActor.run { UIDevice.current.userInterfaceIdiom == .pad }
     #expect(onIPad == pad)

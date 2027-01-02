@@ -28,7 +28,8 @@ internal object NearbyText {
     private val DIGITS = Regex("\\d+")
 
     fun dest(row: BoardRow): Dest {
-        val words = row.dest.orEmpty()
+        if (row.endsNow) return Dest(L.s(R.string.buses_ends_here))
+        val words = row.dest ?: return destination(row).orEmpty().let { Dest(it, it.indices) }
         val at = row.destPlace?.let { words.indexOf(it) } ?: -1
         return if (at < 0) Dest(words) else Dest(words, at until at + row.destPlace!!.length)
     }
@@ -52,10 +53,19 @@ internal object NearbyText {
         )
     }
 
-    fun said(row: BoardRow, cells: List<Cell>): String =
-        (listOf(L.s(if (row.paid) R.string.a11y_bus_paid else R.string.a11y_bus, row.svc), dest(row).text) +
-                cells.mapIndexedNotNull { i, c -> c.said?.let { if (i > 0) L.s(R.string.nearby_then, it) else it } })
+    private fun clauses(row: BoardRow, more: List<String?>): String =
+        (listOf(L.s(if (row.paid) R.string.a11y_bus_paid else R.string.a11y_bus, row.svc), dest(row).text) + more)
+            .filterNot { it.isNullOrEmpty() }
             .joinToString(L.s(R.string.clause_sep))
+
+    fun said(row: BoardRow, cells: List<Cell>): String {
+        val times = cells.mapIndexedNotNull { i, c -> c.said?.let { if (i > 0) L.s(R.string.nearby_then, it) else it } }
+        return clauses(row, times.ifEmpty { listOf(noTime(row)) })
+    }
+
+    fun saidStart(row: BoardRow, heading: String, day: String, time: String?): String = clauses(row, listOf(heading, day, time))
+
+    fun noTime(row: BoardRow): String = L.s(if (row.quality == "unknown") R.string.buses_no_live_times else R.string.buses_no_time_yet)
 
     fun foot(cells: List<Cell>): String? = L.s(R.string.nearby_guess).takeIf { cells.any { it.mark.isNotEmpty() } }
 }

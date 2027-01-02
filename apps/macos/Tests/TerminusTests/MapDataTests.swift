@@ -97,13 +97,33 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(BusList.parse(Data(#"{"svc": "K", "available": false, "buses": []}"#.utf8))?.available == false)
 }
 
-@Test func boardDropsRowsWithNoTime() throws {
+@Test func aStopsCardKeepsEveryServiceWithOrWithoutATime() throws {
     let b = try #require(
         StopBoard.parse(
             Data(
-                #"{"available": true, "board": [{"svc": "D2", "etaS": 240, "quality": "live"}, {"svc": "D1", "etaS": null, "quality": "none"}]}"#
-                    .utf8)))
-    #expect(b.rows.map(\.svc) == ["D2"])
+                #"""
+                {"available": true, "board": [
+                  {"svc": "D2", "etaS": 240, "eta": "4 min", "quality": "live", "running": true},
+                  {"svc": "D1", "etaS": null, "quality": "scheduled", "running": true}, {"svc": "K", "etaS": null, "quality": "unknown"},
+                  {"svc": "R1", "etaS": null, "quality": "ended", "running": false, "resumesAt": "2026-08-27T23:15:00.000Z"}]}
+                """#.utf8)))
+    let (running, stopped) = b.rows.split(at: parseISODate("2026-08-27T15:50:00Z")!)
+    #expect(running.map { [$0.svc, StopCard.time($0)] } == [["D2", "4 min"], ["D1", "No time yet"], ["K", "No live times"]])
+    #expect(stopped.map(\.svc) == ["R1"])
+}
+
+@Test func boardKeepsStoppedServicesAndTheirStarts() throws {
+    let b = try #require(
+        StopBoard.parse(
+            Data(
+                #"""
+                {"available": true, "board": [
+                  {"svc": "D1", "etaS": null, "quality": "ended", "running": false, "resumesAt": "2026-08-27T23:15:00.000Z"}],
+                 "starts": {"heading": "Service starts", "words": [
+                  {"from": "2026-08-27T15:50:00.000Z", "title": "1 service finished for today", "days": [{"label": "Tomorrow", "until": null}]}]}}
+                """#.utf8)))
+    #expect(b.rows.map(\.running) == [false])
+    #expect(b.starts?.words.first?.days.first?.label == "Tomorrow")
 }
 
 @Test func geoJsonForTheMap() throws {

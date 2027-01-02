@@ -566,6 +566,7 @@ window.TERMINUS_ZH = {
   'Seats': '有座位',
   'Busy': '有点挤',
   'Packed': '很挤',
+  'No live data': '没有实时数据',
   'No live times': '暂无实时时间',
   'No time yet': '暂无时间',
   'then {0} min': '之后 {0} 分钟',

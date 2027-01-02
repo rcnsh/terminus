@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { NINE, PROFILE, drawn, fakePlace, fixAt, openApp, setNow, visit } from './_app.mjs';
+import { NINE, PROFILE, drawn, fakePlace, fixAt, minutes, openApp, setNow, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang } from './_web.mjs';
 
@@ -526,6 +526,60 @@ test('a service chosen with a stop open leaves its summary, and the arrivals one
   close();
 });
 
+for (const [when, available, quality, said] of [
+  ['its live data was read', true, 'ended', 'Stopped for today'],
+  ['the feed is down', false, 'unknown', 'No live times'],
+  ['only its own feed is down', true, 'unknown', 'No live times'],
+])
+  test(`a stopped service chosen on the map, folded, when ${when}: ${said}`, async (t) => {
+    const d2 = { svc: 'D2', etaS: null, quality, running: false, stopped: 'ended', resumesAt: null, towards: ['COM 3'], later: [] };
+    const starts = { heading: 'Service starts', words: [] };
+    t.mock.property(ANSWERS, '/api/arrivals', { available, starts, board: [d2, ...BOARD.board.slice(1)] });
+    const { map, close } = await openMap();
+    t.after(close);
+    await tapStop(map);
+    for (let i = 0; i < 5; i++) await drawn();
+    unfold().click();
+    await drawn();
+    pill().click();
+    await drawn();
+    assert.equal(words(unfold()), `D2COM 3 · ${said}Show arrivals`);
+  });
+
+test('a stop’s sheet counts every service, lists one whose start has passed, marks the one chosen, and closes its list at the next stop', async (t) => {
+  const stopped = { etaS: null, quality: 'ended', running: false, stopped: 'ended', towards: ['COM 3'], later: [] };
+  const late = { ...stopped, svc: 'D2', resumesAt: new Date(NINE + minutes(60)).toISOString() };
+  const due = { ...stopped, svc: 'R1', resumesAt: new Date(NINE - 1_000).toISOString() };
+  const from = new Date(NINE - minutes(5)).toISOString();
+  const starts = { heading: 'Service starts', words: [{ from, title: '1 service starts later', days: [{ label: 'Today', until: null }] }] };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board: [...BOARD.board.slice(1), due, late] });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /All 4 services$/);
+  unfold().click();
+  await drawn();
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 3);
+  const more = () => document.querySelector('.sheet-board .st-more');
+  more().click();
+  await drawn();
+  const row = () => document.querySelector('.sheet-board .st-row');
+  assert.equal(row().getAttribute('aria-pressed'), 'false');
+  row().click();
+  await drawn();
+  if (!more()) unfold().click();
+  await drawn();
+  if (!row()) more().click();
+  await drawn();
+  assert.equal(row().getAttribute('aria-pressed'), 'true');
+  await tapStop(map, UTOWN);
+  for (let i = 0; i < 5; i++) await drawn();
+  if (!more()) unfold().click();
+  await drawn();
+  assert.equal(more().getAttribute('aria-expanded'), 'false');
+});
+
 for (const [lang, short, offline, failed] of [
   ['en', "Couldn't update", 'Live times need a connection.', "Couldn't load the times. Trying again."],
   ['zh', '无法更新', '实时时间需要联网。', '无法加载时间，正在重试。'],
@@ -567,6 +621,119 @@ for (const [lang, short, offline, failed] of [
     }
     close();
   });
+
+test('with no connection, a stop’s open list keeps when its closed services start, and their chips go', async (t) => {
+  t.after(() => delete navigator.onLine);
+  const until = new Date(NINE + minutes(60)).toISOString();
+  const off = [{ from: new Date(NINE + 20_000).toISOString(), until }];
+  const days = [{ label: 'Later today', until: null }];
+  const starts = { heading: 'Service starts', words: [{ from: new Date(NINE).toISOString(), title: '1 service starts later', days }] };
+  const board = BOARD.board.map((r, i) => ({ ...r, running: true, offHours: i === 1 ? off : [] }));
+  t.mock.property(PGP, 'services', ['D2', 'A1']);
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  const works = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (path) => {
+    if (!path.startsWith('/api/arrivals')) return works(path);
+    asked.push(path);
+    throw new TypeError('Failed to fetch');
+  };
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  for (let n = 0; n < 3; n++) {
+    await pass(15_000);
+    for (let i = 0; i < 5; i++) await drawn();
+  }
+  assert.equal(asked.length, 3, 'asked as often as before');
+  unfold().click();
+  await drawn();
+  document.querySelector('.sheet-board .st-more').click();
+  await drawn();
+  const all = (selector) => [...document.querySelectorAll(selector)].map(words);
+  assert.deepEqual(all('.sheet-note .hint'), ['Live times need a connection.']);
+  assert.deepEqual(all('.sheet-note .svc-tag'), ['D2']);
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1']);
+  assert.match(all('.sheet-board .st-time')[0], /10:00/);
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+
+  let reply;
+  globalThis.fetch = (path) => (path.startsWith('/api/arrivals') ? new Promise((_, fail) => (reply = fail)) : works(path));
+  setNow(NINE + minutes(2));
+  await pass(15_000);
+  assert.ok(reply, 'the next try is out');
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1'], 'still listed and open');
+  reply(new TypeError('Failed to fetch'));
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1']);
+  await tapStop(map, UTOWN);
+  for (let i = 0; i < 5; i++) await drawn();
+  reply(new TypeError('Failed to fetch'));
+  for (let i = 0; i < 5; i++) await drawn();
+  if (unfold().getAttribute('aria-expanded') === 'false') unfold().click();
+  await drawn();
+  assert.equal(document.querySelector('.map-sheet h2').textContent, 'University Town');
+  assert.deepEqual([all('.sheet-note .hint'), all('.sheet-board')], [['Live times need a connection.'], []], 'never the last stop’s');
+});
+
+test('with the feed down and no service stopped, a stop’s sheet says so and offers its services, with no rows', async (t) => {
+  const board = BOARD.board.map((r) => ({ ...r, etaS: null, quality: 'unknown', running: true, offHours: [] }));
+  const starts = { heading: 'Service starts', words: [{ from: new Date(NINE).toISOString(), title: '', days: [] }] };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: false, starts, board });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  unfold().click();
+  await drawn();
+  const all = (selector) => [...document.querySelectorAll(selector)].map(words);
+  assert.deepEqual([all('.sheet-note .hint'), all('.sheet-note .svc-tag')], [['No times right now'], ['D2']]);
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+});
+
+test('with no connection, the folded line of a stopped service follows the day, its start and its next closing', async (t) => {
+  t.after(() => delete navigator.onLine);
+  const at = (hours, mins) => NINE + minutes((hours - 9) * 60 + mins);
+  const iso = (hours, mins) => new Date(at(hours, mins)).toISOString();
+  const offHours = [
+    { from: iso(23, 0), until: iso(31, 15) },
+    { from: iso(47, 0), until: iso(55, 15) },
+  ];
+  const ended = { etaS: null, quality: 'ended', running: false, stopped: 'ended', towards: ['COM 3'], later: [] };
+  const d2 = { ...ended, svc: 'D2', resumesAt: offHours[0].until, offHours };
+  const starts = { heading: 'Service starts', words: [] };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board: [d2] });
+  setNow(at(23, 50));
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  unfold().click();
+  await drawn();
+  pill().click();
+  await drawn();
+  const line = () => words(unfold()).replace('Show arrivals', '');
+  assert.equal(line(), 'D2COM 3 · Stopped for today');
+  const works = globalThis.fetch;
+  globalThis.fetch = async (path) => {
+    if (path.startsWith('/api/arrivals')) throw new TypeError('Failed to fetch');
+    return works(path);
+  };
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  for (const [hours, mins, said] of [
+    [23, 55, 'D2COM 3 · Stopped for today'],
+    [24, 11, 'D2COM 3 · Not running yet'],
+    [31, 16, "D2Couldn't update"],
+    [47, 1, 'D2COM 3 · No live times'],
+  ]) {
+    setNow(at(hours, mins));
+    await pass(15_000);
+    for (let i = 0; i < 5; i++) await drawn();
+    assert.equal(line(), said, `${hours}:${mins}`);
+  }
+});
 
 test('an answer that fails or comes after another stop was opened says nothing about that one', async (t) => {
   t.mock.property(ANSWERS, '/api/arrivals', BOARD);
