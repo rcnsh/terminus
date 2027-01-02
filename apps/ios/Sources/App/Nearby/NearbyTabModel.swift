@@ -26,6 +26,13 @@ final class NearbyTabModel {
         }
     }
 
+    static var oldS: TimeInterval { 2 * AppModel.pollS }
+
+    func counted(_ stops: [NearbyStop], _ now: Date) -> [NearbyStop] {
+        let got = fetchedAt?.addingTimeInterval(ServerClock.skew)
+        return stops.map { $0.aged(got: got, now: now, old: Self.oldS) }
+    }
+
     private var asks = 0
     private var newestShown = 0
 

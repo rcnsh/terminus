@@ -9,7 +9,12 @@ struct NearbyList: View {
             if stops.isEmpty {
                 Text(L("Nothing yet")).foregroundStyle(Color.muted)
             }
-            Turning(starts: stops.map(\.starts)) { now in signs(stops, now) }
+            Turning(starts: stops.map(\.starts)) { _ in
+                TimelineView(.periodic(from: .now, by: 5)) { _ in
+                    let now = ServerClock.now
+                    signs(model.counted(stops, now), now)
+                }
+            }
         } else if model.loading || model.error == nil {
             VStack(spacing: 12) {
                 ForEach(0..<2, id: \.self) { i in StopSignSkeleton(seed: i) }

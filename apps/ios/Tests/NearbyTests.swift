@@ -350,6 +350,20 @@ private let noon = row(
     #expect(aged.etaText == L("~%@ min", "1"))
 }
 
+@MainActor @Test func nearbyCountsDownOnceTwoRefreshesAreMissed() throws {
+    let json =
+        #"{"stop":{"code":"YIH","name":"YIH"},"board":[{"svc":"D2","etaS":60,"quality":"live"},{"svc":"K","etaS":null,"quality":"scheduled"}]}"#
+    let stop = try JSONDecoder().decode(NearbyStop.self, from: Data(json.utf8))
+    func at(_ s: TimeInterval) -> [String] {
+        stop.aged(got: fetched, now: fetched.addingTimeInterval(s), old: NearbyTabModel.oldS).board.map {
+            "\($0.svc) \($0.etaS ?? -1) \($0.quality)"
+        }
+    }
+    #expect(at(60) == ["D2 60 live", "K -1 scheduled"])
+    #expect(at(61) == ["D2 0 stale", "K -1 unknown"])
+    #expect(at(121) == ["D2 -1 unknown", "K -1 unknown"])
+}
+
 @Test func theRoadLineSaysArrivingOnlyForALiveBus() {
     #expect(RoadLine.words(stop: "COM3", left: 20, live: true) == L("arriving at %@", "COM3"))
     #expect(RoadLine.words(stop: "COM3", left: 20, live: false) == L("reaches %@ in about %@ min", "COM3", "1"))

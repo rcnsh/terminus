@@ -63,6 +63,25 @@ struct NearbyAccessibilityTests {
         #expect(rows.first?.label.contains("Tomorrow") == true)
     }
 
+    @Test func withNoAnswerSinceTheTimesCountDownAndThenThereAreNone() throws {
+        func said(_ age: TimeInterval) throws -> [String] {
+            let rows = tree(NearbyList(stops: stops, got: ServerClock.now.addingTimeInterval(-age)), width: 336)
+            return rows.map(\.label).filter { $0.hasPrefix("Bus D2, ") }
+        }
+        #expect(try said(20) == ["Bus D2, via PGP, 2 minutes, live, then 14 minutes, then about 26 minutes"])
+        #expect(try said(70) == ["Bus D2, via PGP, about 1 minute, then about 13 minutes, then about 25 minutes"])
+        #expect(try said(4 * 60 + 5) == ["Bus D2, via PGP, about 10 minutes, then about 22 minutes"])
+        #expect(try said(3_600) == ["Bus D2, via PGP, No live times"])
+        let got = parseISODate("2026-08-27T15:50:00Z")!
+        let stopped = BoardRow(svc: "D1", etaS: nil, quality: "ended", runs: false, resumesAt: "2026-08-27T23:15:00.000Z")
+        func at(_ iso: String) -> [String] {
+            let row = stopped.aged(got: got, now: parseISODate(iso)!)
+            return [row.running ? "running" : "stopped", row.quality]
+        }
+        #expect(at("2026-08-27T23:14:00Z") == ["stopped", "ended"])
+        #expect(at("2026-08-27T23:15:00Z") == ["running", "unknown"], "its first bus is due and nothing says where")
+    }
+
     @Test func aStopsCardOffersEveryServiceWhenSomeHaveNoTimeAndTheRestHaveStopped() throws {
         let stop = MapStop(code: "YIH", name: "YIH", lat: 1.2988, lon: 103.7745, services: ["D1", "K", "R1"])
         let map = MapModel()

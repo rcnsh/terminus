@@ -97,6 +97,7 @@ final class AppModel {
     var showNearby = false
     var nearby: [NearbyStop]?
     var nearHome: NearHome?
+    private(set) var nearbyAt: Date?
     var loading = false
     var places: [Place] = []
     var destinations: [Destination] = []
@@ -1621,6 +1622,7 @@ final class AppModel {
                 guard gen == session else { return .skipped }
                 nearby = n.stops
                 nearHome = n.home
+                nearbyAt = ServerClock.now
             } else if mine.target != .plan {
                 let card = CardOrder.next()
                 last = (mine.target, card)

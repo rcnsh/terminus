@@ -282,6 +282,12 @@ class WiringTest {
     }
 
     @Test
+    fun nearbyCountsItsTimesFromWhenTheyCame() {
+        assertTrue("state.nearbyLoading, act, chosen, state.nearbyFetchedAt)\n" in source("ui/NearbyScreen"))
+        assertTrue("    val stops = counted(answered, answeredAt)\n" in source("ui/NearbyList"))
+    }
+
+    @Test
     fun aLinePageScrollsToItsMessageOrYourStop() {
         val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
         assertTrue("val aim = LineAim.of(line?.hasStopped, failure)\n" in page)

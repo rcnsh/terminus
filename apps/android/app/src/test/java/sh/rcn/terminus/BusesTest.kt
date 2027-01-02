@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.ui.NEARBY_OLD_MS
 import sh.rcn.terminus.ui.roadWords
 
 class BusesTest {
@@ -122,6 +123,16 @@ class BusesTest {
         )
         assertEquals(listOf(660, "scheduled", 0), k(600).let { listOf(it.etaS, it.quality, it.later.size) })
         assertEquals(listOf(null, "unknown", null), k(1_300).let { listOf(it.etaS, it.quality, BusTimes.thenText(it)) })
+    }
+
+    @Test
+    fun nearbyCountsDownOnceTwoRefreshesAreMissed() {
+        val got = 1_000_000L
+        val stop = NearbyStop("YIH", "YIH", 60, true, listOf(BoardRow("D2", 60, "live", eta = "1 min"), BoardRow("K", null, "scheduled")))
+        fun at(s: Int) = stop.aged(got, got + s * 1_000, NEARBY_OLD_MS).board.map { it.etaS to it.quality }
+        assertEquals(listOf(60 to "live", null to "scheduled"), at(60))
+        assertEquals(listOf(0 to "stale", null to "unknown"), at(61))
+        assertEquals(listOf(null to "unknown", null to "unknown"), at(121))
     }
 
     @Test

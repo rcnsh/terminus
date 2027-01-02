@@ -381,6 +381,7 @@ struct NearHomeLabel: View {
 struct NearbyList: View {
     let stops: [NearbyStop]?
     var home: NearHome?
+    var got: Date?
     @State private var rowWidth: CGFloat? = nil
     @Environment(\.fixedNow) private var fixedNow
 
@@ -388,7 +389,16 @@ struct NearbyList: View {
         VStack(alignment: .leading, spacing: 8) {
             if let all = stops {
                 if let home { NearHomeLabel(home: home) }
-                Turning(starts: all.map(\.starts), fixed: fixedNow) { now in signs(all, now) }
+                Turning(starts: all.map(\.starts), fixed: fixedNow) { now in
+                    if let got, fixedNow == nil {
+                        TimelineView(.periodic(from: .now, by: 5)) { _ in
+                            let now = ServerClock.now
+                            signs(all.map { $0.aged(got: got, now: now) }, now)
+                        }
+                    } else {
+                        signs(all, now)
+                    }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(0..<2, id: \.self) { k in

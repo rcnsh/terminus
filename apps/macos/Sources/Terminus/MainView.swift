@@ -70,7 +70,8 @@ struct Main: View {
 
             ZStack(alignment: .top) {
                 if model.showNearby {
-                    NearbyList(stops: model.nearby, home: model.nearHome).transition(.opacity.combined(with: .offset(y: 6)))
+                    NearbyList(stops: model.nearby, home: model.nearHome, got: model.nearbyAt).transition(
+                        .opacity.combined(with: .offset(y: 6)))
                 } else if model.target == .plan, let p = model.offlinePick(at: model.clock) {
                     OfflineDetail(pick: p).transition(.opacity.combined(with: .offset(y: 6)))
                 } else {

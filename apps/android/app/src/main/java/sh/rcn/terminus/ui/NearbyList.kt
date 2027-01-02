@@ -21,7 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,13 +51,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NearHome
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.SplitBoard
 import sh.rcn.terminus.Spoken
+import sh.rcn.terminus.aged
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.splitBoard
 
@@ -69,11 +74,19 @@ internal class NearbyActions(
 )
 
 @Composable
-internal fun NearbyList(stops: List<NearbyStop>?, home: NearHome?, loading: Boolean, act: NearbyActions, chosen: String?) {
-    if (stops == null) {
+internal fun NearbyList(
+    answered: List<NearbyStop>?,
+    home: NearHome?,
+    loading: Boolean,
+    act: NearbyActions,
+    chosen: String?,
+    answeredAt: Long? = null,
+) {
+    if (answered == null) {
         if (loading) NearbySkeleton() else Text(stringResource(R.string.nothing_yet))
         return
     }
+    val stops = counted(answered, answeredAt)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         home?.let { NearHomeLabel(it) }
         BoxWithConstraints {
@@ -87,6 +100,21 @@ internal fun NearbyList(stops: List<NearbyStop>?, home: NearHome?, loading: Bool
         EstimateFoot(stops.flatMap { s -> s.board.filter { it.running }.flatMap(NearbyText::cells) })
     }
 }
+
+@Composable
+private fun counted(stops: List<NearbyStop>, answeredAt: Long?): List<NearbyStop> {
+    if (answeredAt == null) return stops
+    val age by
+        produceState(System.currentTimeMillis() - answeredAt, answeredAt) {
+            while (true) {
+                value = System.currentTimeMillis() - answeredAt
+                delay(5_000)
+            }
+        }
+    return remember(stops, age) { ServerClock.now().let { now -> stops.map { it.aged(now - age, now, NEARBY_OLD_MS) } } }
+}
+
+internal const val NEARBY_OLD_MS = 2 * POLL_MS
 
 @Composable
 private fun NearHomeLabel(home: NearHome) {

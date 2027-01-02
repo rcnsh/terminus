@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, PROFILE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
+import {
+  $,
+  CARD,
+  DAY,
+  NINE,
+  PROFILE,
+  drawn,
+  everyFiveSeconds,
+  everyHalfMinute,
+  fakePlace,
+  fixAt,
+  minutes,
+  openApp,
+  setNow,
+} from './_app.mjs';
 import { CAMPUS } from './_campus.mjs';
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
@@ -524,6 +538,39 @@ test('allowed after all, in the browser’s own settings: the next refresh bring
   await app.nearby()[0].answer(stopNamed('PGP'));
   assert.match(signs().join(), /PGP/);
   assert.doesNotMatch(text(), /Continue/);
+});
+
+test('with no answer since, Nearby counts its times down, marks them as guesses and then has none', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  const bus = (etaS, quality) => ({ etaS, eta: `${etaS / 60} min`, quality });
+  const row = (svc, more) => ({ svc, dest: 'to PGP', destPlace: 'PGP', towards: ['PGP'], running: true, later: [], ...more });
+  const board = [
+    row('D2', { ...bus(60, 'live'), later: [bus(240, 'live')] }),
+    row('A1', bus(120, 'live')),
+    row('K', { etaS: null, quality: 'scheduled' }),
+  ];
+  await startPolls(app);
+  await app.nearby()[0].answer({ origin: { kind: 'here' }, stops: [{ stop: { code: 'YIH', name: 'YIH' }, available: true, board }] });
+  const said = () =>
+    [...document.querySelectorAll('#tab-buses .nearby-row .sr-only')].map((x) => x.textContent.replace(/^Bus (\w+), to PGP, /, '$1: '));
+  const shown = () => [...document.querySelectorAll('#tab-buses .nearby-row .nb-time.pick')].map((x) => x.textContent);
+  const at = async (s) => {
+    setNow(NINE + s * 1_000);
+    await everyFiveSeconds();
+    await drawn();
+    return said();
+  };
+  const fresh = ['D2: 1 minute, live, then 4 minutes', 'A1: 2 minutes, live', 'K: No time yet'];
+  assert.deepEqual(await at(0), fresh);
+  assert.deepEqual(await at(55), fresh, 'a minute is two refreshes');
+  assert.deepEqual(await at(65), ['D2: about 1 minute, then about 3 minutes', 'A1: about 1 minute', 'K: No live times']);
+  assert.deepEqual(shown(), ['~1 min', '~1 min']);
+  assert.match(text(), /~ is an estimate, not a live time/);
+  assert.deepEqual(await at(190), ['D2: about 1 minute', 'A1: No live times', 'K: No live times']);
+  await everyHalfMinute();
+  await pass(1_500);
+  await app.nearby().at(-1).fails();
+  assert.deepEqual(signs(), [], 'the boards go after two minutes');
 });
 
 test('a poll waits for the fix, sends one request, and says nothing about the place', async () => {

@@ -78,7 +78,7 @@ internal fun NearbyBoards(state: UiState, vm: MainViewModel, location: LocationA
             Modifier.padding(bottom = 12.dp),
         )
     if (state.nearby?.isEmpty() == true) Text(stringResource(R.string.no_stops_near), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    else NearbyList(state.nearby, state.nearHome, state.nearbyLoading, act, chosen)
+    else NearbyList(state.nearby, state.nearHome, state.nearbyLoading, act, chosen, state.nearbyFetchedAt)
     val footer =
         listOfNotNull(
                 state.nearbyError,

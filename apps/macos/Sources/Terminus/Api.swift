@@ -421,7 +421,7 @@ func isNewer(_ latest: String, than current: String) -> Bool {
 
 struct BoardRow: Decodable, Hashable, StoppableRow {
     let svc: String
-    let etaS: Int?
+    var etaS: Int?
     var quality: String
     var color: String? = nil
     var paid: Bool? = nil
@@ -496,6 +496,39 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? true
         board = c.lenientList(BoardRow.self, forKey: .board) ?? []
         starts = try? c.decodeIfPresent(Starts.self, forKey: .starts)
+    }
+}
+
+extension BoardRow {
+    static let oldS: TimeInterval = 60
+
+    func aged(got: Date, now: Date) -> BoardRow {
+        let age = now.timeIntervalSince(got)
+        guard age > Self.oldS, running || resumes.map({ $0 <= now }) == true else { return self }
+        func then(_ etaS: Int?, _ quality: String) -> Later? {
+            guard let left = etaS.map({ $0 - Int(age) }), left > -60 else { return nil }
+            let words = L("%@ min", "\(max(1, (left + 30) / 60))")
+            return Later(etaS: max(0, left), quality: quality == "live" ? "stale" : quality, eta: words)
+        }
+        var old = self
+        old.running = true
+        let first = then(etaS, quality)
+        var rest = (later ?? []).compactMap { then($0.etaS, $0.quality) }.filter { $0.etaS != 0 }
+        let next = first ?? (rest.isEmpty ? nil : rest.removeFirst())
+        old.etaS = next?.etaS
+        old.eta = next?.eta
+        old.quality = next?.quality ?? "unknown"
+        old.later = rest
+        if first == nil { old.ends = nil }
+        return old
+    }
+}
+
+extension NearbyStop {
+    func aged(got: Date, now: Date) -> NearbyStop {
+        var s = self
+        s.board = board.map { $0.aged(got: got, now: now) }
+        return s
     }
 }
 
