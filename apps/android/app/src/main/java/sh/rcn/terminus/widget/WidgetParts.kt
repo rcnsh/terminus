@@ -106,13 +106,13 @@ internal fun badgeText(svc: String, paid: Boolean): String = if (paid) "$svc $" 
 @Composable
 internal fun PillText(text: String, color: ColorProvider, inks: Inks) {
     Box(GlanceModifier.cornerRadius(10.dp).background(inks.chip).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(text, style = TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(text, style = TextStyle(color = color, fontSize = PILL_SP.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }
 
-@Composable
-internal fun PillOf(pill: Pill, inks: Inks) =
-    PillText(if (pill.good) "● ${pill.text}" else pill.text, if (pill.good) inks.good else inks.muted, inks)
+@Composable internal fun PillOf(pill: Pill, inks: Inks) = PillText(pillWords(pill), if (pill.good) inks.good else inks.muted, inks)
+
+internal fun pillWords(pill: Pill): String = if (pill.good) "● ${pill.text}" else pill.text
 
 @Composable
 internal fun Small(
@@ -129,17 +129,6 @@ internal fun Small(
         maxLines = lines,
         modifier = modifier,
     )
-}
-
-@Composable
-internal fun SubLine(face: Face, inks: Inks) {
-    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        face.sub?.let { Small(it, inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight()) }
-        face.pill?.let {
-            if (face.sub != null) Spacer(GlanceModifier.width(6.dp))
-            PillOf(it, inks)
-        }
-    }
 }
 
 @Composable

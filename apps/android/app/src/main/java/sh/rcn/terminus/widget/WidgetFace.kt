@@ -31,7 +31,13 @@ internal data class Face(
     val tile: Tile? = null,
     val journey: Journey? = null,
     val placeholder: Boolean = false,
+    val notes: List<String> = emptyList(),
+    val isUpdating: Boolean = false,
+    val headSaysIt: Boolean = false,
 ) {
+    val isNoted: Boolean
+        get() = notes.isNotEmpty() && !headSaysIt
+
     val big: String?
         get() = accent?.takeIf { it.isNotEmpty() && headline.contains(it) }
 
@@ -55,7 +61,8 @@ internal data class Face(
             val problem = error?.let { if (it == UPDATING) L.s(R.string.updating) else it }
             if (offline != null) {
                 val lines = OfflineDay.lines(offline, clock)
-                return Face(L.s(R.string.offline) + " · " + lines.head, lines.big, sub = lines.how)
+                val said = L.s(R.string.offline)
+                return Face("$said · ${lines.head}", lines.big, sub = lines.how, notes = listOf(said), headSaysIt = true)
             }
             val onTimetable = mode == Mode.Timetable
             if (answer == null) {
@@ -74,72 +81,76 @@ internal data class Face(
             val riding = card?.phase == "riding"
             val ride = card?.ride?.takeIf { riding && !old }
             val journey = card?.journey
-            val aged =
+            val notes =
                 when {
-                    problem == null -> L.s(R.string.old_times)
-                    error == UPDATING -> problem
-                    else -> "$problem · ${L.s(R.string.a11y_old)}"
+                    error == UPDATING -> listOfNotNull(problem)
+                    standing.refreshFailed -> failedNotes(problem ?: L.s(R.string.couldnt_load))
+                    old -> oldNotes(answer.asOfMs?.let(clock))
+                    else -> emptyList()
                 }
-            return when {
-                answer.arrived || answer.mode == "rest" || answer.isFree -> {
-                    val next = card?.upcoming
-                    Face(
-                        heading = answer.phaseText ?: card?.heading.takeIf { card?.choose != null },
-                        headline = answer.label,
-                        sub = problem ?: answer.detail.takeIf { next == null && it.isNotEmpty() },
-                        tile = next?.let { Tile(it.whenText, it.title, it.where.ifEmpty { null }) },
-                    )
+            val face =
+                when {
+                    answer.arrived || answer.mode == "rest" || answer.isFree -> {
+                        val next = card?.upcoming
+                        Face(
+                            heading = answer.phaseText ?: card?.heading.takeIf { card?.choose != null },
+                            headline = answer.label,
+                            dim = old,
+                            sub = answer.detail.takeIf { next == null && it.isNotEmpty() },
+                            tile = next?.let { Tile(it.whenText, it.title, it.where.ifEmpty { null }) },
+                        )
+                    }
+                    ride != null -> {
+                        val arrive = clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it }
+                        val color = ride.color
+                        Face(
+                            heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },
+                            headline = L.s(R.string.off_at_time, ride.stops.last(), arrive),
+                            accent = arrive,
+                            sub = answer.timingText,
+                            leg = Leg(ride.svc, color, false, ride.nextText(now)),
+                            road =
+                                Road(
+                                    stop = true,
+                                    bus = RoadBus(color, 1f - ride.progress(now), live = !standing.unconfirmed),
+                                    shuttle = false,
+                                ),
+                        )
+                    }
+                    journey != null && !old -> trip(answer, journey, standing.live(journey), now)
+                    answer.isClassPlan ->
+                        Face(
+                            heading =
+                                listOfNotNull(
+                                        answer.phaseText,
+                                        answer.destLabel,
+                                        answer.classAtMs?.let { L.s(answer.startsRes, clock(it)) },
+                                    )
+                                    .joinToString(" · "),
+                            headline = answer.leaveHeadline(now).orEmpty(),
+                            late = answer.leaveLate && !old,
+                            dim = old,
+                            sub = answer.catchLine.takeIf { !old },
+                        )
+                    riding && old ->
+                        Face(
+                            heading = card?.heading,
+                            headline = answer.title,
+                            dim = true,
+                        )
+                    else ->
+                        Face(
+                            heading = listOfNotNull(answer.phaseText, card?.heading).joinToString(" · ").ifEmpty { null },
+                            headline = answer.title,
+                            dim = old,
+                            sub = answer.detail.takeIf { !old },
+                            leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
+                        )
                 }
-                ride != null -> {
-                    val arrive = clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it }
-                    val color = ride.color
-                    Face(
-                        heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },
-                        headline = L.s(R.string.off_at_time, ride.stops.last(), arrive),
-                        accent = arrive,
-                        sub = problem ?: answer.timingText,
-                        leg = Leg(ride.svc, color, false, ride.nextText(now)),
-                        road =
-                            Road(stop = true, bus = RoadBus(color, 1f - ride.progress(now), live = !standing.unconfirmed), shuttle = false),
-                    )
-                }
-                journey != null && !old -> trip(answer, journey, problem, standing.live(journey), now, clock)
-                answer.isClassPlan ->
-                    Face(
-                        heading =
-                            listOfNotNull(answer.phaseText, answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, clock(it)) })
-                                .joinToString(" · "),
-                        headline = answer.leaveHeadline(now).orEmpty(),
-                        late = answer.leaveLate && !old,
-                        dim = old,
-                        sub = if (old) aged else problem ?: answer.catchLine,
-                    )
-                riding && old ->
-                    Face(
-                        heading = card?.heading,
-                        headline = answer.title,
-                        dim = true,
-                        sub = aged,
-                    )
-                else ->
-                    Face(
-                        heading = listOfNotNull(answer.phaseText, card?.heading).joinToString(" · ").ifEmpty { null },
-                        headline = answer.title,
-                        dim = old,
-                        sub = if (old) aged else problem ?: answer.detail,
-                        leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
-                    )
-            }
+            return face.copy(notes = notes, isUpdating = error == UPDATING)
         }
 
-        private fun trip(
-            answer: NextAnswer,
-            journey: Journey,
-            problem: String?,
-            live: Boolean,
-            now: Long,
-            clock: (Long) -> String,
-        ): Face {
+        private fun trip(answer: NextAnswer, journey: Journey, live: Boolean, now: Long): Face {
             val bus = journey.bus
             val headline = answer.leaveHeadline(now) ?: JourneyText.leaveNow(answer)
             val leg =
@@ -159,7 +170,7 @@ internal data class Face(
                 headline = headline,
                 accent = journey.leave?.takeIf { headline.contains(it) },
                 late = answer.leaveLate,
-                sub = problem ?: journey.text.arrive,
+                sub = journey.text.arrive,
                 pill =
                     when {
                         bus == null -> null

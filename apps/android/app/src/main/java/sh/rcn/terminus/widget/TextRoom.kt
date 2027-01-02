@@ -25,6 +25,8 @@ internal class TextRoom(val dp: (sp: Float) -> Float, val wide: (text: String, s
     fun <T> fit(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> =
         firstThatHolds(forms, readable(smallest), holds) ?: (forms.last() to largest { holds(forms.last(), it) })
 
+    fun <T> fitWhole(forms: List<T>, holds: (T, Float) -> Boolean): Pair<T, Float>? = firstThatHolds(forms, readable(KEEP_WORDS), holds)
+
     fun <T> fitNoted(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> {
         val barest = forms.takeLast(2).maxOf { form -> largest { holds(form, it) } }
         return firstThatHolds(forms, minOf(readable(smallest), barest), holds) ?: (forms.last() to barest)
@@ -104,7 +106,7 @@ internal fun TextRoom.timeRowHolds(ctx: Context, b: StopBus, k: Float, width: Fl
     return holds(timeText(ctx, b), TIME_SP * k, width - badge - BADGE_GAP_DP, bold = true)
 }
 
-private fun TextRoom.holdsRow(row: List<Line>, k: Float, width: Float): Boolean =
+internal fun TextRoom.holdsRow(row: List<Line>, k: Float, width: Float): Boolean =
     row.any { it.canCut } || row.map { wide(it.text, it.sp * k, it.bold) }.sum() + 1f <= width
 
 private fun noted(words: String?, note: Line): List<Line> = listOfNotNull(words?.let { Line("$it · ", SMALL_SP) }, note.copy(sp = SMALL_SP))
