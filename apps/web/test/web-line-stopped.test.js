@@ -44,7 +44,7 @@ async function page(reply, lang = 'en') {
   return {
     went,
     note: text('.bt-stopped-note'),
-    stop: $('#tab-buses .bt-yours .bt-big').textContent,
+    stop: $('#tab-buses .bt-yours')?.querySelector('.bt-big').textContent ?? null,
     summary: $('#tab-buses .bt-summary')?.textContent ?? null,
     unplaced: $('#tab-buses .bt-note')?.textContent ?? null,
   };
@@ -84,6 +84,28 @@ const LAST = { code: 'YIH', index: 1, row: row('live', { etaS: 240, eta: '4 min'
 test('a closed service with a bus still due at the stop is not said to have stopped', async () => {
   for (const quality of ['live', 'stale'])
     assert.deepEqual(await page(line({ quality, stop: LAST })), { went: [], note: [], stop: '4 min', summary: '', unplaced: UNPLACED });
+});
+
+test('a service with a bus still out says nothing at a stop where none is due', async () => {
+  const bus = { id: 'b1', at: 0, after: 0, plate: 'PD1', crowd: null };
+  const out = {
+    running: true,
+    stopped: null,
+    resumesAt: null,
+    quality: null,
+    buses: [bus],
+    out: { ...NONE_OUT, out: 1, outText: '1 out' },
+  };
+  for (const [quality, stopped] of [
+    ['ended', 'ended'],
+    ['ended', 'noService'],
+    ['ended', 'notYet'],
+    ['unknown', 'ended'],
+  ]) {
+    const shown = await page(line({ ...out, stop: { code: 'YIH', index: 1, row: row(quality, { stopped }) } }));
+    assert.deepEqual(shown, { went: [], note: [], stop: null, summary: '1 bus running', unplaced: null });
+    assert.match($('#tab-buses .bt-stop.mine').textContent, /Your stop/);
+  }
 });
 
 test('the same in Chinese', async () => {

@@ -898,9 +898,9 @@ const BusMark = ({ between = false }) =>
 const Plate = ({ b }) => html`${b.plate && html`<span class="bt-plate">${b.plate}</span>`}<${Crowd} crowd=${b.crowd} />`;
 
 function YourTime({ r, stopped }) {
-  if (!r) return null;
+  if (!r || (r.running === false && !stopped)) return null;
   if (r.running === false)
-    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped ?? r, tick.get())[0]}</span></span>`;
+    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped, tick.get())[0]}</span></span>`;
   return html`
     <span class="bt-yours">
       <${Big} r=${r} />
