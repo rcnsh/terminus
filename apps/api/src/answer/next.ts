@@ -718,9 +718,9 @@ function homePlan(plan: Plan | undefined, stops: string[], nowMs: number): Plan 
 export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: At, nowMs: number) {
   const state = dayState(day);
   const reopened: string[] = [];
-  const left = new Set<string>();
+  const unseen = new Set<string>();
   const held = new Set<string>();
-  if (!day) return { ...state, reopened, left, held };
+  if (!day) return { ...state, reopened, unseen, held };
   const now = sgt(nowMs).minutes;
   const near = (p: { lat: number; lon: number } | null | undefined) =>
     p && lat !== null && lon !== null && haversineM(lat, lon, p.lat, p.lon) <= MAX_FIX_ACC_M + WALK.atVenueM;
@@ -752,7 +752,10 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
       continue;
     }
     if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {
-      if (lat === null || lon === null) continue;
+      if (lat === null || lon === null) {
+        if (hasStarted) unseen.add(key);
+        continue;
+      }
       const homeStops = profile.home?.stops ?? [];
       const stops = indexGraph(GRAPH).byCode;
       const target = targetStops(c.to);
@@ -762,13 +765,13 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
       } else if ((c.venue && near(venueAt(c.venue))) || codes.some((code) => near(stops.get(code)))) continue;
     }
     if (hasStarted) {
-      left.add(key);
+      unseen.add(key);
       continue;
     }
     state.done.delete(key);
     reopened.push(key);
   }
-  return { ...state, reopened, left, held };
+  return { ...state, reopened, unseen, held };
 }
 
 export function isAtClass(profile: Profile, c: TimetableClass, at: At, nowMs: number): boolean {
@@ -795,7 +798,7 @@ export function reachedNow(
 export function isStillThere(profile: Profile, day: DayRecord | null, state: ReturnType<typeof stateAt>, c: TimetableClass, nowMs: number) {
   const key = classKey(c);
   const reached = day?.trips[key];
-  if (!reached || !state.done.has(key) || state.left.has(key) || sgt(nowMs).minutes >= endOf(c)) return false;
+  if (!reached || !state.done.has(key) || state.unseen.has(key) || sgt(nowMs).minutes >= endOf(c)) return false;
   const isHome = c.home || profile.home?.stops.includes(c.to);
   const isElsewhere = (other: string) =>
     isHomeKey(other) ? !isHome : classesOn(profile, nowMs).some((x) => classKey(x) === other && x.to !== c.to);

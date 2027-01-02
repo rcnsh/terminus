@@ -128,7 +128,8 @@ test('a device with no location follows the one that is there, until the quarter
   isHere(await r.see('12:05', null, { who: r.mac }), KEY);
   isHere(await r.see('12:14', null, { who: r.mac }), KEY);
   const after = await r.see('12:15', null, { who: r.mac });
-  assert.deepEqual([after.trip, after.row(KEY).status, after.row(KEY).arrived], ['4:840:COM3', 'done', true]);
+  assert.deepEqual([after.trip, after.row(KEY).status, after.row(KEY).arrived], ['4:840:COM3', 'done', undefined]);
+  assert.equal((await r.see('12:16', UTOWN)).row(KEY).line, 'Arrived at UTown');
 });
 
 const offBy = (p, m) => ({ lat: p.lat + m / 111_320, lon: p.lon });

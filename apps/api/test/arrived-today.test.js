@@ -162,13 +162,37 @@ test('during the class it goes when the rider is seen elsewhere, and when the cl
   r.to('11:50');
   await r.next(UTOWN);
   r.to('12:30');
-  assert.deepEqual([(await r.row()).status, (await r.row()).line], ['done', LINE]);
+  assert.deepEqual([(await r.row(UTOWN)).status, (await r.row(UTOWN)).line], ['done', LINE]);
   assert.deepEqual([(await r.row(COM3)).status, (await r.row(COM3)).line], ['done', null]);
   r.to('12:59');
-  assert.equal((await r.row()).line, LINE);
+  assert.equal((await r.row(UTOWN)).line, LINE);
   r.to('13:00');
-  assert.deepEqual([(await r.row()).line, (await r.row()).arrived], [null, undefined]);
+  assert.deepEqual([(await r.row(UTOWN)).line, (await r.row(UTOWN)).arrived], [null, undefined]);
 });
+
+for (const [when, time] of [
+  ['before the start', '11:55'],
+  ['late', '12:05'],
+])
+  test(`there ${when}, then gone: the line does not come back without a location at the class`, async (t) => {
+    const r = await rider(t);
+    r.to(time);
+    await r.next(UTOWN);
+    for (const [at, query, line] of [
+      ['12:20', COM3, null],
+      ['12:25', '', null],
+      ['12:30', COM3, null],
+      ['12:35', '', null],
+      ['12:40', UTOWN, LINE],
+      ['12:45', '', null],
+    ]) {
+      r.to(at);
+      const card = await r.next(query);
+      const row = await r.row(query);
+      assert.deepEqual([row.status, row.line, row.arrived ?? false], ['done', line, line !== null], at);
+      assert.notEqual(card.card.tripId, `2026-08-27/${KEY}`, at);
+    }
+  });
 
 test('a later arrival somewhere else ends it', async (t) => {
   const r = await rider(t, [MEETING, { ...MEETING, arriveByMin: 770, endMin: 830, to: 'COM3', label: 'Lab' }]);
