@@ -23,12 +23,14 @@ import sh.rcn.terminus.widget.BarFit
 import sh.rcn.terminus.widget.BarLayout
 import sh.rcn.terminus.widget.DayLayout
 import sh.rcn.terminus.widget.Face
+import sh.rcn.terminus.widget.Leg
 import sh.rcn.terminus.widget.Line
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.RefreshAction
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.Scene
 import sh.rcn.terminus.widget.SquareLayout
+import sh.rcn.terminus.widget.TextRoom
 import sh.rcn.terminus.widget.TripLayout
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
@@ -46,6 +48,7 @@ class NextBusEveryAnswerTest {
             }
     }
 
+    private val nearly = 1.1f
     private val look = WidgetLook(Phase.entries.first(), dark = false)
     private val languages = listOf("values" to "", "values-zh" to "zh")
     private val notAnswers = setOf("day.json", "day-needs-stop.json", "nearby-home.json", "nearby-list.json", "setup.json")
@@ -260,6 +263,110 @@ class NextBusEveryAnswerTest {
             }
         }
         assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
+    }
+
+    private fun TextRoom.oldRowHolds(
+        fit: BarFit,
+        leg: Leg,
+        text: String,
+        isMarked: Boolean,
+        k: Float,
+        w: Float,
+        h: Float,
+        spare: Float = 1f,
+    ): Boolean {
+        val badge = badgeText(leg.svc!!, leg.paid)
+        val bus = if (fit.isBadgeUnder) wide(badge, 12f * k, true) + 17f else wide(badge, 16f, true) + 26f
+        val mark = if (isMarked) dp(13f * k) + 5f else 0f
+        val isLow = k <= fit.smallScale || fit.headRows * tall(fit.headSp) + tall(12f * k) <= h
+        return isLow && wide(text, 12f * k, false) + mark + bus + spare <= w - 16f - if (fit.hasButton) 40f else 0f
+    }
+
+    private fun NextAnswer.at(stop: String?): NextAnswer {
+        val journey = card!!.journey!!
+        return copy(card = card.copy(journey = journey.copy(bus = journey.bus!!.let { it.copy(stop = stop ?: it.stop) })))
+    }
+
+    @Test
+    fun anOldBarShowsItsBusTimeWhereverItFitsAndNothingElseGivesWayForIt() {
+        val wrong = mutableListOf<String>()
+        var bars = 0
+        for ((words, folder) in languages) for (is12 in listOf(false, true)) {
+            TestStrings.install(words)
+            val trips =
+                answers(folder, if (is12) twelveHour(folder) else { it -> it }).filterValues {
+                    it.card?.phase != "riding" && it.card?.journey?.bus != null
+                }
+            val faces =
+                trips.values.flatMap { trip ->
+                    listOf(null, "Opp KR MRT", "Coll of Design & Engrg")
+                        .map { trip.at(it) }
+                        .flatMap { a ->
+                            a.whenOld().flatMap { now -> listOf(null, UPDATING, L.s(R.string.offline)).map { face(a, now, it) } }
+                        }
+                }
+            for (f in faces.distinctBy { Triple(it.headline, it.leg, it.notes) }) for (font in listOf(1f, 1.3f, 1.5f, 2f)) {
+                val leg = f.leg!!
+                val room = estimatedRoom(font)
+                val floor = minOf(9.5f, room.dp(11f) * 0.9f)
+                for (w in (110..420 step 14).map { it.toFloat() }) for (h in listOf(50f, 60f, 100f)) {
+                    bars++
+                    val fit = BarFit.of(room, f, w, h, 40f)
+                    val before = BarFit.of(room, f.copy(isOldTrip = false), w, h, 40f)
+                    val at = "${f.headline}, ${leg.text}, ${f.notes}, $w x $h at $font: $fit"
+                    fun BarFit.kept() = listOf(headline, headSp, headRows, isBadgeUnder, hasButton, if (isBadgeUnder) smallScale else 1f)
+                    if (fit.kept() != before.kept()) wrong += "gave way: $at, before $before"
+                    val row = fit.small.joinToString("") { it.text }
+                    if (room.dp(11f * fit.smallScale) < floor && fit.smallScale < before.smallScale) wrong += "too small: $at"
+                    val isSaid = fit.small.any { it.text in f.notes }
+                    if (!isSaid && before.small.any { it.text in f.notes }) wrong += "lost the words of its note: $at"
+                    if (!isSaid && !fit.isMarked && "…" !in row) wrong += "no warning: $at"
+                    val texts = leg.texts.filter { it.isNotEmpty() }
+                    val shown = texts.firstOrNull { row.startsWith(it) }
+                    if (shown != null) {
+                        if (!room.oldRowHolds(fit, leg, row, fit.isMarked, fit.smallScale, w, h)) wrong += "cut: $at"
+                        val larger = (20 downTo 4).map { it / 20f }.filter { it > fit.smallScale && it < 0.8f && !fit.isBadgeUnder }
+                        val rest = row.removePrefix(shown)
+                        if (larger.any { k -> texts.any { room.oldRowHolds(fit, leg, it + rest, fit.isMarked, k, w, h, nearly) } })
+                            wrong += "smaller than it has to be: $at"
+                        continue
+                    }
+                    val scales =
+                        (20 downTo 4).map { it / 20f }.filter { room.dp(11f * it) >= floor && (!fit.isBadgeUnder || it == fit.smallScale) }
+                    val mark = if (fit.isMarked) "" else " · …"
+                    val fits = scales.any { k ->
+                        f.notes.any { room.oldRowHolds(fit, leg, "${texts.last()} · $it", false, k, w, h, nearly) } ||
+                            (!isSaid && room.oldRowHolds(fit, leg, texts.last() + mark, fit.isMarked, k, w, h, nearly))
+                    }
+                    if (fits) wrong += "left out though it fits: $at"
+                }
+            }
+        }
+        assertEquals("${wrong.size} of $bars wrong", "", wrong.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun anOldBarGivesUpFromThenTheStopThenTheTime() {
+        TestStrings.install()
+        val a = answers("") { it }.getValue("class-bus")
+        fun rows(stop: String?, widths: IntProgression, h: Float): List<String> {
+            val f = face(a.at(stop), a.card!!.staleAtMs!!)
+            return widths
+                .map { BarFit.of(estimatedRoom(1f), f, it.toFloat(), h, 40f) }
+                .map { fit -> fit.small.joinToString("") { it.text } + if (fit.isMarked) "!" else "" }
+                .distinct()
+        }
+        val old = "Times may be old"
+        val last = listOf("~09:42 · $old", "$old · 09:00", old, "~09:42!", "!")
+        assertEquals(
+            listOf("from PGP ~09:42 · $old · 09:00", "from PGP ~09:42 · $old", "PGP ~09:42 · $old") + last,
+            rows(null, 420 downTo 110, 50f),
+        )
+        val long = "Coll of Design & Engrg"
+        assertEquals(
+            listOf("from $long ~09:42 · $old", "$long ~09:42 · $old", "~09:42 · $old · 09:00") + last,
+            rows(long, 420 downTo 110, 50f),
+        )
     }
 
     private fun heard(a: NextAnswer, now: Long, error: String? = null) = spokenTrip(face(a, now, error), true, a, error, now, ::clock)

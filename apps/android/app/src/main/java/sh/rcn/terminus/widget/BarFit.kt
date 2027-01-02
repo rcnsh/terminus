@@ -43,9 +43,42 @@ internal data class BarFit(
 
         fun of(room: TextRoom, face: Face, w: Float, h: Float, button: Float): BarFit {
             val across = w - START_DP - END_DP
-            return of(room, face, across - button, h, button > 0f)
-                ?: of(room, face, across, h, hasButton = false)
-                ?: cut(room, face, across, h)
+            val fit =
+                of(room, face, across - button, h, button > 0f)
+                    ?: of(room, face, across, h, hasButton = false)
+                    ?: cut(room, face, across, h)
+            return if (face.isOldTrip) fit.withOldBus(room, face, if (fit.hasButton) across - button else across, h) else fit
+        }
+
+        private fun BarFit.withOldBus(room: TextRoom, face: Face, across: Float, h: Float): BarFit {
+            val leg = face.leg
+            if (leg?.svc == null || small.size > 1) return this
+            val badge = badgeText(leg.svc, leg.paid)
+            val words = leg.texts.filter { it.isNotEmpty() }.map { Line(it, HEAD_SP) }
+            val named = words.map { it.copy(text = "${it.text} · ") }
+            val notes = face.noteLines()
+            val noted = named.flatMap { bus -> notes.map { Row(listOf(bus, it)) } }
+            val marked =
+                when {
+                    small.any { it.text in face.notes } -> emptyList()
+                    isMarked -> words.map { Row(listOf(it), isMarked = true) }
+                    else -> named.map { Row(listOf(it) + small.map { mark -> mark.copy(sp = HEAD_SP) }) }
+                }
+            fun holds(row: Row, k: Float): Boolean {
+                val beside =
+                    if (isBadgeUnder) room.wide(badge, HEAD_SP * k, true) + SMALL_BADGE_EDGES_DP + SMALL_GAP_DP
+                    else room.wide(badge, BADGE_SP, true) + BADGE_EDGES_DP + BADGE_GAP_DP
+                val mark = if (row.isMarked) SMALL_GAP_DP + room.dp(MARK_SP * k) else 0f
+                val isLow = k <= smallScale || headRows * room.tall(headSp) + room.tall(HEAD_SP * k) <= h
+                return isLow && room.holdsRow(row.lines, k, across - beside - mark)
+            }
+            val scales = if (isBadgeUnder) listOf(smallScale) else room.scales(minOf(room.readable(KEEP_LEGIBLE), smallScale))
+            val (large, legible) = scales.partition { isBadgeUnder || it >= room.readable(KEEP_LARGE) }
+            fun first(rows: List<Row>): Pair<Row, Float>? =
+                rows.firstNotNullOfOrNull { row -> large.firstOrNull { holds(row, it) }?.let { row to it } }
+                    ?: legible.firstNotNullOfOrNull { k -> rows.firstOrNull { holds(it, k) }?.let { it to k } }
+            val (row, k) = first(noted) ?: first(marked) ?: return this
+            return copy(small = row.lines.map { it.at(k) }, smallScale = k, isMarked = row.isMarked)
         }
 
         private fun of(room: TextRoom, face: Face, across: Float, h: Float, hasButton: Boolean): BarFit? {

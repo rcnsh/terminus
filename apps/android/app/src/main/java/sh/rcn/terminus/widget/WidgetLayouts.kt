@@ -332,6 +332,7 @@ internal fun BarLayout(s: Scene, w: Float, h: Float) {
                             Spacer(GlanceModifier.width(BarFit.SMALL_GAP_DP.dp))
                         }
                     fit.small.forEach { Words(it, sky) }
+                    if (fit.isMarked && fit.small.isNotEmpty()) Spacer(GlanceModifier.width(BarFit.SMALL_GAP_DP.dp))
                     if (fit.isMarked) WarningMark(sky, textRoom().dp(BarFit.MARK_SP * fit.smallScale))
                 }
             }
