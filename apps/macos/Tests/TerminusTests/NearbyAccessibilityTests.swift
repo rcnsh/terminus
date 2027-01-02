@@ -16,11 +16,6 @@ struct NearbyAccessibilityTests {
         var text: String { label.isEmpty ? value : label }
     }
 
-    private final class Found: @unchecked Sendable {
-        var elements: [Element] = []
-        var done = false
-    }
-
     private let stops = Snapshots.nearbySample(at: parseISODate("2026-11-04T03:55:00Z")!, zh: false)
 
     @Test func oneLine() async throws {
@@ -209,43 +204,26 @@ struct NearbyAccessibilityTests {
         window.contentView = host
         window.orderFrontRegardless()
         defer { window.close() }
-        try await Task.sleep(for: .milliseconds(300))
-        let found = Found()
-        let pid = getpid()
-        Thread.detachNewThread {
-            func attr(_ e: AXUIElement, _ a: String) -> AnyObject? {
-                var v: AnyObject?
-                return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
-            }
-            func walk(_ e: AXUIElement, into elements: inout [Element]) {
-                let children = attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
-                var actions: CFArray?
-                AXUIElementCopyActionNames(e, &actions)
-                elements.append(
-                    Element(
-                        role: attr(e, kAXRoleAttribute) as? String ?? "", label: attr(e, kAXDescriptionAttribute) as? String ?? "",
-                        value: attr(e, kAXValueAttribute) as? String ?? "", children: children.count,
-                        actions: actions as? [String] ?? []))
-                for child in children { walk(child, into: &elements) }
-            }
-            let app = AXUIElementCreateApplication(pid)
-            _ = attr(app, kAXWindowsAttribute)
-            var before: [Element] = []
-            for _ in 0..<60 {
-                Thread.sleep(forTimeInterval: 0.3)
-                let windows = attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-                var now: [Element] = []
-                if let ours = windows.first(where: { attr($0, kAXTitleAttribute) as? String == "nearby-accessibility" }) {
-                    walk(ours, into: &now)
-                }
-                found.elements = now
-                if !now.isEmpty, now == before { break }
-                before = now
-            }
-            found.done = true
-        }
+        _ = OnScreen.window(window.title)
         let deadline = Date().addingTimeInterval(20)
-        while !found.done, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        return found.elements
+        var before: [Element] = []
+        while Date() < deadline {
+            try await Task.sleep(for: .milliseconds(300))
+            let now = OnScreen.window(window.title).map(elements) ?? []
+            if !now.isEmpty, now == before { return now }
+            before = now
+        }
+        return before
+    }
+
+    private func elements(_ e: AXUIElement) -> [Element] {
+        let children = OnScreen.children(e)
+        var actions: CFArray?
+        AXUIElementCopyActionNames(e, &actions)
+        func text(_ name: String) -> String { OnScreen.attribute(e, name) as? String ?? "" }
+        let own = Element(
+            role: text(kAXRoleAttribute), label: text(kAXDescriptionAttribute), value: text(kAXValueAttribute), children: children.count,
+            actions: actions as? [String] ?? [])
+        return [own] + children.flatMap(elements)
     }
 }

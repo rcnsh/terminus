@@ -589,7 +589,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         defer { window.close() }
         let sheet = try #require(window.attachedSheet)
-        await readOut()
+        readOut(window)
         try replaceOnDisk(with: tokenB)
         _ = app.currentToken()
         press(yes, in: sheet)
@@ -611,29 +611,20 @@ extension TokenStoreTests {
         let window = NSWindow(
             contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.title = "account-switch"
         await settings.load()
         window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .data, app: app, setup: settings))
         window.orderFrontRegardless()
         #expect(settings.sharesTimetable)
-        await readOut()
+        readOut(window)
         #expect(press(question, in: window))
         await until(within: 5) { window.attachedSheet != nil }
         return (app, settings, window)
     }
 
-    private func readOut() async {
-        let pid = getpid()
-        await withCheckedContinuation { read in
-            Thread.detachNewThread {
-                func children(_ e: AXUIElement, _ name: String) -> [AXUIElement] {
-                    var v: AnyObject?
-                    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v as? [AXUIElement] ?? [] : []
-                }
-                func walk(_ e: AXUIElement) { children(e, kAXChildrenAttribute).forEach(walk) }
-                children(AXUIElementCreateApplication(pid), kAXWindowsAttribute).forEach(walk)
-                read.resume()
-            }
-        }
+    @MainActor private func readOut(_ window: NSWindow) {
+        func walk(_ e: AXUIElement) { OnScreen.children(e).forEach(walk) }
+        OnScreen.window(window.title).map(walk)
     }
 
     @discardableResult
