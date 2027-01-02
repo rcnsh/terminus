@@ -4,6 +4,7 @@ struct ApiError: LocalizedError {
     let status: Int
     let message: String
     var missingPlaces: [String] = []
+    var preview: ImportPreview? = nil
     #if os(macOS)
         var retryAfter: TimeInterval? = nil
     #endif

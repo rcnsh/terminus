@@ -3,7 +3,7 @@ import XCTest
 @testable import Terminus
 
 private let save = "PUT /api/me/profile"
-private let importing = "POST /api/me/import"
+private let importing = FakeServer.applyImport
 
 @MainActor final class SetupProfileTests: XCTestCase {
     override func setUp() async throws { await FakeServer.signIn() }
@@ -138,19 +138,18 @@ private let importing = "POST /api/me/import"
     func testAClassGivenAStopKeepsItsTeachingWeeksAndTerm() async throws {
         let gym = #"{"day":2,"arriveByMin":1080,"to":"UTOWN","label":"Gym","venue":"","weeks":[1,2]}"#
         let lecture = #"{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030S Lecture","venue":"LT19"}"#
-        let profile = #"{"trips":[\#(lecture)],"manual":[\#(gym)]}"#
         let setup = await setup(on: "{}")
         FakeServer.reply(
             importing,
             .init(
                 body: #"""
-                    {"profile":\#(profile),"unresolved":[
+                    {"profile":{"trips":[\#(lecture)],"manual":[\#(gym)],"unresolved":[
                     {"module":"CS2040S","venue":"COM1-0212","day":3,"arriveByMin":840,"endMin":960,"weeks":[3,4,5]},
-                    {"module":"GEA1000","venue":"E-Hybrid_B","day":4,"arriveByMin":540,"weeks":{"start":"2026-09-01","end":"2026-09-30","weekInterval":2}}]}
+                    {"module":"GEA1000","venue":"E-Hybrid_B","day":4,"arriveByMin":540,"weeks":{"start":"2026-09-01","end":"2026-09-30","weekInterval":2}}]}}
                     """#, headers: ["etag": "\"p2\""]))
         setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
-        let imported = await setup.importTimetable()
-        XCTAssertTrue(imported)
+        await setup.importTimetable()
+        XCTAssertNotNil(setup.importer.imported)
         XCTAssertEqual(setup.importedClasses, 1)
         XCTAssertEqual(setup.unplaced.map(\.module), ["CS2040S", "GEA1000"])
         FakeServer.forget()

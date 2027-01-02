@@ -41,7 +41,7 @@ LISTED=$(grep -c . "$OUT/all.txt")
 RAN=$(cat "$OUT"/*.log | sed -n 's/.*Test run with \([0-9]*\) tests\{0,1\} in .*/\1/p' | awk '{ ran += $1 } END { print ran + 0 }')
 FAILED=$(grep -L '^0$' "$OUT"/*.status | sed -e 's/.*\///' -e 's/\.status$//' | paste -sd ' ' -)
 
-grep -h '^✘' "$OUT"/*.log || true
+grep -hE '^(✘|error: a test sent )' "$OUT"/*.log || true
 if [ -n "$FAILED" ]; then
   echo "Failed in: $FAILED. Each part's output is in apps/macos/$OUT/<part>.log"
   exit 1

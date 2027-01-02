@@ -429,6 +429,7 @@ export async function apiTagged(
     throw Object.assign(new Error(sentence(data?.error) || t("Couldn't reach terminus. Try again in a moment.")), {
       status: res.status,
       isOtherAccount: data?.otherAccount === true,
+      preview: data?.preview,
     });
   if (data === null || typeof data !== 'object') throw unreadable();
   return { data, etag: res.headers?.get('etag') ?? null, isKept: isCopy(res) };

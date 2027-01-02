@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,9 @@ import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.Clock
 import sh.rcn.terminus.Device
-import sh.rcn.terminus.ImportResult
+import sh.rcn.terminus.ImportPreview
+import sh.rcn.terminus.ImportReview
+import sh.rcn.terminus.Imported
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.Leaving
@@ -60,6 +63,7 @@ import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
+import sh.rcn.terminus.hour12
 import sh.rcn.terminus.readAccount
 
 data class Choosing(val row: Unplaced, val saving: Boolean = false, val error: String? = null)
@@ -75,10 +79,15 @@ data class AccountState(
     val busy: Boolean = false,
     val message: String? = null,
     val importing: Boolean = false,
+    val reading: Boolean = false,
+    val review: ImportReview? = null,
+    val importAway: Boolean = false,
+    val importLink: String? = null,
     val importError: String? = null,
     val importErrorSeen: Boolean = false,
-    val imported: ImportResult? = null,
+    val imported: Imported? = null,
     val sharedLink: String? = null,
+    val sharedNew: Boolean = false,
     val langChanged: Boolean = false,
     val langSaved: Int = 0,
     val needsReimport: Boolean = false,
@@ -116,13 +125,25 @@ data class AccountState(
         get() = !importing && importError == null && (imported != null || hasImport)
 
     fun importOpen(changing: Boolean): Boolean =
-        changing || importing || !hasImport || needsReimport || importError != null || sharedLink != null
+        changing || importing || review != null || !hasImport || needsReimport || importError != null || sharedLink != null
+
+    val savingImport: Boolean
+        get() = importing && !reading
+
+    val linkShown: String
+        get() = sharedLink.takeIf { sharedNew } ?: importLink ?: sharedLink ?: profile?.share.orEmpty()
+
+    val question: ImportReview?
+        get() = review.takeUnless { importAway }
+
+    val sharedWaits: Boolean
+        get() = sharedNew && !importing && review == null
 
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
 
     fun paired(generation: Int = this.generation) =
-        AccountState(generation = generation, campus = campus, sharedLink = sharedLink, setupDone = true)
+        AccountState(generation = generation, campus = campus, sharedLink = sharedLink, sharedNew = sharedNew, setupDone = true)
 }
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
@@ -176,6 +197,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                             generation = now.generation,
                             campus = _state.value.campus,
                             sharedLink = _state.value.sharedLink,
+                            sharedNew = _state.value.sharedNew,
                             setupPaused = true,
                             setupElsewhere = true,
                             setupDue = true,
@@ -271,6 +293,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun pauseSetup() {
         val current = state.value
         if (current.leaving != null || (current.newAccount == null && !store.unfinishedSetup)) return
+        cancelImport()
         saver.flush()
         _state.update { it.copy(setupPaused = true, message = null) }
         store.rememberSetup(true, state.value.setupAnswers)
@@ -343,7 +366,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (state.value.newAccount == NewAccount.Making) maker.made() else store.token != null || maker.made()
 
     private val leave =
-        SetupLeave(viewModelScope, account = { haveAccount() }, show = { from -> _state.update { it.copy(leaving = from) } })
+        SetupLeave(
+            viewModelScope,
+            account = { importSettled() && haveAccount() },
+            show = { from -> _state.update { it.copy(leaving = from) } },
+        )
 
     fun refresh() {
         val token = store.token ?: return
@@ -510,47 +537,153 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() = saver.flush()
 
+    private class ImportRun(val link: String, var asks: Boolean) {
+        var token: String? = null
+        var preview: ImportPreview? = null
+        var stale = false
+        var landed: CompletableDeferred<Boolean>? = null
+        var reading: Job? = null
+    }
+
+    private var importRun: ImportRun? = null
     private var importJob: Job? = null
 
-    fun import(share: String) {
+    fun import(share: String) = import(share, asks = false)
+
+    private fun import(share: String, asks: Boolean) {
         val link = share.trim()
-        if (link.isEmpty() || _state.value.importing) return
-        val settled = store.token.takeIf { _state.value.newAccount == null }
+        val current = _state.value
+        if (link.isEmpty() || current.importing || current.review != null) return
+        importRun
+            ?.takeIf { !asks && it.preview != null && it.link == link && it.token == store.token }
+            ?.let {
+                return applyImport(it)
+            }
+        val run = ImportRun(link, asks)
+        importRun = run
+        val settled = store.token.takeIf { current.newAccount == null }
+        saver.flush()
+        _state.update {
+            it.copy(
+                importing = true,
+                reading = true,
+                importAway = false,
+                importLink = link,
+                imported = null,
+                message = null,
+                importError = null,
+            )
+        }
+        run.reading =
+            viewModelScope.launch(account) {
+                val token = if (haveAccount()) store.token?.takeIf { it == settled || saver.owns(it) } else null
+                run.token = token ?: return@launch endImport()
+                try {
+                    saver.settled()
+                    val preview = Api(token, hour12 = hour12(getApplication())).previewImport(link)
+                    run.preview = preview
+                    run.asks = run.asks || preview.needsConfirmation
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    endImport()
+                    val message = failure(e, token) ?: return@launch
+                    return@launch _state.update { it.copy(importError = message, importErrorSeen = false) }
+                }
+                if (run.asks) _state.update { it.copy(importing = false, reading = false, review = ImportReview(run.preview!!)) }
+                else applyImport(run)
+            }
+    }
+
+    private suspend fun importSettled(): Boolean = !_state.value.savingImport || importRun?.landed?.await() != false
+
+    fun importShared() {
+        if (!_state.value.sharedWaits) return
+        val link = _state.value.sharedLink
+        _state.update { it.copy(sharedNew = false) }
+        if (link != null) import(link, asks = true)
+    }
+
+    fun confirmImport() {
+        if (_state.value.review?.saving == false) importRun?.let(::applyImport)
+    }
+
+    fun cancelImport() {
+        val run = importRun ?: return
+        if (_state.value.savingImport) return
+        run.reading?.cancel()
+        endImport()
+        if (run.stale) refresh()
+    }
+
+    fun leaveImport() {
+        if (_state.value.savingImport) _state.update { it.copy(importAway = true) } else if (!_state.value.importAway) cancelImport()
+    }
+
+    fun importPageShown() = _state.update { it.copy(importAway = false) }
+
+    private fun endImport() {
+        importRun = null
+        _state.update { it.copy(importing = false, reading = false, review = null, importAway = false, importLink = null) }
+    }
+
+    private fun applyImport(run: ImportRun) {
+        val preview = run.preview ?: return
+        val token = run.token?.takeIf { it == store.token } ?: return endImport()
         saver.flush()
         saver.held = true
-        _state.update { it.copy(importing = true, imported = null, message = null, importError = null) }
-        importJob = saves.launch {
-            val token = if (haveAccount()) store.token?.takeIf { it == settled || saver.owns(it) } else null
-            if (token == null) {
-                importDone()
-                return@launch _state.update { it.copy(importing = false) }
-            }
+        _state.update {
+            it.copy(
+                importing = true,
+                reading = false,
+                review = if (run.asks) ImportReview(preview, saving = true) else null,
+                imported = null,
+                message = null,
+                importError = null,
+            )
+        }
+        val landed = CompletableDeferred<Boolean>()
+        run.landed = landed
+        val job = saves.launch {
             try {
                 saver.settled()
                 val sent = order.asked()
-                val r = Api(token).import(link)
+                val applied = Api(token, hour12 = hour12(getApplication())).applyImport(run.link, preview.review)
                 order.pressTakes(Kept.Term, sent)
-                val shown = saver.adopt(ProfileDoc(r.result.profile), r.version, token)
+                val shown = saver.adopt(ProfileDoc(applied.profile), applied.version, token)
+                endImport()
                 _state.update {
                     it.copy(
-                        importing = false,
-                        imported = r.result,
+                        imported = Imported.of(preview, applied),
                         profile = shown,
-                        sharedLink = null,
-                        needsReimport = r.result.needsReimport,
-                        term = r.result.term,
+                        sharedLink = it.sharedLink?.takeIf { shared -> shared.trim() != run.link },
+                        needsReimport = applied.needsReimport,
+                        term = applied.term,
                     )
                 }
+                landed.complete(true)
                 importDone()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(importing = false) }
-                val message = failure(e, token) ?: return@launch
+                val next = (e as? ApiError)?.preview
+                if (next != null) {
+                    run.preview = next
+                    run.asks = true
+                }
+                run.stale = run.stale || e !is ApiError || e.status == 409 || e.status >= 500
+                val why = failure(e, token) ?: return@launch endImport()
+                _state.update {
+                    if (run.asks) it.copy(importing = false, review = ImportReview(run.preview!!, error = why))
+                    else it.copy(importing = false, importError = why, importErrorSeen = false)
+                }
+                if (_state.value.importAway) notes.refused(why)
+                landed.complete(false)
                 importDone()
-                _state.update { it.copy(importError = message, importErrorSeen = false) }
             }
         }
+        job.invokeOnCompletion { landed.complete(false) }
+        importJob = job
         trackSetupEdits()
     }
 
@@ -627,9 +760,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restoreSkipped(u: sh.rcn.terminus.Unplaced) = edit { it.restoreSkipped(u) }
 
-    fun shared(link: String) = _state.update { it.resumed().copy(sharedLink = link) }
+    fun shared(link: String) {
+        cancelImport()
+        _state.update { it.resumed().copy(sharedLink = link, sharedNew = true) }
+    }
 
-    fun dismissShared() = _state.update { it.copy(sharedLink = null) }
+    fun dismissShared() = _state.update { it.copy(sharedLink = null, sharedNew = false) }
 
     private fun syncLang(p: ProfileDoc) {
         val app = getApplication<Application>()
@@ -689,7 +825,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         sh.rcn.terminus.widget.Refresher.refreshSoon(app)
     }
 
-    fun finishSetup(from: Leaving, onDone: () -> Unit) =
+    fun finishSetup(from: Leaving, onDone: () -> Unit) {
+        cancelImport()
         leave.start(
             from,
             left = {
@@ -712,6 +849,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             },
             stayed = { Waits.drop(Seen(Wait.OnboardingCard)) },
         )
+    }
 
     fun setupLeft() {
         leave.over()
@@ -836,6 +974,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         account.cancelChildren()
         importJob?.cancel()
         importJob = null
+        importRun = null
         maker.forget()
         leave.over()
         onAccount = null

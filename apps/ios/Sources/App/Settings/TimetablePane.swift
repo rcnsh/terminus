@@ -14,7 +14,7 @@ struct SettingsTimetablePane: View {
                 if model.me?.needsReimport == true { reimport }
                 importGroup(p)
                 VenueReview(list: p.unplaced, campus: model.campus, place: model.place, skip: model.skip)
-                    .disabled(model.importing)
+                    .disabled(model.importer.isImporting)
                 classesGroup(p)
                 usualGroup(p)
                 if !p.skippedClasses.isEmpty {
@@ -34,13 +34,18 @@ struct SettingsTimetablePane: View {
                     }
                     .padding(.horizontal, 4)
                     .foregroundStyle(Color.muted)
-                    .disabled(model.importing)
+                    .disabled(model.importer.isImporting)
                 }
             }
-            .onAppear { if link.isEmpty { link = model.sharedLink ?? p.share ?? "" } }
-            .onChange(of: model.importing) { _, busy in
-                if busy { focused = false } else if model.imported != nil { importOpen = false }
+            .onAppear {
+                guard link.isEmpty else { return }
+                link = model.sharedLink ?? model.importer.link ?? p.share ?? ""
+                importOpen = model.importer.link != nil
             }
+            .onChange(of: model.importer.isImporting) { _, busy in if busy { focused = false } }
+            .onChange(of: model.importer.imported == nil) { _, isNone in if !isNone { importOpen = false } }
+            .onChange(of: link) { _, l in model.importer.linkChanged(to: l) }
+            .importReview(model.importer)
             .onChange(of: model.sharedLink) { _, l in if let l { link = l } }
             .sheet(item: $changing) { c in
                 SettingsWherePicker(
@@ -83,6 +88,8 @@ struct SettingsTimetablePane: View {
                 if model.me?.needsReimport != true {
                     Button {
                         if open {
+                            model.importer.cancel()
+                            model.importer.forgetError()
                             link = p.share ?? ""
                             model.sharedLink = nil
                         }
@@ -94,7 +101,7 @@ struct SettingsTimetablePane: View {
                     .foregroundStyle(Color.muted)
                     .accessibilityLabel(open ? L("Cancel") : L("Change NUSMods link"))
                     .accessibilityIdentifier("settings.changeLink")
-                    .disabled(model.importing)
+                    .disabled(model.importer.isSaving)
                 }
             }.padding(.leading, 4)
         }
@@ -110,29 +117,41 @@ struct SettingsTimetablePane: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focused)
+                        .disabled(model.importer.isSaving)
                         .submitLabel(.go)
-                        .onSubmit { model.importTimetable(link) }
+                        .onSubmit { importLink() }
                         .onChange(of: link) { _, v in if let l = settingsNusmodsLink(in: v), l != v { link = l } }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(Color.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityLabel(L("NUSMods share link"))
                         .accessibilityIdentifier("settings.nusmodsLink")
-                    Button(model.importing ? L("Importing…") : L("Import")) { model.importTimetable(link) }
+                    Button(model.importer.isImporting ? L("Importing…") : L("Import")) { importLink() }
                         .buttonStyle(SettingsInkButtonStyle())
-                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.importing)
+                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.importer.isImporting)
                         .accessibilityIdentifier("settings.import")
                 }
                 .padding(16)
-                .disabled(model.importing)
+                if let error = model.importer.error {
+                    SettingsHint(error, color: .bad)
+                        .padding([.horizontal, .bottom], 16)
+                        .announced(error)
+                        .accessibilityIdentifier("settings.importError")
+                }
             }
         }
-        if let result = model.imported {
+        if let result = model.importer.imported {
             VStack(alignment: .leading, spacing: 4) {
                 SettingsHint(result.summary)
-                ForEach(result.notices, id: \.self) { SettingsHint($0) }
+                ForEach(result.leftOut, id: \.self) { SettingsHint($0.said) }
             }
         }
+    }
+
+    private func importLink() {
+        importOpen = true
+        if model.sharedLink != link { model.sharedLink = nil }
+        Task { await model.importer.start(link) }
     }
 
     private func classesGroup(_ p: ProfileDoc) -> some View {

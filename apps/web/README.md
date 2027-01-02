@@ -57,10 +57,12 @@ Buses, Map and Settings load on demand. Accept tab presses while
 profile. On a 401 stop the tabs before clearing the account. An iPhone
 Home Screen install has its own cookies, so it joins with a pairing code
 of its own. A shared NUSMods link opens
-Settings with the input filled and waits for confirmation. So does a link
-pasted over a timetable, because an import replaces it. Setup and an empty
-timetable import at once. All use `LinkField` in
-[settings-pages.js](public/account/settings-pages.js).
+Settings with the input filled and waits for Import. So does a link
+pasted over a timetable. Pasting into setup or an empty timetable starts
+the import at once. All use `LinkField` in
+[settings-pages.js](public/account/settings-pages.js) and
+[importing.js](public/account/importing.js), which asks before the import
+when the Worker says it needs confirming.
 
 ### Setup and sheet motion
 

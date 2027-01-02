@@ -86,7 +86,7 @@ for (const [what, label] of Object.entries(NAMELESS)) {
 test('a link too long for the profile is not imported, and one already saved is let go', async () => {
   const share = `https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1&${'x'.repeat(2000)}`;
   const w = await tripWorld({ profile: { places: [{ key: 'gym', label: 'Gym', to: 'KV' }], share } });
-  const { res, json } = await w.call('POST', '/api/me/import', w.phone, { share });
+  const { res, json } = await w.call('POST', '/api/me/import/preview', w.phone, { share });
   assert.deepEqual([res.status, json.error], [400, 'not a valid NUSMods share link']);
   const { json: p, put } = await saveAgain(w);
   assert.deepEqual([p.share, p.places.length, put.res.status], [null, 1, 200]);

@@ -12,7 +12,7 @@ struct SetupClassesStep: View {
             model: model
         ) {
             SetupTimetableImport(model: model).arrives(2)
-            if let error = model.importError {
+            if let error = model.importer.error {
                 SetupMessage(text: error).accessibilityIdentifier("classes.error")
                 if model.linkPending {
                     Button(L("I'll do this later")) { model.next() }.buttonStyle(ChipButtonStyle())
@@ -21,6 +21,7 @@ struct SetupClassesStep: View {
             SetupWeek(classes: classes, campus: model.campus, rising: seen).arrives(3)
         }
         .onAppear { seen = true }
+        .importReview(model.importer)
     }
 }
 
@@ -47,8 +48,8 @@ private struct SetupTimetableImport: View {
                         focused = false
                         if model.linkPending { Task { await model.importTimetable() } }
                     }
-                    .onChange(of: model.importing) { _, busy in if busy { focused = false } }
-                    .disabled(model.importing)
+                    .onChange(of: model.importer.isImporting) { _, busy in if busy { focused = false } }
+                    .disabled(model.importer.isSaving)
                     .accessibilityIdentifier("classes.link")
                 }
                 if model.link.isEmpty {
@@ -82,8 +83,9 @@ private struct SetupTimetableImport: View {
                 SettingsHint(model.importedClasses == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(model.importedClasses)"))
                     .padding(.top, 6)
             }
+            ForEach(model.importer.imported?.leftOut ?? [], id: \.self) { SettingsHint($0.said) }
         }
-        .animation(Motion.out(260), value: model.imported == nil)
+        .animation(Motion.out(260), value: model.importer.imported == nil)
     }
 }
 

@@ -10,7 +10,7 @@ function shellFiles() {
 
 test("every module a tab loads later is kept too, so an open page never mixes two deploys' files", () => {
   const shell = shellFiles();
-  const lazy = ['/app/buses.js', '/app/map.js', '/account/settings.js', '/account/settings-pages.js'];
+  const lazy = ['/app/buses.js', '/app/map.js', '/account/settings.js', '/account/settings-pages.js', '/account/importing.js'];
   for (const f of lazyImportsOf('/app/app.js')) assert.ok(lazy.includes(f), `${f} is new: add it here and to SHELL_FILES`);
   const missing = lazy.flatMap((f) => [f, ...startupModules(f)]).filter((f) => !shell.has(f));
   assert.deepEqual(missing, []);

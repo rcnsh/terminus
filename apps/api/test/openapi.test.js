@@ -548,23 +548,6 @@ const CASES = [
   ['POST /api/me/once', 200, { auth: 'cookie', body: { to: 'CLB', atMin: 840, label: 'Science library' } }],
   ['POST /api/me/once', 400, { auth: 'cookie', body: { to: 'CLB', atMin: 60 }, why: 'a time already past' }],
   ['PUT /api/me/profile', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' }, body: PROFILE, why: 'another session' }],
-  ['POST /api/me/import', 200, { auth: 'cookie', body: { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' } }],
-  ['POST /api/me/import', 400, { auth: 'cookie', body: { share: 'https://example.test/' } }],
-  [
-    'POST /api/me/import',
-    422,
-    { auth: 'cookie', body: { share: 'https://nusmods.com/timetable/sem-1/share?CS9999=LEC:1' }, why: 'NUSMods has no such module' },
-  ],
-  [
-    'POST /api/me/import',
-    429,
-    { auth: 'cookie', block: ['RL_AUTH'], body: { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' } },
-  ],
-  [
-    'POST /api/me/import',
-    502,
-    { auth: 'cookie', body: { share: 'https://nusmods.com/timetable/sem-1/share?BZ1000=LEC:1' }, why: 'NUSMods did not answer' },
-  ],
   ['POST /api/me/import/preview', 200, { auth: 'cookie', body: { share: MA1100 } }],
   ['POST /api/me/import/preview', 200, { auth: 'device', body: { share: `${MA1100}&CS9999=LEC:1` }, why: 'incomplete' }],
   ['POST /api/me/import/preview', 400, { auth: 'cookie', body: { share: 'https://example.test/' } }],
