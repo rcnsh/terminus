@@ -79,6 +79,7 @@ extension TokenStoreTests {
         #expect(app.notSaved?.hasPrefix("Not saved.") == true)
         app.popoverOpen = false
         #expect(app.notSaved == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test(arguments: [false, true]) func aHomeStillBeingSavedWhenSetupMovesOnIsSentOnceMore(_ finishes: Bool) async throws {
@@ -102,6 +103,7 @@ extension TokenStoreTests {
         await until { !setup.saving }
         #expect(account.puts.count == 2 && ProfileDoc(account.profile).homeStops == ["KR-MRT"])
         #expect(setup.saveState == nil && app.notSaved == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {

@@ -53,6 +53,15 @@ import Testing
         return max(box[0] - c.longitude, c.longitude - box[2], box[1] - c.latitude, c.latitude - box[3], 0)
     }
 
+    private func settlesOnTheMap(_ view: MLNMapView, zoom: Double) async throws -> Bool {
+        await until(within: 10) { abs(view.zoomLevel - zoom) < 1e-3 && off(view) < 1e-6 }
+        for _ in 0..<50 {
+            guard off(view) < 1e-6 else { return false }
+            try await spin(0.01)
+        }
+        return off(view) < 1e-6
+    }
+
     @Test func aMoveOffTheMapIsBroughtBack() async throws {
         let (w, view, c) = try await window(zoom: 16, lat: 1.30, lon: 103.78)
         defer { close(w, view, c) }
@@ -67,11 +76,9 @@ import Testing
         view.setZoomLevel(14.5, animated: true)
         try await spin(0.15)
         view.setZoomLevel(14, animated: true)
-        try await spin(1.5)
-        #expect(off(view) < 1e-6)
+        #expect(try await settlesOnTheMap(view, zoom: 14))
         view.setCenter(CLLocationCoordinate2D(latitude: 1.30, longitude: 103.70), animated: false)
-        try await spin(1)
-        #expect(off(view) < 1e-6)
+        #expect(try await settlesOnTheMap(view, zoom: 14))
     }
 
     @Test func aZoomOutDuringTheMoveBackStillEndsOnTheMap() async throws {
@@ -80,8 +87,7 @@ import Testing
         view.setCenter(CLLocationCoordinate2D(latitude: 1.30, longitude: 103.70), animated: false)
         try await spin(0.1)
         view.setZoomLevel(14, animated: true)
-        try await spin(1.5)
-        #expect(off(view) < 1e-6)
+        #expect(try await settlesOnTheMap(view, zoom: 14))
     }
 }
 
