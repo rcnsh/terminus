@@ -1,158 +1,137 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { asRider, installGlobals, keyed, makeCtx, makeEnv, makeFetch, withApiKey, withRider } from './_stubs.mjs';
+import { asRider, installGlobals, keyed, makeCtx, makeDurableObjects, makeEnv, makeFetch, withApiKey, withRider } from './_stubs.mjs';
+import { FeedGate } from '../src/feeds/feedgate.ts';
 import worker from '../src/index.ts';
 
 const BASE = 'https://bus.example.test';
 const CLOSES = Date.parse('2026-10-07T23:00:00+08:00');
 const after = (s) => CLOSES + s * 1_000;
-const NOTE = 'No live data for some services';
-const D1_IN_4 = [{ name: 'D1', arrivalTime: '4', nextArrivalTime: '-', passengers: 'low', arrivalTime_veh_plate: 'PD1' }];
+const FASTER = 100;
 
-function counting(cache) {
-  const match = cache.match.bind(cache);
-  const reads = [];
-  cache.match = (req) => {
-    reads.push(new URL(typeof req === 'string' ? req : req.url).pathname);
-    return match(req);
-  };
-  return reads;
+function quickly(t) {
+  const [wait, limit] = [globalThis.setTimeout, AbortSignal.timeout];
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => wait(fn, ms >= 1_000 ? ms / FASTER : ms, ...args));
+  t.mock.method(AbortSignal, 'timeout', (ms) => limit.call(AbortSignal, ms / FASTER));
 }
 
-function world({ env = { ...makeEnv(), LTA_ACCOUNT_KEY: 'test' } } = {}) {
-  const reads = counting(installGlobals(makeFetch(), after(-60)));
-  const ask = async (atMs, path, fetchImpl = makeFetch(), init = keyed(), signed = withApiKey) => {
-    Date.now = () => atMs;
-    globalThis.fetch = fetchImpl;
+function dataCentre(env) {
+  installGlobals(makeFetch(), after(-60));
+  const mine = globalThis.caches;
+  return async (s, path, feed = makeFetch(), init = keyed(), signed = withApiKey) => {
+    Date.now = () => after(s);
+    globalThis.caches = mine;
+    globalThis.fetch = feed;
     const ctx = makeCtx();
-    const from = reads.length;
     const res = await worker.fetch(new Request(BASE + path, init), await signed(env), ctx);
+    const body = await res.json();
+    feed.answer?.();
     await ctx.settle();
-    return { body: await res.json(), reads: reads.slice(from), calls: { ...fetchImpl.counts } };
+    return { body, calls: feed.counts };
   };
-  return { env, ask };
 }
 
-const ofStop = ({ board, starts }, svc) => {
-  const row = board.find((r) => r.svc === svc && !r.running);
-  return [row?.quality, starts?.words[0].title.replace(/^\d+ /, ''), starts?.note];
+const makeWorld = () => {
+  const env = { ...makeEnv(), LTA_ACCOUNT_KEY: 'test', FEED_GATE: makeDurableObjects(FeedGate) };
+  return { here: dataCentre(env), there: dataCentre(env) };
 };
-const FINISHED = ['ended', 'services finished for today', undefined];
-const IN_DOUBT = ['unknown', 'services start later', NOTE];
 
-const onEndpoint = (endpoint, status) => {
+const said = ({ board, starts }, svc) => [
+  board.find((r) => r.svc === svc && !r.running)?.quality,
+  starts?.words[0].title.replace(/^\d+ /, ''),
+];
+const FINISHED = ['ended', 'services finished for today'];
+const IN_DOUBT = ['unknown', 'services start later'];
+const NOTE = 'No live data for some services';
+
+const refusing = (endpoint, status) => () => {
   const up = makeFetch();
-  const fn = async (input, init) => {
-    const url = String(typeof input === 'string' ? input : input.url);
-    if (!url.endsWith(`/${endpoint}`)) return up(input, init);
-    fn.refused = (fn.refused ?? 0) + 1;
-    return Response.json({ code: '?', msg: 'busy' }, { status });
-  };
-  fn.counts = up.counts;
-  return fn;
+  const feed = (input, init) =>
+    String(input.url ?? input).endsWith(`/${endpoint}`) ? Promise.resolve(Response.json({ code: '?' }, { status })) : up(input, init);
+  feed.counts = up.counts;
+  return feed;
 };
+const slow = () => {
+  const up = makeFetch();
+  const answer = Promise.withResolvers();
+  const feed = (input, init) => answer.promise.then(() => up(input, init));
+  return Object.assign(feed, { counts: up.counts, answer: answer.resolve });
+};
+const hanging = () => makeFetch({ hang: true });
+const down = () => makeFetch({ fail: true });
+const ltaDown = () => makeFetch({ publicStatus: 503 });
 
 const UTOWN = ['/api/arrivals?stop=UTOWN&stopped=1', 'D1'];
 const KV = ['/api/arrivals?stop=16009&public=1&stopped=1', '151'];
+const PGP = '/api/arrivals?stop=PGP';
 
-for (const [what, [path, svc], tripPath, down, said] of [
-  ['nothing', UTOWN, '/api/arrivals?stop=PGP', () => makeFetch(), FINISHED],
-  ['a 503 from arrivals', UTOWN, '/api/arrivals?stop=PGP', () => onEndpoint('shuttle-service', 503), IN_DOUBT],
-  ['a 429 from arrivals', UTOWN, '/api/arrivals?stop=PGP', () => onEndpoint('shuttle-service', 429), IN_DOUBT],
-  ['NUS out of reach', UTOWN, '/api/arrivals?stop=PGP', () => makeFetch({ fail: true }), IN_DOUBT],
-  ['a 429 from live buses, which pauses the whole feed', UTOWN, '/api/buses?svc=D1', () => onEndpoint('active-bus', 429), IN_DOUBT],
-  ['a 503 from live buses, which pauses only those', UTOWN, '/api/buses?svc=D1', () => onEndpoint('active-bus', 503), FINISHED],
-  ['LTA down, for a shuttle stop', UTOWN, '/api/arrivals?stop=16199&public=1', () => makeFetch({ publicStatus: 503 }), FINISHED],
-  ['LTA down', KV, '/api/arrivals?stop=16199&public=1', () => makeFetch({ publicStatus: 503 }), IN_DOUBT],
-  ['NUS down, for a public stop', KV, '/api/arrivals?stop=PGP', () => makeFetch({ fail: true }), FINISHED],
-]) {
-  test(`read just before closing, then ${what}: a service is said to have finished only if its feed is not failing`, async () => {
-    const { ask } = world();
-    const read = await ask(after(-5), path);
-    assert.equal(read.body.available, true);
-    const trip = down();
-    await ask(after(2), tripPath, trip);
-    assert.ok(trip.counts.shuttle + trip.counts.public + (trip.refused ?? 0) > 0, 'the other request reached the feed');
-    for (const s of [3, 9]) {
-      const { body, calls } = await ask(after(s), path);
-      assert.deepEqual(ofStop(body, svc), said, `${s} s after closing`);
-      assert.deepEqual([calls.shuttle, calls.public], [0, 0], 'the reply is still fresh: nobody is asked');
-      assert.equal(body.asOf, read.body.asOf);
-      assert.equal(body.available, true);
+const unaskedUntil = (end) => (s) => (s < end ? makeFetch() : down());
+
+const FAILURES = [
+  ['NUS hangs', UTOWN, hanging],
+  ['NUS answers 404', UTOWN, refusing('shuttle-service', 404)],
+  ['NUS answers 503', UTOWN, refusing('shuttle-service', 503)],
+  ['NUS answers 429', UTOWN, refusing('shuttle-service', 429)],
+  ['NUS is out of reach', UTOWN, down],
+  ['LTA answers 503', KV, ltaDown],
+  ['another stop has paused the feed', UTOWN, unaskedUntil(62), ({ here }) => here(2, PGP, down())],
+  ['live buses have paused the feed', UTOWN, unaskedUntil(62), ({ here }) => here(2, '/api/buses?svc=D1', refusing('active-bus', 429)())],
+  ['the call failed in another data centre', UTOWN, unaskedUntil(29), ({ there }) => there(14, UTOWN[0], down())],
+  ['a retry hangs after a failure', UTOWN, (s) => (s < 30 ? refusing('shuttle-service', 404)() : hanging())],
+];
+
+for (const [what, [path, svc], feedAt, first] of FAILURES) {
+  test(`${what} across closing time: finished only on what was read after closing`, async (t) => {
+    quickly(t);
+    const world = makeWorld();
+    await world.here(-5, path);
+    await first?.(world);
+    for (const s of [0, 3, 9, 15, 18, 37, 41, 58, 90, 200]) {
+      const { body } = await world.here(s, path, feedAt(s));
+      assert.deepEqual(said(body, svc), IN_DOUBT, `${s} s after closing`);
+      if (s < 10) assert.equal(body.starts.note, undefined, 'the reply is still fresh');
+    }
+    assert.deepEqual(said((await world.here(280, path)).body, svc), FINISHED, 'the feed is back');
+    for (const s of [284, 296, 299, 318, 400]) {
+      const { body } = await world.here(s, path, feedAt(s - 280));
+      assert.deepEqual([...said(body, svc), body.starts.note], [...FINISHED, undefined], `${s} s after closing, read since`);
     }
   });
 }
 
-test('the breaker is looked up once for a list, only for a feed with a service that has just closed', async () => {
-  const { ask } = world();
-  const paths = (reads) => reads.filter((p) => p.startsWith('/breaker')).sort();
-  const near = '/api/me/nearby?lat=1.3039&lon=103.7746&stopped=1';
-  const nearby = (s, more) => ask(after(s), near, makeFetch(), asRider(), (env) => withRider(env, { home: { stops: ['PGP'] }, ...more }));
-  const first = await nearby(-5);
-  assert.ok(first.body.stops.length > 1);
-  const before = await nearby(-1);
-  assert.deepEqual(paths(before.reads), [], 'before closing a fresh reply is enough');
-  const closing = await nearby(5);
-  assert.deepEqual(paths(closing.reads), ['/breaker', '/breaker/shuttle-service'], 'once, however many stops');
-  assert.equal(closing.reads.length, before.reads.length + 2);
-  assert.deepEqual([closing.calls.shuttle, closing.calls.public], [0, 0]);
-  await nearby(50);
-  const later = await nearby(52);
-  assert.deepEqual(paths(later.reads), [], 'nor once any reply that young was read after closing');
+test('a slow feed across closing time: start later without a note, and finished once it answers', async (t) => {
+  quickly(t);
+  const { here } = makeWorld();
+  await here(-5, UTOWN[0]);
+  const { body } = await here(16, UTOWN[0], slow());
+  assert.deepEqual([...said(body, 'D1'), body.starts.note], [...IN_DOUBT, undefined]);
+  assert.deepEqual(said((await here(18, UTOWN[0])).body, 'D1'), FINISHED);
 });
 
-test('a feed known to be failing changes nothing on a fresh reply but what is said of the services that closed', async () => {
-  const up = () => makeFetch({ byStop: { UTOWN: D1_IN_4 } });
-  const [healthy, failing] = [world(), world()];
-  const bodies = [];
-  for (const [{ ask }, down] of [
-    [healthy, makeFetch()],
-    [failing, makeFetch({ fail: true })],
-  ]) {
-    installGlobals(null, after(-60));
-    await ask(after(-5), UTOWN[0], up());
-    await ask(after(2), '/api/arrivals?stop=PGP', down);
-    bodies.push((await ask(after(4), UTOWN[0], up())).body);
+test('a healthy feed: start later without a note until the first read after closing, and never again', async () => {
+  const { here } = makeWorld();
+  await here(-5, UTOWN[0]);
+  for (const s of [0, 9]) {
+    const { body, calls } = await here(s, UTOWN[0]);
+    assert.deepEqual([...said(body, 'D1'), body.starts.note, calls.shuttle], [...IN_DOUBT, undefined, 0]);
   }
-  const [well, ill] = bodies;
-  const d1 = (b) => b.board.find((r) => r.svc === 'D1');
-  assert.deepEqual([d1(well).running, d1(well).quality], [true, 'live'], 'its last bus is still on the way');
-  assert.deepEqual(d1(ill), d1(well));
-  const { starts: a, board: wellBoard, ...restWell } = well;
-  const { starts: b, board: illBoard, ...restIll } = ill;
-  assert.deepEqual(restIll, restWell);
-  const but = (board) => board.map((r) => (r.running ? r : { ...r, quality: '' }));
-  assert.deepEqual(but(illBoard), but(wellBoard));
-  assert.deepEqual([a.note, b.note], [undefined, NOTE]);
+  for (const s of [10, 24, 25, 60]) assert.deepEqual(said((await here(s, UTOWN[0])).body, 'D1'), FINISHED);
 });
 
-test('with a time for every bus and nothing newly closed, a failing feed is not said to have live data missing', async () => {
-  const { ask } = world();
-  const noon = Date.parse('2026-10-07T20:00:00+08:00');
-  const up = () => makeFetch({ byStop: { UTOWN: [...D1_IN_4, { ...D1_IN_4[0], name: 'D2' }] } });
-  await ask(noon, UTOWN[0], up());
-  await ask(noon + 2_000, '/api/arrivals?stop=PGP', makeFetch({ fail: true }));
-  const { body, reads } = await ask(noon + 5_000, UTOWN[0], up());
-  assert.deepEqual(
-    body.board.filter((r) => r.running).map((r) => r.quality),
-    ['live', 'live'],
-  );
-  assert.equal(body.starts.note, undefined);
-  assert.equal(body.starts.words[0].title, '3 services finished for today');
-  assert.ok(!reads.some((p) => p.startsWith('/breaker')));
+test('read in the second the service closed, it has finished', async () => {
+  const { here } = makeWorld();
+  assert.deepEqual(said((await here(0, UTOWN[0])).body, 'D1'), FINISHED);
 });
 
-const listed = (body, code) => body.stops.find((s) => s.stop.code === code);
-const PINNED = (...codes) => `/api/me/stops?codes=${codes.join()}&stopped=1`;
-const asMe = [asRider(), (env) => withRider(env)];
-
-test('when the feed fails for one stop of a list, its other stops do not call a service finished in the same reply', async () => {
-  const { ask } = world();
-  await ask(after(-20), PINNED('PGP'), makeFetch(), ...asMe);
-  await ask(after(-5), PINNED('UTOWN'), makeFetch(), ...asMe);
-  const { body, calls } = await ask(after(2), PINNED('PGP', 'UTOWN'), makeFetch({ fail: true }), ...asMe);
+test('when the feed fails for one stop of a list, no stop calls a service finished on an older read', async () => {
+  const { here } = makeWorld();
+  const pinned = (s, codes, feed) => here(s, `/api/me/stops?codes=${codes}&stopped=1`, feed, asRider(), (env) => withRider(env));
+  await pinned(-20, 'PGP');
+  await pinned(-5, 'UTOWN');
+  const { body, calls } = await pinned(2, 'PGP,UTOWN', down());
   assert.equal(calls.shuttle, 1, 'only PGP was due');
-  assert.deepEqual(ofStop(listed(body, 'PGP'), 'D2'), IN_DOUBT);
-  assert.deepEqual(ofStop(listed(body, 'UTOWN'), 'D1'), IN_DOUBT);
+  const of = (code) => body.stops.find((s) => s.stop.code === code);
+  assert.deepEqual([...said(of('PGP'), 'D2'), of('PGP').starts.note], [...IN_DOUBT, NOTE]);
+  assert.deepEqual([...said(of('UTOWN'), 'D1'), of('UTOWN').starts.note], [...IN_DOUBT, undefined]);
 });

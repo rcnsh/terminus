@@ -193,23 +193,23 @@ test('in an outage across closing time, a reply read before closing does not say
   }
 });
 
-test('a refresh that is only slow just after closing leaves the words as they were', () => {
-  const now = at(WED, '23:00') + 20_000;
-  const fresh = shown('UTOWN', now - 15_000, { fetchedAt: ago(now, 30) });
-  const slow = shown('UTOWN', now, { fetchedAt: ago(now, 30), stale: true });
-  for (const { board, starts } of [fresh, slow]) {
-    assert.ok(board.every((r) => r.quality === 'ended'));
-    assert.equal(starts.words[0].title, '5 services finished for today');
-    assert.equal(starts.note, undefined);
+test('just after closing, a reply read before it claims nothing, fresh or slow to refresh, and does not say live data is missing', () => {
+  const closes = at(WED, '23:00');
+  for (const [s, more] of [
+    [0, {}],
+    [14, {}],
+    [20, { stale: true }],
+    [60, { stale: true }],
+  ]) {
+    const now = closes + s * 1_000;
+    const said = shown('UTOWN', now, { fetchedAt: closes - 1, ...more });
+    assert.deepEqual([qualityOf(said, 'D1'), qualityOf(said, 'R1')], ['unknown', 'ended'], `${s} s after closing`);
+    assert.equal(said.listAt(now).title, '5 services start later');
+    assert.equal(said.starts.note, undefined);
+    const since = shown('UTOWN', now, { fetchedAt: closes, ...more });
+    assert.ok(since.board.every((r) => r.quality === 'ended'));
+    assert.equal(since.listAt(now).title, '5 services finished for today');
   }
-});
-
-test('a slow refresh with only an old copy from before closing claims nothing, and does not say live data is missing', () => {
-  const now = at(WED, '23:01');
-  const said = shown('UTOWN', now, { fetchedAt: ago(now, 240), stale: true });
-  assert.equal(qualityOf(said, 'D1'), 'unknown');
-  assert.equal(said.listAt(now).title, '5 services start later');
-  assert.equal(said.starts.note, undefined);
 });
 
 test('a stale reply read after closing still says the service has finished', () => {

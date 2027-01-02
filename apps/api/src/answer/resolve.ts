@@ -12,7 +12,7 @@ import type {
   Stop,
   StopArrivals,
 } from '../types.ts';
-import { PUBLIC, RIDE, TRANSFER, TTL, WALK, isMeasured } from '../config.ts';
+import { PUBLIC, RIDE, TRANSFER, WALK, isMeasured } from '../config.ts';
 import type { TransferRoute } from './transfer.ts';
 import { ROUTE_COLORS } from '../map/campus.ts';
 import { haversineM } from '../geo.ts';
@@ -506,15 +506,7 @@ export function boardAsOf(sas: (StopArrivals | undefined)[], nowMs: number): num
   return times.length ? Math.min(nowMs, ...times) : nowMs;
 }
 
-const SLOW_REFRESH_MS = 3 * TTL.arrivalsMs;
-
-export function closedJustNow(graph: Graph, svc: string, nowMs: number): boolean {
-  const closed = serviceClosedAt(graph, svc, nowMs);
-  return closed !== null && nowMs - closed < SLOW_REFRESH_MS;
-}
-
-function isReadSinceClosing(graph: Graph, { svc, fetchedAt = 0, failing }: ServiceBoard, nowMs: number): boolean {
-  if (!failing && nowMs - fetchedAt <= SLOW_REFRESH_MS) return true;
+function isReadSinceClosing(graph: Graph, svc: string, fetchedAt: number, nowMs: number): boolean {
   const closed = serviceClosedAt(graph, svc, nowMs);
   return closed === null || fetchedAt >= closed;
 }
@@ -552,7 +544,7 @@ export function boardAt(
       out.push({
         svc: svcName(svc),
         etaS: null,
-        quality: available && isReadSinceClosing(graph, sb, nowMs) ? 'ended' : 'unknown',
+        quality: available && isReadSinceClosing(graph, svc, fetchedAt ?? 0, nowMs) ? 'ended' : 'unknown',
         ambiguousBerth: false,
         ...(pub ? { paid: true as const } : {}),
         later: [],

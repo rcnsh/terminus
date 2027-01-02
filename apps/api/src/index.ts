@@ -88,7 +88,7 @@ async function handleArrivals(url: URL, env: Env, ctx: ExecutionContext, nowMs: 
   const stop = idx.byCode.get(code);
   if (!stop) return json({ error: 'unknown stop', stop: code }, 400);
 
-  const sa = (await collectArrivals(env, ctx, [code], nowMs, graph, undefined, true)).get(code)!;
+  const sa = (await collectArrivals(env, ctx, [code], nowMs, graph)).get(code)!;
   const board = markNext(boardAt(graph, idx, code, sa, nowMs, { stopped: url.searchParams.get('stopped') === '1' }));
   const starts = startsOf(board, nowMs, sa);
   return json({
@@ -145,7 +145,7 @@ async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
 
   const [live, sa] = await Promise.all([
     getBuses(env, ctx, svc, nowMs).catch(() => null),
-    code ? collectArrivals(env, ctx, [code], nowMs, GRAPH, undefined, true).then((m) => m.get(code)) : Promise.resolve(undefined),
+    code ? collectArrivals(env, ctx, [code], nowMs, GRAPH).then((m) => m.get(code)) : Promise.resolve(undefined),
   ]);
   const placed = live ? await trackedBuses(GRAPH, svc, live, ctx) : [];
   const ends = serviceEndsAt(GRAPH, svc, nowMs);

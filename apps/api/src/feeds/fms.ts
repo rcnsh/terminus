@@ -430,7 +430,6 @@ export async function getArrivals(
   code: string,
   nowMs: number = Date.now(),
   freshMs: number = TTL.arrivalsMs,
-  onTrip?: () => void,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
     env,
@@ -446,7 +445,6 @@ export async function getArrivals(
     memoes: notOutdated,
     breaker: { ...breaker('shuttle-service'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs, tripOf(err, 'shuttle-service')) },
     inflight,
-    onTrip,
     onFail: (err) => noteFailure(env, 'arrivals', code, err, nowMs),
   });
 }
@@ -508,9 +506,6 @@ const breaker = (endpoint: Endpoint) => ({
 export async function breakerOpen(env: Env, endpoint?: Endpoint): Promise<boolean> {
   return (await flagged(env, feedBreaker())) || (endpoint !== undefined && (await flagged(env, endpointBreaker(endpoint))));
 }
-
-export const arrivalsPaused = async (env: Env): Promise<boolean> =>
-  (await Promise.all(breaker('shuttle-service').keys.map((key) => flagged(env, key)))).includes(true);
 
 const inflight = new Map<string, Promise<StopArrivals>>();
 

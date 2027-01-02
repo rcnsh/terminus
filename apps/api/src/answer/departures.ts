@@ -67,7 +67,6 @@ export interface ServiceBoard {
   fetchedAt?: number;
   available: boolean;
   stale: boolean;
-  failing: boolean;
   ambiguousBerth: boolean;
   paid: boolean;
   live: LiveBus[];
@@ -95,7 +94,6 @@ export function serviceBoard(graph: Graph, sa: StopArrivals | undefined, svc: st
     ...(feed ? { fetchedAt: feed.fetchedAt } : {}),
     available: answered && !sa?.unread?.includes(svc),
     stale: feed?.stale === true,
-    failing: feed?.failing === true,
     ambiguousBerth,
     paid,
     live,

@@ -464,7 +464,7 @@ export function components(): Record<string, unknown> {
           quality: {
             allOf: [{ $ref: '#/components/schemas/Quality' }],
             description:
-              'With `running: false`, `ended`, or `unknown` when there is no live data for the service from around its closing time or later, so its last bus may still be on the way.',
+              'With `running: false`, `ended`, or `unknown` when its live data has not been read since it closed, so its last bus may still be on the way.',
           },
           ambiguousBerth: {
             type: 'boolean',
@@ -606,7 +606,7 @@ export function components(): Record<string, unknown> {
                   type: 'string',
                   example: '3 services finished for today',
                   description:
-                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. It says they have finished only when there is live data for every one of them from around its closing time or later. Empty once every service has started.',
+                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. It says they have finished only when live data for every one of them has been read since it closed. Empty once every service has started.',
                 },
                 days: {
                   type: 'array',
