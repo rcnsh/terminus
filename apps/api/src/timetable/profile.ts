@@ -1,4 +1,14 @@
-import { MODULE_CODE, outsideNetwork, type ImportResult, type TimetableClass, type Unresolved, venueToStop } from './nusmods.ts';
+import {
+  LIST_ONLY_KINDS,
+  MODULE_CODE,
+  outsideNetwork,
+  type ImportResult,
+  type ListOnly,
+  type ListOnlyKind,
+  type TimetableClass,
+  type Unresolved,
+  venueToStop,
+} from './nusmods.ts';
 import { sgt } from '../config.ts';
 import { cutText, oneLine, wholeText } from '../text.ts';
 import type { Timing } from '../types.ts';
@@ -54,6 +64,7 @@ export interface Profile {
   trips: TimetableClass[];
   manual: TimetableClass[];
   unresolved: VenueChoice[];
+  listOnly: ListOnly[];
   places: Place[];
   usual: UsualTime[];
   once: OnceTrip[];
@@ -80,6 +91,7 @@ export const DEFAULT_PROFILE: Profile = {
   trips: [],
   manual: [],
   unresolved: [],
+  listOnly: [],
   places: [],
   usual: [],
   once: [],
@@ -129,10 +141,17 @@ export function profileReply(profile: Profile) {
   return { ...profile, trips, limits: profileLimits() };
 }
 
+export function storedJson(profile: Profile): string {
+  const { listOnly, ...rest } = profile;
+  return JSON.stringify(listOnly.length ? profile : rest);
+}
+
 type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+export const isTerm = (v: unknown): v is Term =>
+  isObj(v) && typeof v.acadYear === 'string' && /^\d{4}\/\d{4}$/.test(v.acadYear) && isInt(v.semester, 1, 4);
 export const nameOr = (v: unknown, max: number, fallback: string): string =>
   (typeof v === 'string' && oneLine(cutText(v, max))) || fallback;
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && oneLine(v).length > 0;
@@ -265,6 +284,12 @@ export function parseProfile(
     p.unresolved = rows.filter((u) => !placement(p.trips, u) && !placement(p.manual, u));
   }
 
+  if (raw.listOnly !== undefined) {
+    const rows = listOnlyRows(raw.listOnly);
+    if (!rows) return { ok: false, error: 'listOnly must be a list of up to 100 classes without trips' };
+    p.listOnly = rows;
+  }
+
   if (raw.places !== undefined) {
     const list = raw.places;
     if (!Array.isArray(list) || list.length > PROFILE_LIMITS.places)
@@ -320,7 +345,7 @@ export function parseProfile(
 
   if (raw.term !== undefined && raw.term !== null) {
     const t = raw.term;
-    if (!isObj(t) || typeof t.acadYear !== 'string' || !/^\d{4}\/\d{4}$/.test(t.acadYear) || !isInt(t.semester, 1, 4)) {
+    if (!isTerm(t)) {
       return { ok: false, error: 'term must be {acadYear: "2026/2027", semester: 1-4}' };
     }
     p.term = { acadYear: t.acadYear, semester: t.semester };
@@ -369,7 +394,8 @@ const venueKept = (venue: string): string => oneLine(cutText(venue, PROFILE_LIMI
 const isInPlaceOf = (c: TimetableClass, u: Unresolved): boolean =>
   c.day === u.day && c.arriveByMin === u.arriveByMin && c.venue === venueKept(u.venue) && c.label.startsWith(`${u.module} @ `);
 
-const lessonEnd = (u: Unresolved): number | undefined => (u.endMin !== undefined && u.endMin > u.arriveByMin ? u.endMin : undefined);
+const lessonEnd = (u: Pick<Unresolved, 'arriveByMin' | 'endMin'>): number | undefined =>
+  u.endMin !== undefined && u.endMin > u.arriveByMin ? u.endMin : undefined;
 
 const endsAs = (c: TimetableClass, u: Unresolved): boolean => c.endMin === lessonEnd(u);
 
@@ -404,6 +430,32 @@ export function venueChoices(raw: unknown): VenueChoice[] | null {
 }
 
 const lessonKey = (u: Unresolved) => JSON.stringify([u.module, u.venue, u.day, u.arriveByMin, u.endMin]);
+
+const listOnlyKey = (u: ListOnly) => JSON.stringify([u.kind, u.module, u.day, u.arriveByMin, u.endMin]);
+
+export function listOnlyRows(raw: unknown): ListOnly[] | null {
+  if (!Array.isArray(raw) || raw.length > PROFILE_LIMITS.trips) return null;
+  const rows = new Map<string, ListOnly>();
+  for (const u of raw) {
+    if (
+      !isObj(u) ||
+      !LIST_ONLY_KINDS.includes(u.kind as ListOnlyKind) ||
+      typeof u.module !== 'string' ||
+      !MODULE_CODE.test(u.module) ||
+      !isInt(u.day, 0, 6) ||
+      !isInt(u.arriveByMin, 0, 1439) ||
+      (u.endMin !== undefined && !isInt(u.endMin, u.arriveByMin + 1, 1440))
+    )
+      return null;
+    const weeks = parseWeeks(u.weeks);
+    if (weeks === false) return null;
+    const row: ListOnly = { kind: u.kind as ListOnlyKind, module: u.module, day: u.day, arriveByMin: u.arriveByMin };
+    if (u.endMin !== undefined) row.endMin = u.endMin;
+    if (weeks) row.weeks = weeks;
+    rows.set(listOnlyKey(row), row);
+  }
+  return [...rows.values()];
+}
 
 function combineWeeks(a: LessonWeeks | undefined, b: LessonWeeks | undefined): LessonWeeks | undefined {
   if ((!a || Array.isArray(a)) && (!b || Array.isArray(b))) {
@@ -475,7 +527,7 @@ export function rememberStops(next: Profile, saved: Profile) {
 }
 
 export interface ReadableImport extends ImportResult {
-  refused: Unresolved[];
+  refused: (Unresolved | ListOnly)[];
 }
 
 export function withReadableWeeks(result: ImportResult): ReadableImport {
@@ -484,8 +536,21 @@ export function withReadableWeeks(result: ImportResult): ReadableImport {
     ...result,
     trips: result.trips.filter(isReadable),
     unresolved: result.unresolved.filter(isReadable),
-    refused: [...result.trips.map(lessonOf), ...result.unresolved].filter((u) => !isReadable(u)),
+    listOnly: result.listOnly.filter(isReadable),
+    refused: [...result.trips.map(lessonOf), ...result.unresolved, ...result.listOnly].filter((u) => !isReadable(u)),
   };
+}
+
+export function importedListOnly(result: Pick<ImportResult, 'listOnly'>): ListOnly[] {
+  const rows = new Map<string, ListOnly>();
+  for (const { endMin, weeks, ...lesson } of result.listOnly) {
+    const row: ListOnly = { ...lesson, ...(isInt(endMin, lesson.arriveByMin + 1, 1440) ? { endMin } : {}) };
+    const key = listOnlyKey(row);
+    const same = rows.get(key);
+    const runs = same ? combineWeeks(same.weeks, weeks) : weeks;
+    rows.set(key, { ...row, ...(runs ? { weeks: runs } : {}) });
+  }
+  return [...rows.values()];
 }
 
 export const isForTerm = (profile: Profile, term: Term): boolean =>
@@ -505,10 +570,11 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     if (group) group.push(u);
     else groups.set(key, [u]);
   };
+  const isByHand = (u: Unresolved) => placement(manual, u) !== undefined;
   const trips: TimetableClass[] = [];
   for (const [i, trip] of result.trips.entries()) {
     const lesson = mapped[i];
-    if (placement(manual, lesson)) continue;
+    if (isByHand(lesson)) continue;
     const key = lessonKey(lesson);
     const saved = placement(previous, lesson);
     if (skipped.has(key)) keep(lesson);
@@ -516,7 +582,7 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
   }
   for (const lesson of result.unresolved) {
     const u = { ...lesson, venue: venueKept(lesson.venue) };
-    if (!u.venue || !isInt(u.arriveByMin, 0, 1439) || placement(manual, u)) continue;
+    if (!u.venue || !isInt(u.arriveByMin, 0, 1439) || isByHand(u)) continue;
     if (!isInt(u.endMin, u.arriveByMin + 1, 1440)) delete u.endMin;
     keep(u);
   }
@@ -538,7 +604,7 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     else trips.push(...placed);
   }
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, manual, choices };
+  return { trips, manual, choices, byHand: listed.some(isByHand) };
 }
 
 function atChosenStop(trip: TimetableClass): TimetableClass {
@@ -576,13 +642,29 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
   ].sort((a, b) => a.arriveByMin - b.arriveByMin);
 }
 
-const lessonEndMin = (u: Unresolved) => Math.min(1440, lessonEnd(u) ?? u.arriveByMin + DEFAULT_CLASS_MIN);
+type Lesson = Unresolved | ListOnly;
 
-export function unplacedOn(profile: Profile, atMs: number): Unresolved[] {
+const lessonEndMin = (u: Lesson) => Math.min(1440, lessonEnd(u) ?? u.arriveByMin + DEFAULT_CLASS_MIN);
+
+function lessonsOn<T extends Lesson>(lessons: T[], profile: Profile, atMs: number): T[] {
   const { day } = sgt(atMs);
-  return profile.unresolved
-    .filter((u) => !u.skipped && u.day === day && importedClassRuns(u.weeks, profile.term, atMs))
+  return lessons
+    .filter((u) => u.day === day && importedClassRuns(u.weeks, profile.term, atMs))
     .sort((a, b) => a.arriveByMin - b.arriveByMin);
+}
+
+export const unplacedOn = (profile: Profile, atMs: number): Unresolved[] =>
+  lessonsOn(
+    profile.unresolved.filter((u) => !u.skipped),
+    profile,
+    atMs,
+  );
+
+export const listOnlyOn = (profile: Profile, atMs: number): ListOnly[] => lessonsOn(profile.listOnly, profile, atMs);
+
+export function listOnlyEndsMin(profile: Profile, nowMs: number): number | null {
+  const last = Math.max(0, ...listOnlyOn(profile, nowMs).map(lessonEndMin));
+  return last > sgt(nowMs).minutes ? last : null;
 }
 
 export function unplacedLeft(profile: Profile, nowMs: number): Unresolved[] {
@@ -592,9 +674,11 @@ export function unplacedLeft(profile: Profile, nowMs: number): Unresolved[] {
 
 export const unplacedKey = (u: Unresolved): string => ['lesson', u.day, u.arriveByMin, u.endMin ?? '', u.module, u.venue].join(':');
 
-export const unplacedTimes = (u: Unresolved) => ({ startMin: u.arriveByMin, endMin: lessonEndMin(u) });
+export const listOnlyRowKey = (u: ListOnly): string => ['lesson', u.day, u.arriveByMin, u.endMin ?? '', u.module, u.kind].join(':');
 
-export function chooseStopFor({ module, venue, day, arriveByMin, endMin }: Unresolved): ChooseStop {
+export const lessonTimes = (u: Lesson) => ({ startMin: u.arriveByMin, endMin: lessonEndMin(u) });
+
+export function chooseStopFor({ module, venue, day, arriveByMin, endMin }: Omit<Unresolved, 'weeks'>): ChooseStop {
   return { label: m().chooseAStop, lesson: { module, venue, day, arriveByMin, ...(endMin === undefined ? {} : { endMin }) } };
 }
 
@@ -748,8 +832,15 @@ export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: 
 
 export function restLabel(profile: Profile, nowMs: number, h12 = false): string {
   const r = restSide(profile, nowMs);
-  if (r?.side === 'before' && classesOn(profile, nowMs).length) return m().dayStarts(clockMin(r.startMin, h12));
-  return m().doneForToday;
+  const isBefore = r?.side === 'before';
+  if (isBefore && classesOn(profile, nowMs).length) return m().dayStarts(clockMin(r.startMin, h12));
+  const isDone = listOnlyEndsMin(profile, nowMs) === null && !(isBefore && listOnlyOn(profile, nowMs).length);
+  return isDone ? m().doneForToday : tripsTodayLabel(profile, nowMs);
+}
+
+export function tripsTodayLabel(profile: Profile, nowMs: number): string {
+  const isOver = listOnlyOn(profile, nowMs).length > 0 && listOnlyEndsMin(profile, nowMs) === null;
+  return isOver || classesOn(profile, nowMs).length ? m().noMoreTripsToday : m().noTripsToday;
 }
 
 const LOOKAHEAD_DAYS = 120;
@@ -790,7 +881,7 @@ export function restDetail(profile: Profile, nowMs: number, h12 = false, skipped
   const n = nextClass(profile, nowMs, skipped);
   const off = classesOn(profile, nowMs).length ? null : dayOffReason(nowMs);
   if (!n)
-    return profile.trips.length || profile.manual.length || profile.unresolved.length
+    return profile.trips.length || profile.manual.length || profile.unresolved.length || profile.listOnly.length
       ? off
         ? `${off} · ${m().noTripsComing}`
         : m().noTripsComing

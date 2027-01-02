@@ -138,7 +138,10 @@ test('Duke-NUS rooms are outside the shuttle network, distinct from online and u
     Date.UTC(2026, 7, 28),
     stubFetch(mods),
   );
-  assert.equal(r.online, 2);
+  assert.deepEqual(r.listOnly, [
+    { kind: 'online', module: 'GEA1000', day: 1, arriveByMin: 600, endMin: 720 },
+    { kind: 'venueTba', module: 'GEA1000', day: 2, arriveByMin: 600, endMin: 720 },
+  ]);
   assert.equal(r.trips.length, 0);
   assert.equal(r.outsideNetwork, 6);
   assert.deepEqual(
@@ -146,6 +149,23 @@ test('Duke-NUS rooms are outside the shuttle network, distinct from online and u
     ['E-Hybrid_A', 'DUKETOWN'],
   );
   assert.equal(venueToStop('DUKENUS'), null);
+});
+
+test('a venue is online or TBA only in the words NUSMods uses, and any other unknown one needs a stop', async () => {
+  const kindOf = async (venue) => {
+    const row = { lessonType: 'Tutorial', classNo: '1', day: 'Monday', startTime: '1000', endTime: '1200', venue };
+    const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?GEA1000=TUT:1');
+    const mods = { GEA1000: { semesterData: [{ semester: 1, timetable: [row] }] } };
+    const r = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(mods));
+    return r.listOnly[0]?.kind ?? (r.unresolved.length ? 'stop' : 'trip');
+  };
+  const kinds = {
+    online: ['E-Learn_A', 'E-Learn_C', 'e-learn_b', 'ONLINE', 'Zoom'],
+    venueTba: ['', '  ', undefined, null, 'TBA', 'tba'],
+    stop: ['E-Hybrid_A', 'E-Hybrid_D', 'VIRTUAL-1', 'NOWHERE-01'],
+    trip: ['COM3-0120', 'LT19'],
+  };
+  for (const [kind, venues] of Object.entries(kinds)) for (const venue of venues) assert.equal(await kindOf(venue), kind, String(venue));
 });
 
 test('teaching rooms use their campus stops, including the new UTown and Bukit Timah room codes', () => {

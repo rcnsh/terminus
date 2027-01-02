@@ -51,7 +51,6 @@ import {
 import {
   PROFILE_LIMITS,
   type Profile,
-  profileReply,
   classKey,
   shortcuts,
   HOME_PLACE,
@@ -69,6 +68,7 @@ import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { importPreview, isApplied, isReview, isSameTimetable, listed, planImport, reviewOf } from './importing.ts';
+import { profileBody, wantsClasses } from './saved-classes.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
 import { SIGNALS, type TripRecord, clearTrip, dayRowCurrent, dayState, loadDay, noteEnded, sgtDate, updateTrip } from '../answer/trip.ts';
 import { readsDayRows } from '../answer/triprow.ts';
@@ -107,7 +107,7 @@ import {
   operationAt,
   policyOf,
 } from '../routes.ts';
-import { type Lang, type LangPref, lang, m } from '../i18n.ts';
+import { type Lang, type LangPref, lang, m, useSavedLang } from '../i18n.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
 import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
 
@@ -320,11 +320,11 @@ async function meReply(
   };
 }
 
-async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: { token: string; userId: string }) {
+async function newAccountSetup(url: URL, kind: SessionInfo['kind'], nowMs: number, web?: { token: string; userId: string }) {
   const profile = readProfile(null, GRAPH);
   return {
     me: await meReply({ kind, saved: false, devices: 1 }, profile, nowMs, web),
-    profile: profileReply(profile),
+    profile: profileBody(profile, url),
     profileVersion: versionTag(null),
   };
 }
@@ -359,7 +359,7 @@ async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: t
     throw err;
   }
   if (r.failed.length) return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
-  if (r.trips.length || r.unresolved.length) return r;
+  if (r.trips.length || r.unresolved.length || r.listOnly.length) return r;
   const term = termName(r.term);
   const why = r.refused.length
     ? m().linkUnreadableWeeks(listed(r.refused.map((u) => u.module)))
@@ -367,17 +367,15 @@ async function readTimetable({ parsed }: ShareLink, nowMs: number, fetchImpl?: t
       ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
       : r.outsideNetwork
         ? m().linkOutsideNetwork
-        : r.online
-          ? m().linkAllOnline
-          : m().linkNoClasses(term);
+        : m().linkNoClasses(term);
   return json({ error: m().nothingImported(why), missing: r.missing }, 422);
 }
 
-const appliedReply = (profile: Profile, version: number | null, alreadyApplied: boolean, nowMs: number) =>
+const appliedReply = (profile: Profile, version: number | null, alreadyApplied: boolean, nowMs: number, url: URL) =>
   json(
     {
       alreadyApplied,
-      profile: profileReply(profile),
+      profile: profileBody(profile, url),
       unresolved: profile.unresolved.filter((u) => !u.skipped),
       term: profile.term ? termName(profile.term) : null,
       ...reimportState(profile, nowMs),
@@ -421,11 +419,11 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       ),
     );
   },
-  'GET /api/me/profile': async ({ db, session }) => {
+  'GET /api/me/profile': async ({ url, db, session }) => {
     const profile = await ownProfile(db, session);
-    return json(profileReply(profile), 200, { etag: versionTag(session.profile?.updated) });
+    return json(profileBody(profile, url), 200, { etag: versionTag(session.profile?.updated) });
   },
-  'PUT /api/me/profile': async ({ req, env, ctx, nowMs, db, session }) => {
+  'PUT /api/me/profile': async ({ req, url, env, ctx, nowMs, db, session }) => {
     const body = await readJson(req);
     if (!body) return json({ error: 'send the profile as JSON' }, 400);
     const idx = indexGraph(GRAPH);
@@ -454,7 +452,8 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
       );
     }
     ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
-    return json(profileReply(r.profile), 200, { etag: versionTag(version) });
+    if (wantsClasses(url)) useSavedLang(r.profile.lang, req);
+    return json(profileBody(r.profile, url), 200, { etag: versionTag(version) });
   },
   'POST /api/me/once': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
     const body = await readJson(req);
@@ -509,11 +508,11 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
     if (link instanceof Response) return link;
     const review = body?.review;
     if (!isReview(review)) return json({ error: 'send share and the review from the preview of that link' }, 400);
-    if (await isApplied(saved, link.share, review)) return appliedReply(saved, row?.updated ?? null, true, nowMs);
+    if (await isApplied(saved, link.share, review)) return appliedReply(saved, row?.updated ?? null, true, nowMs, url);
     const found = await readTimetable(link, nowMs, fetchLatest);
     if (found instanceof Response) return found;
     const changed = await changeProfile(db, userId, GRAPH, nowMs, async (profile, version) => {
-      if (await isApplied(profile, link.share, review)) return appliedReply(profile, version, true, nowMs);
+      if (await isApplied(profile, link.share, review)) return appliedReply(profile, version, true, nowMs, url);
       const plan = planImport(profile, found, link.share);
       const current = await reviewOf(plan);
       if (current === review) return plan.next;
@@ -522,7 +521,7 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
         : 'your timetable changed after you checked this import, so nothing was saved. Check it again';
       return json({ error, preview: await importPreview(plan, askOf(url).h12) }, 409);
     });
-    return changed instanceof Response ? changed : appliedReply(changed.profile, changed.version, false, nowMs);
+    return changed instanceof Response ? changed : appliedReply(changed.profile, changed.version, false, nowMs, url);
   },
   'POST /api/me/pair-code': async ({ nowMs, db, session }) => {
     const made = await createPairCode(db, session, nowMs);
@@ -721,20 +720,20 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
 };
 
 const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
-  'POST /api/auth/anon': async ({ req, db }) => {
+  'POST /api/auth/anon': async ({ req, url, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
-    return json({ token, ...(await newAccountSetup('device', nowMs)) }, 201);
+    return json({ token, ...(await newAccountSetup(url, 'device', nowMs)) }, 201);
   },
   'POST /api/auth/anon/web': async (c) => {
-    const { req, env, db } = c;
+    const { req, url, env, db } = c;
     const { sent: body, nowMs } = await onArrival(readJson(req));
     if ((await browserSession(c, nowMs)).refused) return json(NOT_THIS_ACCOUNT, 412);
     if (!body) return json(ANOTHER_SITE, 403);
     const busy = await overLimit(env, req, 'everyAnon');
     if (busy) return busy;
     const made = await createAnonymousWeb(db, browserName(req.headers.get('user-agent')), nowMs);
-    return json({ ok: true, ...(await newAccountSetup('web', nowMs, made)) }, 201, {
+    return json({ ok: true, ...(await newAccountSetup(url, 'web', nowMs, made)) }, 201, {
       'set-cookie': sessionCookie(made.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });

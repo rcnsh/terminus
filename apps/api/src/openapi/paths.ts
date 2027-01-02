@@ -11,6 +11,7 @@ import {
   BAD_TOKEN_429,
   langParam,
   h12Param,
+  lessonsParam,
   KEYED_ERRORS,
   DOWNLOADS_OFF,
 } from './parts.ts';
@@ -23,7 +24,7 @@ const TOO_BIG = errorResponse(
 );
 
 const IMPORT_NOTHING = errorResponse(
-  'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network, online, without a venue or with teaching weeks the profile cannot hold. `missing` lists the modules NUSMods has none for.',
+  'Nothing to import: no classes in the link for that semester, or only ones outside the shuttle network or with teaching weeks the profile cannot hold. `missing` lists the modules NUSMods has none for.',
   {
     error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
     missing: ['CS9999'],
@@ -583,6 +584,7 @@ export function paths(): Record<string, unknown> {
           'straight away. Making or revoking API keys is done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
           'Deleted after 150 days unused.',
         operationId: 'anon',
+        parameters: [lessonsParam],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -603,6 +605,7 @@ export function paths(): Record<string, unknown> {
         description:
           'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. The browser is listed as a device, by a coarse name read from `User-Agent` ("Safari on Mac"). Takes a JSON body only, which may be empty.',
         operationId: 'anonWeb',
+        parameters: [lessonsParam],
         requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
           '201': newAccount({ ok: { type: 'boolean' } }, 'web', { ok: true }),
@@ -912,7 +915,7 @@ export function paths(): Record<string, unknown> {
           'a usual time or a one-off), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
           'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. ' +
-          'A class with no stop yet is a `lesson` in its place by time: no origin, no leave time, never `next`, and `choose` to pick its stop. `note` says why a day has nothing in it.',
+          'A class with no stop yet is a `lesson` in its place by time: no origin, no leave time, never `next`, and `choose` to pick its stop. A class that is online or has no venue yet is a `lesson` too, with nothing to choose. `note` says why a day has nothing in it.',
         operationId: 'meDay',
         parameters: [...coordParams, h12Param, langParam],
         responses: {
@@ -936,10 +939,16 @@ export function paths(): Record<string, unknown> {
                         description:
                           '`class` is a trip. `lesson` is only information: it has `reason` and `choose`, and no `from`, `to`, `leave` or `timing`.',
                       },
-                      reason: { type: 'string', enum: ['stop'], description: 'Why a `lesson` is not a trip. `stop`: it has no stop yet.' },
+                      reason: {
+                        type: 'string',
+                        enum: ['stop', 'online', 'venueTba'],
+                        description:
+                          'Why a `lesson` is not a trip. `stop`: it has no stop yet. `online`: it is held online. `venueTba`: NUSMods has no venue for it yet.',
+                      },
                       choose: {
                         oneOf: [{ $ref: '#/components/schemas/ChooseStop' }, { type: 'null' }],
-                        description: 'On a `lesson`: the button that picks its stop. Null once the class is over.',
+                        description:
+                          'On a `lesson`: the button that picks its stop. Null once the class is over, and for any `reason` but `stop`.',
                       },
                       key: { type: 'string', example: '4:600:UTOWN', description: 'The trip’s key, for POST /api/me/signal.' },
                       label: { type: 'string' },
@@ -952,7 +961,7 @@ export function paths(): Record<string, unknown> {
                         type: ['string', 'null'],
                         example: 'Leave by ~09:38 · D2 from PGP',
                         description:
-                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), the bus you are on ("On the D2 · off at UTown · arrive 09:52"), or the second bus you are waiting for at a change ("P ~09:35 at Kent Vale"). Null once done, and with nothing to say yet. Show it as it is.',
+                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), the bus you are on ("On the D2 · off at UTown · arrive 09:52"), or the second bus you are waiting for at a change ("P ~09:35 at Kent Vale"). Null once done, and with nothing to say yet. On an `online` or `venueTba` lesson it says so, done or not. Show it as it is.',
                       },
                       status: {
                         type: 'string',
@@ -965,7 +974,7 @@ export function paths(): Record<string, unknown> {
                       toName: { type: 'string' },
                       startsAt: { type: 'string', format: 'date-time' },
                       endsAt: { type: ['string', 'null'], format: 'date-time' },
-                      venue: { type: 'string' },
+                      venue: { type: 'string', description: 'Left out when the class is online or has no venue yet.' },
                       leave: {
                         oneOf: [{ $ref: '#/components/schemas/Leave' }, { type: 'null' }],
                         description: 'As `leave` on GET /api/me/next.',
@@ -1331,6 +1340,7 @@ export function paths(): Record<string, unknown> {
         description:
           'The `ETag` header is the profile’s version (`"0"` before it is first saved). Send it back as `If-Match` on PUT to save only if no other device saved since.',
         operationId: 'getProfile',
+        parameters: [lessonsParam, h12Param, langParam],
         responses: {
           '200': {
             ...ok({ $ref: '#/components/schemas/Profile' }),
@@ -1350,6 +1360,9 @@ export function paths(): Record<string, unknown> {
           'The new version comes back as `ETag`. `home.residence` in the reply is the residence kept for the home stops, which is the one sent only when its stops are those.',
         operationId: 'putProfile',
         parameters: [
+          lessonsParam,
+          h12Param,
+          langParam,
           {
             name: 'If-Match',
             in: 'header',
@@ -1436,7 +1449,7 @@ export function paths(): Record<string, unknown> {
           'Asks NUSMods about the link again, where a preview may use an answer up to a day old, and saves the import only if it is exactly what was previewed, onto the same saved timetable. If another device changed the timetable meanwhile, or NUSMods answers differently, nothing is saved and the 409 carries a new `preview` to review. Other settings, such as the language, can change in between. ' +
           'After a lost reply, send the same request again: `alreadyApplied` is then true and nothing is written twice. It is also true when the timetable already matched the preview.',
         operationId: 'meImportApply',
-        parameters: [h12Param, langParam],
+        parameters: [lessonsParam, h12Param, langParam],
         requestBody: jsonBody(
           {
             type: 'object',

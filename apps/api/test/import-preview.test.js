@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
@@ -159,7 +160,8 @@ test('a complete import that only adds needs no confirmation, and counts every c
   const query = 'CS1010S=LAB:1,TUT:1,LEC:1,SEM:1&GMS1000=LEC:1';
   const p = await w.preview(query);
   assert.deepEqual(kinds(p), ['added 2', 'needsStop 1', 'online 1', 'outsideNetwork 1', 'manual 1']);
-  assert.deepEqual([p.needsConfirmation, p.title, p.action], [false, 'Add 3 classes?', 'Import']);
+  assert.deepEqual([p.needsConfirmation, p.title, p.action], [false, 'Add 4 classes?', 'Import']);
+  assert.deepEqual(group(p, 'online').classes, [{ name: 'CS1010S', when: 'Tue 14:00–16:00', where: 'Online' }]);
   assert.deepEqual(group(p, 'needsStop').classes, [{ name: 'CS1010S', when: 'Thu 11:00–13:00', where: 'E-Hybrid_B' }]);
   const done = await w.apply(query, p.review);
   assert.equal(done.profile.trips.length, 2);
@@ -404,7 +406,7 @@ test('a plan that loses a skip asks, and does not call the class kept', async ()
     missing: [],
     notFound: [],
     failed: [],
-    online: 0,
+    listOnly: [],
     outsideNetwork: 0,
     refused: [],
   };
@@ -522,6 +524,19 @@ test('a review is only good for its own link, and cannot be made up', async () =
     manual: [],
   });
   assert.deepEqual([forced.status, forced.profile.manual.length], [200, 1]);
+});
+
+test('without online or TBA classes the review and the stored timetable are as they were before those were kept', async () => {
+  const w = await world();
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
+  const before = { trips: [], manual: [], unresolved: [], term: null };
+  const { review } = await w.preview(OLD);
+  await w.apply(OLD, review);
+  const { listOnly, trips, manual, unresolved, share, term } = JSON.parse(w.stored().json);
+  assert.equal(listOnly, undefined);
+  assert.equal(trips.length, 3);
+  const after = [{ trips, manual, unresolved, term }, share];
+  assert.deepEqual(review.split('.'), [digest(before), digest([[], [], 0, 0, []]), digest(after)]);
 });
 
 test('applying again after a lost reply says so, writes nothing and needs no NUSMods', async () => {
@@ -743,4 +758,320 @@ test('previews and applying are limited apart, so looking does not stop a rider 
   const fetches = w.fetches;
   assert.equal((await w.apply(OLD, review)).status, 429);
   assert.equal(w.fetches, fetches);
+});
+
+const inLink = (p) => p.groups.filter((g) => !['missing', 'removed', 'manual'].includes(g.kind)).reduce((n, { count }) => n + count, 0);
+const online = (day, more) => row('Tutorial', day, '1400', 'E-Learn_C', more);
+const classesIn = (p, kind) => group(p, kind)?.classes.map((c) => [c.name, c.when, c.where, c.note].filter(Boolean).join(' | '));
+
+test('the link in the review with four lessons is 2 + 1 + 1, and each lesson is named', async () => {
+  const w = await world();
+  w.modules.GEA1000 = mod([row('Seminar-Style Module Class', 'Thursday', '1100', 'E-Hybrid_B', { weeks: [3, 4, 5] })]);
+  const query = 'CS1010S=LAB:1,TUT:1&MA2001=LEC:1&GEA1000=SEM:1';
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, p.title, kinds(p)], [false, 'Add 4 classes?', ['added 2', 'needsStop 1', 'online 1']]);
+  assert.deepEqual(group(p, 'online'), {
+    kind: 'online',
+    count: 1,
+    title: '1 class online',
+    text: 'No trip needed',
+    classes: [{ name: 'CS1010S', when: 'Tue 14:00–16:00', where: 'Online' }],
+  });
+  const { profile, unresolved } = await w.import(query);
+  assert.deepEqual([profile.trips.length, unresolved.length, profile.listOnly.length], [2, 1, 1]);
+  assert.deepEqual(profile.listOnly, [{ kind: 'online', module: 'CS1010S', day: 2, arriveByMin: 840, endMin: 960, weeks: WEEKS }]);
+});
+
+test('every lesson in a link with every kind is counted once', async () => {
+  const w = await world();
+  w.modules.PC1101 = mod([seminar('Monday', 'TBA'), row('Lecture', 'Tuesday', '0900', ''), seminar('Thursday', 'E-Hybrid_B', ODD)]);
+  w.modules.PC1101.semesterData[0].timetable.push(row('Laboratory', 'Someday', '0900', 'LT19'));
+  const query = 'CS1010S=LAB:1,TUT:1,LEC:1,SEM:1&GMS1000=LEC:1&PC1101=SEM:1,LEC:1,LAB:1,TUT:9&XX9999=LEC:1';
+  const p = await w.preview(query);
+  assert.deepEqual(kinds(p), [
+    'missing 1',
+    'notFound 2',
+    'dropped 1',
+    'added 2',
+    'needsStop 1',
+    'online 1',
+    'venueTba 2',
+    'outsideNetwork 1',
+  ]);
+  assert.equal(inLink(p), 10, 'nine rows NUSMods has, and one it does not');
+  assert.deepEqual(group(p, 'venueTba'), {
+    kind: 'venueTba',
+    count: 2,
+    title: '2 classes with venue TBA',
+    text: 'Import again when NUSMods has the venue',
+    classes: [
+      { name: 'PC1101', when: 'Mon 10:00–12:00', where: 'Venue TBA' },
+      { name: 'PC1101', when: 'Tue 09:00–11:00', where: 'Venue TBA' },
+    ],
+  });
+  const { profile } = await w.import(query);
+  assert.deepEqual([profile.trips.length, profile.unresolved.length, profile.listOnly.length], [2, 1, 3]);
+});
+
+for (const [name, venue, kind] of [
+  ['online', 'E-Learn_A', 'online'],
+  ['without venues', '', 'venueTba'],
+])
+  test(`a link whose classes are all ${name} is accepted, and asks before it replaces trips`, async () => {
+    const w = await world();
+    w.modules.FE5214 = mod([seminar('Friday', venue)]);
+    const fresh = await w.preview('FE5214=SEM:1');
+    assert.deepEqual([fresh.status, fresh.needsConfirmation, kinds(fresh)], [200, false, [`${kind} 1`]]);
+    await w.import(OLD);
+    const p = await w.preview('FE5214=SEM:1');
+    assert.deepEqual([p.needsConfirmation, p.title, kinds(p)], [true, 'Replace imported classes?', ['removed 3', `${kind} 1`]]);
+    const { profile } = await w.import('FE5214=SEM:1');
+    assert.deepEqual([profile.trips, profile.unresolved, profile.listOnly.map((u) => u.kind)], [[], [], [kind]]);
+    const again = await w.preview('FE5214=SEM:1');
+    assert.deepEqual([again.needsConfirmation, again.title, kinds(again)], [false, 'Nothing new to import', [`${kind} 1`]]);
+  });
+
+test('a class that changes kind, time or weeks between imports says what it was, and asks', async () => {
+  const at = (venue, more = {}) => mod([row('Tutorial', 'Tuesday', '1400', venue, more)]);
+  const cases = [
+    ['LT27', 'E-Learn_A', 'removed 1, online 1', 'online', 'FE5214 | Tue 14:00–16:00 | Online'],
+    ['LT27', 'TBA', 'removed 1, venueTba 1', 'venueTba', 'FE5214 | Tue 14:00–16:00 | Venue TBA'],
+    ['E-Hybrid_B', 'E-Learn_A', 'removed 1, online 1', 'removed', 'FE5214 | Tue 14:00–16:00 | E-Hybrid_B'],
+    ['E-Learn_A', 'LT27', 'changed 1', 'changed', 'FE5214 | Tue 14:00–16:00 | LT27 | Was Tue 14:00–16:00 · Online'],
+    ['', 'LT27', 'changed 1', 'changed', 'FE5214 | Tue 14:00–16:00 | LT27 | Was Tue 14:00–16:00 · Venue TBA'],
+    ['TBA', 'E-Hybrid_B', 'needsStop 1', 'needsStop', 'FE5214 | Tue 14:00–16:00 | E-Hybrid_B | Was Tue 14:00–16:00 · Venue TBA'],
+    ['TBA', 'E-Learn_A', 'online 1', 'online', 'FE5214 | Tue 14:00–16:00 | Online | Was Tue 14:00–16:00 · Venue TBA'],
+  ];
+  for (const [was, now, counts, kind, line] of cases) {
+    const w = await world();
+    w.modules.FE5214 = at(was);
+    await w.import('FE5214=TUT:1');
+    w.modules.FE5214 = at(now);
+    const p = await w.preview('FE5214=TUT:1');
+    assert.deepEqual([p.needsConfirmation, kinds(p).join(', '), classesIn(p, kind)], [true, counts, [line]], `${was} to ${now}`);
+    const { profile } = await w.import('FE5214=TUT:1');
+    assert.equal(profile.trips.length + profile.unresolved.length + profile.listOnly.length, 1, `${was} to ${now}`);
+  }
+  const w = await world();
+  w.modules.FE5214 = mod([online('Tuesday')]);
+  await w.import('FE5214=TUT:1');
+  w.modules.FE5214 = mod([online('Friday')]);
+  assert.deepEqual(classesIn(await w.preview('FE5214=TUT:1'), 'online'), [
+    'FE5214 | Fri 14:00–16:00 | Online | Was Tue 14:00–16:00 · Online',
+  ]);
+  w.modules.FE5214 = mod([online('Tuesday', { weeks: [2, 4] })]);
+  const weeks = await w.preview('FE5214=TUT:1');
+  assert.deepEqual(
+    [weeks.needsConfirmation, classesIn(weeks, 'online')],
+    [true, ['FE5214 | Tue 14:00–16:00 | Online | In different weeks']],
+  );
+});
+
+test('an online class the new link does not have is removed, so it asks', async () => {
+  const w = await world();
+  await w.import('CS1010S=LAB:1,TUT:1');
+  const p = await w.preview('CS1010S=LAB:1');
+  assert.deepEqual([p.needsConfirmation, kinds(p)], [true, ['removed 1', 'kept 1']]);
+  assert.deepEqual(classesIn(p, 'removed'), ['CS1010S | Tue 14:00–16:00 | Online']);
+  assert.deepEqual((await w.import('CS1010S=LAB:1')).profile.listOnly, []);
+});
+
+test('a timetable saved before online classes were kept gains them from the same link without being asked', async () => {
+  const w = await world();
+  const query = 'CS1010S=LAB:1,TUT:1,LEC:1';
+  await w.import(query);
+  const { listOnly, ...old } = JSON.parse(w.stored().json);
+  assert.equal(listOnly.length, 1);
+  w.env.DB._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(old), w.id);
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, p.title, kinds(p)], [false, 'Add 1 class?', ['online 1', 'kept 2']]);
+
+  w.modules.CS1010S.semesterData[0].timetable.splice(2, 1);
+  w.modules.CS1010S.semesterData[0].timetable[0].day = 'Friday';
+  const moved = await w.preview('CS1010S=LAB:1,TUT:1');
+  assert.deepEqual(classesIn(moved, 'online'), ['CS1010S | Tue 14:00–16:00 | Online']);
+});
+
+test('a class that moves is still shown as moved when its module gains an online one', async () => {
+  const w = await world();
+  w.modules.FE5214 = mod([seminar('Monday', 'LT27')]);
+  await w.import('FE5214=SEM:1');
+  w.modules.FE5214 = mod([seminar('Friday', 'LT27'), online('Tuesday')]);
+  const p = await w.preview('FE5214=SEM:1,TUT:1');
+  assert.deepEqual(kinds(p), ['changed 1', 'online 1']);
+  assert.deepEqual(classesIn(p, 'changed'), ['FE5214 | Fri 10:00–12:00 | LT27 | Was Mon 10:00–12:00 · LT27']);
+});
+
+test('one online lesson listed in two sets of weeks is one class that runs in both', async () => {
+  const w = await world();
+  w.modules.FE5214 = mod([
+    online('Tuesday', { weeks: [1, 3] }),
+    online('Tuesday', { weeks: [2, 3] }),
+    online('Friday', { endTime: '1300' }),
+  ]);
+  const p = await w.preview('FE5214=TUT:1');
+  assert.deepEqual(kinds(p), ['online 2']);
+  const { profile } = await w.import('FE5214=TUT:1');
+  assert.deepEqual(profile.listOnly, [
+    { kind: 'online', module: 'FE5214', day: 2, arriveByMin: 840, endMin: 960, weeks: [1, 2, 3] },
+    { kind: 'online', module: 'FE5214', day: 5, arriveByMin: 840, weeks: WEEKS },
+  ]);
+  await w.edit(() => ({ gapHours: 3 }));
+  assert.deepEqual(JSON.parse(w.stored().json).listOnly, profile.listOnly);
+});
+
+test('an online class with teaching weeks the profile cannot hold is reported, and settings can still be saved', async () => {
+  const w = await world();
+  w.modules.FE5214 = mod([online('Tuesday', ODD), seminar('Friday', 'TBA')]);
+  const p = await w.preview('FE5214=TUT:1,SEM:1');
+  assert.deepEqual([p.needsConfirmation, kinds(p)], [true, ['dropped 1', 'venueTba 1']]);
+  assert.deepEqual(classesIn(p, 'dropped'), ['FE5214 | Tue 14:00–16:00 | Online']);
+  await w.import('FE5214=TUT:1,SEM:1');
+  await w.edit(() => ({ gapHours: 3 }));
+  w.modules.FE5214 = mod([online('Tuesday', ODD)]);
+  assert.match((await w.preview('FE5214=TUT:1')).error, /teaching weeks NUSMods gives for FE5214 cannot be read/);
+});
+
+const many = (n, venue, day) =>
+  Array.from({ length: n }, (_, i) =>
+    row('Workshop', day, String(800 + Math.floor(i / 12) * 100 + (i % 12) * 5).padStart(4, '0'), venue, { weeks: [1] }),
+  );
+
+test('online classes count towards the 100, after every trip and every class that needs a stop', async () => {
+  const w = await world();
+  w.modules.BIG1000 = mod(many(120, 'E-Learn_A', 'Friday'));
+  const all = await w.preview('BIG1000=WS:1');
+  assert.deepEqual([all.needsConfirmation, kinds(all), inLink(all)], [true, ['dropped 20', 'online 100'], 120]);
+  assert.equal((await w.import('BIG1000=WS:1')).profile.listOnly.length, 100);
+
+  w.modules.BIG1000 = mod([...many(30, 'E-Learn_A', 'Monday'), ...many(50, 'LT19', 'Tuesday'), ...many(40, 'E-Hybrid_A', 'Friday')]);
+  const mixed = await world();
+  mixed.modules.BIG1000 = w.modules.BIG1000;
+  const p = await mixed.preview('BIG1000=WS:1');
+  assert.deepEqual([kinds(p), inLink(p)], [['dropped 20', 'added 50', 'needsStop 40', 'online 10'], 120]);
+  assert.ok(group(p, 'dropped').classes.every((c) => c.where === 'Online'));
+  const { profile } = await mixed.import('BIG1000=WS:1');
+  assert.deepEqual([profile.trips.length, profile.unresolved.length, profile.listOnly.length], [50, 40, 10]);
+});
+
+test('no online class is saved while a class that needs a stop is left out', async () => {
+  const w = await world();
+  w.modules.BIG1000 = mod([...many(90, 'LT19', 'Tuesday'), ...many(20, 'E-Hybrid_A', 'Friday'), ...many(30, 'E-Learn_A', 'Monday')]);
+  const p = await w.preview('BIG1000=WS:1');
+  assert.deepEqual([kinds(p), inLink(p)], [['dropped 40', 'added 90', 'needsStop 10'], 140]);
+  const { profile } = await w.import('BIG1000=WS:1');
+  assert.deepEqual([profile.trips.length, profile.unresolved.length, profile.listOnly.length], [90, 10, 0]);
+});
+
+test('an online and a TBA lesson at the same time are each compared with themselves', async () => {
+  const w = await world();
+  const tba = (weeks) => row('Seminar-Style Module Class', 'Tuesday', '1400', 'TBA', { weeks });
+  w.modules.FE5214 = mod([tba([1, 3]), online('Tuesday', { weeks: [2, 4] })]);
+  await w.import('FE5214=SEM:1,TUT:1');
+  w.modules.FE5214 = mod([online('Tuesday', { weeks: [2, 4, 6] }), tba([1, 3, 5])]);
+  const p = await w.preview('FE5214=TUT:1,SEM:1');
+  assert.deepEqual(
+    [kinds(p), classesIn(p, 'online'), classesIn(p, 'venueTba')],
+    [
+      ['online 1', 'venueTba 1'],
+      ['FE5214 | Tue 14:00–16:00 | Online | In different weeks'],
+      ['FE5214 | Tue 14:00–16:00 | Venue TBA | In different weeks'],
+    ],
+  );
+});
+
+test('a TBA class that goes online and no longer fits is shown as removed as well as left out', async () => {
+  const w = await world();
+  w.modules.BIG1000 = mod([...many(99, 'LT19', 'Tuesday'), seminar('Friday', 'TBA')]);
+  await w.import('BIG1000=WS:1,SEM:1');
+  w.modules.BIG1000 = mod([...many(100, 'LT19', 'Tuesday'), seminar('Friday', 'E-Learn_A')]);
+  const p = await w.preview('BIG1000=WS:1,SEM:1');
+  assert.deepEqual(kinds(p), ['dropped 1', 'removed 1', 'added 1', 'kept 99']);
+  assert.deepEqual(
+    [classesIn(p, 'dropped'), classesIn(p, 'removed')],
+    [['BIG1000 | Fri 10:00–12:00 | Online'], ['BIG1000 | Fri 10:00–12:00 | Venue TBA']],
+  );
+});
+
+test('when the profile is nearly full, online classes give way and the trips are still saved', async () => {
+  const w = await world();
+  const note = (i) => ({ ...MEETING, arriveByMin: i, label: '课'.repeat(60) });
+  let manual = Array.from({ length: 60 }, (_, i) => note(i));
+  await w.edit(() => ({ manual }));
+  const query = 'CS1010S=LAB:1,TUT:1';
+  const share = LINK(query);
+  const saved = (trips) =>
+    Buffer.byteLength(JSON.stringify({ ...JSON.parse(w.stored().json), trips, share, term: { acadYear: '2026/2027', semester: 1 } }));
+  const lab = { day: 1, arriveByMin: 600, endMin: 720, weeks: WEEKS, to: 'COM3', label: 'CS1010S @ COM3', venue: 'COM3-0120' };
+  while (saved([lab]) < PROFILE_LIMITS.bytes - 90) {
+    manual = [...manual, { ...MEETING, arriveByMin: manual.length, label: 'x' }];
+    await w.edit(() => ({ manual }));
+  }
+  const p = await w.preview(query);
+  assert.deepEqual([p.needsConfirmation, kinds(p).slice(0, 2)], [true, ['dropped 1', 'added 1']]);
+  const { profile } = await w.import(query);
+  assert.deepEqual([profile.trips.length, profile.listOnly], [1, []]);
+});
+
+test('an online class that goes on another device after the preview stops the import', async () => {
+  const w = await world();
+  await w.import('CS1010S=LAB:1,TUT:1');
+  const p = await w.preview('CS1010S=LAB:1');
+  await w.edit(() => ({ listOnly: [] }));
+  const r = await w.apply('CS1010S=LAB:1', p.review);
+  assert.deepEqual([r.status, r.preview.needsConfirmation], [409, false]);
+});
+
+test('the reply to an import has the summary only when asked for, in the rider’s clock, the second time too', async () => {
+  const ALL = 'CS1010S=LAB:1,TUT:1,LEC:1,SEM:1';
+  const w = await world();
+  const { review } = await w.preview(ALL);
+  const body = { share: LINK(ALL), review };
+  const times = ({ profile }) => profile.lessons.groups.flatMap((g) => g.classes.map((c) => c.when));
+  const twelve = ['Thu 11:00\u00a0AM–1:00\u00a0PM', 'Tue 2:00\u00a0PM–4:00\u00a0PM'];
+  const first = await w.call('/api/me/import/apply?lessons=1&h12=1', body);
+  assert.deepEqual([first.alreadyApplied, times(first)], [false, twelve]);
+  const again = await w.call('/api/me/import/apply?lessons=1&h12=1', body);
+  assert.deepEqual([again.alreadyApplied, times(again)], [true, twelve]);
+  assert.deepEqual(times(await w.call('/api/me/import/apply?lessons=1', body)), ['Thu 11:00–13:00', 'Tue 14:00–16:00']);
+  assert.equal('lessons' in (await w.call('/api/me/import/apply?h12=1', body)).profile, false);
+});
+
+test('online and TBA classes are worded in Chinese', async () => {
+  const w = await world();
+  w.modules.FE5214 = mod([online('Tuesday'), seminar('Friday', 'TBA')]);
+  const p = await w.preview('FE5214=TUT:1,SEM:1', { headers: { 'accept-language': 'zh-CN' } });
+  assert.deepEqual(
+    p.groups.map(({ title, text, classes }) => [title, text, classes[0].when, classes[0].where]),
+    [
+      ['1 节线上课', '无需出行', '周二 14:00–16:00', '线上'],
+      ['1 节课地点待定', 'NUSMods 公布地点后请重新导入', '周五 10:00–12:00', '地点待定'],
+    ],
+  );
+});
+
+test('a settings save and the data download keep online classes, and a save refuses ones it cannot read', async () => {
+  const w = await world();
+  await w.import('CS1010S=LAB:1,TUT:1');
+  const { listOnly } = JSON.parse(w.stored().json);
+  await w.edit(() => ({ walkPace: 'slow' }));
+  assert.deepEqual(JSON.parse(w.stored().json).listOnly, listOnly);
+  const download = await (await send(w.env, '/api/me/export', { cookie: w.cookie })).json();
+  assert.deepEqual(download.profile.listOnly, listOnly);
+  const before = w.stored();
+  for (const bad of [
+    'all',
+    [null],
+    [{ ...listOnly[0], kind: 'stop' }],
+    [{ ...listOnly[0], module: '<b>' }],
+    [{ ...listOnly[0], day: 7 }],
+    [{ ...listOnly[0], arriveByMin: 1440 }],
+    [{ ...listOnly[0], endMin: listOnly[0].arriveByMin }],
+    [{ ...listOnly[0], weeks: [99] }],
+    Array.from({ length: 101 }, () => listOnly[0]),
+  ]) {
+    const r = await w.call('/api/me/profile', { ...JSON.parse(before.json), listOnly: bad }, { method: 'PUT' });
+    assert.deepEqual([r.status, r.error], [400, 'listOnly must be a list of up to 100 classes without trips'], JSON.stringify(bad));
+  }
+  assert.deepEqual(w.stored(), before);
 });

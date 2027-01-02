@@ -12,11 +12,13 @@ import {
   restDetail,
   restSide,
   timingFor,
+  lessonTimes,
+  listOnlyOn,
+  listOnlyRowKey,
   unplacedKey,
   unplacedOn,
-  unplacedTimes,
 } from './profile.ts';
-import type { TimetableClass, Unresolved } from './nusmods.ts';
+import type { ListOnly, ListOnlyKind, TimetableClass, Unresolved } from './nusmods.ts';
 import { TTL, WALK, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
@@ -61,7 +63,7 @@ export interface DayTrip extends DayEntry {
 
 export interface DayLesson extends DayEntry {
   kind: 'lesson';
-  reason: 'stop';
+  reason: 'stop' | ListOnlyKind;
   removable: false;
   choose: ChooseStop | null;
 }
@@ -247,11 +249,16 @@ export async function dayPlan(
   for (const it of trips) it.line ??= dayLine(it, h12);
 
   const lessons = state.away ? [] : unplacedOn(profile, nowMs);
-  const items = [...trips, ...lessons.map(lessonRow)].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const listOnly = listOnlyOn(profile, nowMs);
+  const items = [...trips, ...lessons.map(unplacedRow), ...listOnly.map(listOnlyRow)].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   const r = restSide(profile, nowMs);
   const startMin = r?.startMin ?? Math.max(0, Math.min(profile.dayStartMin, ...classes.map((x) => x.arriveByMin - 90)));
-  const endMin = Math.max(profile.dayEndMin, ...classes.map((x) => endOf(x) + 45), ...lessons.map((u) => unplacedTimes(u).endMin));
+  const endMin = Math.max(
+    profile.dayEndMin,
+    ...classes.map((x) => endOf(x) + 45),
+    ...[...lessons, ...listOnly].map((u) => lessonTimes(u).endMin),
+  );
 
   return {
     date: sgtDate(nowMs),
@@ -261,22 +268,43 @@ export async function dayPlan(
     note: items.length || classes.length ? null : restDetail(profile, nowMs, h12),
   };
 
-  function lessonRow(u: Unresolved): DayLesson {
-    const { startMin, endMin } = unplacedTimes(u);
-    const done = endMin <= t.minutes;
-    return {
-      kind: 'lesson',
+  function unplacedRow(u: Unresolved): DayLesson {
+    const done = isOver(u);
+    return lessonRow(u, {
       reason: 'stop',
       key: unplacedKey(u),
+      line: done ? null : m().needsStop,
+      venue: u.venue,
+      choose: done ? null : chooseStopFor(u),
+    });
+  }
+
+  function listOnlyRow(u: ListOnly): DayLesson {
+    return lessonRow(u, { reason: u.kind, key: listOnlyRowKey(u), line: m()[u.kind], choose: null });
+  }
+
+  function isOver(u: Unresolved | ListOnly): boolean {
+    return lessonTimes(u).endMin <= t.minutes;
+  }
+
+  function lessonRow(
+    u: Unresolved | ListOnly,
+    { reason, key, line, venue, choose }: Pick<DayLesson, 'reason' | 'key' | 'line' | 'venue' | 'choose'>,
+  ): DayLesson {
+    const { startMin, endMin } = lessonTimes(u);
+    return {
+      kind: 'lesson',
+      reason,
+      key,
       label: u.module,
       title: u.module,
-      line: done ? null : m().needsStop,
-      status: done ? 'done' : 'later',
+      line,
+      status: isOver(u) ? 'done' : 'later',
       startsAt: at(startMin),
       endsAt: at(endMin),
-      venue: u.venue,
+      venue,
       removable: false,
-      choose: done ? null : chooseStopFor(u),
+      choose,
     };
   }
 }

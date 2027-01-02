@@ -106,6 +106,15 @@ export const h12Param = {
   schema: { type: 'string', enum: ['1'] },
 };
 
+export const lessonsParam = {
+  name: 'lessons',
+  in: 'query',
+  description:
+    'Set to `1` to add `lessons` to the profile: what the import saved, in words, in the reply’s language and clock. Default: the profile without it. ' +
+    'It is not a setting, so leave it out when comparing a profile you sent with one you read back.',
+  schema: { type: 'string', enum: ['1'] },
+};
+
 export const KEYED_ERRORS = {
   '401': {
     ...errorResponse(

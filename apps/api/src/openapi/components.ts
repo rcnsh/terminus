@@ -1001,7 +1001,7 @@ export function components(): Record<string, unknown> {
           needsConfirmation: {
             type: 'boolean',
             description:
-              'Ask the rider before applying. True when a saved class would be removed or changed, or when the import is incomplete: a module or class NUSMods does not have, or a class that cannot be saved. False when every class in the link is accounted for and classes are only added. A class that needs a stop, is online or is outside the shuttle network is reported in its own group, so it is accounted for and does not make an import incomplete.',
+              'Ask the rider before applying. True when a saved class would be removed or changed, or when the import is incomplete: a module or class NUSMods does not have, or a class that cannot be saved. False when every class in the link is accounted for and classes are only added. A class that needs a stop, is online, has no venue yet or is outside the shuttle network is reported in its own group, so it is accounted for and does not make an import incomplete.',
           },
           title: { type: 'string', description: 'The heading of the confirmation.' },
           action: { type: 'string', description: 'The label of the button that applies it.' },
@@ -1009,7 +1009,7 @@ export function components(): Record<string, unknown> {
           groups: {
             type: 'array',
             description:
-              'In the order to show them, without empty ones. A saved or imported class is in one group only. Classes are counted, not modules, except in `missing`.',
+              'In the order to show them, without empty ones. A saved or imported class is in one group only. One that goes online or loses its venue takes a trip away, so the trip is in `removed` and the class in `online` or `venueTba`. Classes are counted, not modules, except in `missing`.',
             items: {
               type: 'object',
               required: ['kind', 'count', 'title', 'text', 'classes'],
@@ -1025,12 +1025,13 @@ export function components(): Record<string, unknown> {
                     'added',
                     'needsStop',
                     'online',
+                    'venueTba',
                     'outsideNetwork',
                     'kept',
                     'manual',
                   ],
                   description:
-                    '`missing`: modules NUSMods has no classes for that semester. `notFound`: classes in the link that NUSMods does not list. `dropped`: classes that cannot be saved, saved ones included: over a profile limit, or with teaching weeks the profile cannot hold. `removed`: saved classes the link does not have, all of them when it is for another semester. `changed`: saved classes that move or change, by hand ones included when their end time follows the lesson. `needsStop`: every class still to be given a stop, new or saved. `online`: online or without a venue. `kept`: imported classes that stay as they are, with their chosen stops and skips. `manual`: classes added by hand that stay as they are.',
+                    '`missing`: modules NUSMods has no classes for that semester. `notFound`: classes in the link that NUSMods does not list. `dropped`: classes that cannot be saved, saved ones included: over a profile limit, or with teaching weeks the profile cannot hold. `removed`: saved classes the link does not have, all of them when it is for another semester. `changed`: saved classes that move or change, by hand ones included when their end time follows the lesson. `needsStop`: every class still to be given a stop, new or saved. `online` and `venueTba`: every class held online or without a venue yet, new or saved. They are saved in `listOnly`. `outsideNetwork`: not saved. `kept`: imported classes that stay as they are, with their chosen stops and skips. `manual`: classes added by hand that stay as they are.',
                 },
                 count: { type: 'integer', minimum: 1 },
                 title: { type: 'string' },
@@ -1102,6 +1103,101 @@ export function components(): Record<string, unknown> {
             enum: [true],
             description: 'The mapped walk exceeds 1,500 m. Known locations outside the network are excluded before matching.',
           },
+        },
+      },
+      ListOnly: {
+        type: 'object',
+        description: 'A class with nowhere to travel to: held online, or with no venue on NUSMods yet. Today lists it. It is never a trip.',
+        required: ['kind', 'module', 'day', 'arriveByMin'],
+        example: { kind: 'online', module: 'CS1010S', day: 2, arriveByMin: 840, endMin: 960, weeks: [1, 3, 5] },
+        properties: {
+          kind: { type: 'string', enum: ['online', 'venueTba'] },
+          module: { type: 'string' },
+          day: { type: 'integer', minimum: 0, maximum: 6 },
+          arriveByMin: { type: 'integer', description: 'Its start, in minutes past midnight.' },
+          endMin: { type: 'integer', description: 'Its end as NUSMods gives it.' },
+          weeks: { $ref: '#/components/schemas/Class/properties/weeks' },
+        },
+      },
+      SavedClasses: {
+        type: ['object', 'null'],
+        readOnly: true,
+        description:
+          'What the import saved, in words: every class it put in `trips`, `unresolved` and `listOnly`, each in one group, so the groups add up to the number in `title`. Classes added by hand are not in it. Null with nothing imported. ' +
+          'Only with `?lessons=1`, and written for each such reply, in its language and clock, from the profile as it now is: choosing a stop moves that class into `campus`. Show it as it comes. Never stored, and ignored when sent back.',
+        required: ['title', 'groups'],
+        properties: {
+          title: { type: 'string' },
+          groups: {
+            type: 'array',
+            description: 'In the order to show them, without empty ones.',
+            items: {
+              type: 'object',
+              required: ['kind', 'count', 'title', 'text', 'classes'],
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['campus', 'needsStop', 'online', 'venueTba', 'skipped'],
+                  description:
+                    '`campus`: classes with a stop, which get trips. `needsStop`: classes whose stop is still to choose. `online` and `venueTba`: classes in `listOnly`. `skipped`: classes without a stop that the rider skipped.',
+                },
+                count: { type: 'integer', minimum: 1 },
+                title: { type: 'string' },
+                text: {
+                  type: ['string', 'null'],
+                  description: 'A line under the title. For `campus`, the first few classes with their stops.',
+                },
+                classes: {
+                  type: 'array',
+                  description: 'The classes counted, in the order of the week from Monday. Empty for `campus`: they are in `trips`.',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'when', 'where'],
+                    properties: {
+                      name: { type: 'string' },
+                      when: { type: 'string' },
+                      where: { type: 'string', description: 'The venue, or that it is online or has none yet.' },
+                      weeks: { type: 'string', description: 'The teaching weeks it runs in. Left out when it runs in all of them.' },
+                      choose: {
+                        $ref: '#/components/schemas/ChooseStop',
+                        description: 'Only in `needsStop`: the button that picks its stop.',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        example: {
+          title: '4 classes in Sem 1 2026/27',
+          groups: [
+            { kind: 'campus', count: 2, title: '2 campus trips', text: 'CS1010S at COM 3 · MA2001 at BIZ 2', classes: [] },
+            {
+              kind: 'needsStop',
+              count: 1,
+              title: '1 class needs a stop',
+              text: null,
+              classes: [
+                {
+                  name: 'GEA1000',
+                  when: 'Thu 11:00–13:00',
+                  where: 'E-Hybrid_B',
+                  choose: {
+                    label: 'Choose a stop',
+                    lesson: { module: 'GEA1000', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 },
+                  },
+                },
+              ],
+            },
+            {
+              kind: 'online',
+              count: 1,
+              title: '1 class online',
+              text: 'No trip needed',
+              classes: [{ name: 'CS1010S', when: 'Tue 14:00–16:00', where: 'Online', weeks: 'Weeks 1, 3, 5' }],
+            },
+          ],
         },
       },
       ChooseStop: {
@@ -1295,6 +1391,12 @@ export function components(): Record<string, unknown> {
             description:
               'Lessons without stops, excluded from trips. Keep for later, mark skipped, clear the skip to restore, or move to trips with the chosen stop and original weeks in the same save.',
           },
+          listOnly: {
+            type: 'array',
+            maxItems: 100,
+            items: { $ref: '#/components/schemas/ListOnly' },
+            description: 'From the NUSMods import: classes online or without a venue yet. Send them back as they are.',
+          },
           manual: { type: 'array', items: { $ref: '#/components/schemas/Class' }, description: 'Entered by hand. Kept on re-import.' },
           places: {
             type: 'array',
@@ -1382,6 +1484,7 @@ export function components(): Record<string, unknown> {
               once: { type: 'integer', example: 10, description: 'Most one-off trips.' },
             },
           },
+          lessons: { $ref: '#/components/schemas/SavedClasses' },
         },
       },
       Me: {
