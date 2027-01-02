@@ -209,6 +209,26 @@ for (const [name, profile, key, text] of [
     isNotHere(await r.see('13:08', null, { who: r.mac }), key);
   });
 
+for (const [venue, to, side, name] of [
+  ['LT27', 'LT27', 'S17', 'S 17'],
+  ['', 'UHALL', 'UHALL-OPP', 'Opp UHall'],
+  ['', 'KR-MRT', 'KR-MRT-OPP', 'Opp KR MRT'],
+])
+  test(`late and across the road at ${name}: Now and Today name the same stop`, async (t) => {
+    const key = `4:720:${to}`;
+    const r = await rider(t, { manual: [cls(720, to, 'A', venue), LAB] });
+    await r.see('11:45', COM3);
+    for (const time of ['12:04', '12:05', '12:14']) {
+      const row = (await r.call('GET', `/api/me/day${fix(stop(side))}`, r.phone)).json.items[0];
+      const seen = await r.see(time, stop(side));
+      isHere(seen, key);
+      assert.equal(seen.next.detail, `A is at ${name}`);
+      assert.equal(seen.row(key).line, `Arrived at ${name}`);
+      if (time !== '12:04') assert.equal(row.line, `Arrived at ${name}`);
+    }
+    assert.equal((await r.see('12:20', stop(side))).row(key).line, `Arrived at ${name}`);
+  });
+
 test('not on campus is taken at its word when the class reached late is the only one left', async (t) => {
   for (const [time, later] of [
     ['12:06', '12:07'],

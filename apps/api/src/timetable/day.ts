@@ -29,11 +29,14 @@ import {
   type Dest,
   arrivedText,
   boardingChoice,
+  heldAt,
   isAtClass,
+  isLateArrival,
   isStillThere,
   planTiming,
   reachedNow,
   stateAt,
+  stopReached,
   tripAnswer,
 } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
@@ -199,8 +202,10 @@ export async function dayPlan(
     const failed = (e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e);
     const isThere = () => {
       if (resting) return;
+      const seen = state.done.has(key) ? day?.trips[key] : undefined;
+      const isLate = seen ? isLateArrival(c, seen) : c.arriveByMin <= t.minutes;
       item.arrived = true;
-      item.line = arrivedText(c);
+      item.line = arrivedText(c, isLate ? stopReached(profile, c, heldAt(c, here), nowMs)?.name : undefined);
     };
     if (status === 'next' && !state.done.has(key) && !(fromHome && c.home)) pending.push(nextRow().catch(failed));
     else if (status === 'later' && from) pending.push(laterRow().catch(failed));
