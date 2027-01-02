@@ -605,6 +605,28 @@ test('with no answer since, Nearby counts its times down, marks them as guesses 
   assert.deepEqual([signs(), /needs a connection/.test(text())], [['PGP'], false]);
 });
 
+test('a refresh that fails says nothing for two minutes, and the server’s refusal takes the place of old stops', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  await startPolls(app);
+  await app.nearby()[0].answer(stopNamed('YIH'));
+  const poll = async (ms, answer) => {
+    setNow(NINE + ms);
+    const polling = everyHalfMinute();
+    await pass(1_500);
+    await polling;
+    await answer(app.nearby().at(-1));
+    await drawn();
+    return [signs(), /Nearby needs a connection\./.test(text())];
+  };
+  const fails = (one) => one.fails();
+  assert.deepEqual(await poll(minutes(1), fails), [['YIH'], false]);
+  assert.deepEqual(await poll(minutes(2) - 5_000, fails), [['YIH'], false]);
+  assert.deepEqual(await poll(minutes(2) + 5_000, fails), [['YIH'], true]);
+  const refuses = (one) => one.answer({ error: 'No stops on this campus.' }, { status: 400 });
+  assert.deepEqual(await poll(minutes(3), refuses), [[], false]);
+  assert.match(text(), /No stops on this campus\./);
+});
+
 test('left open with no connection, Nearby lists a service with its next start once its hours end', async () => {
   const { app } = await open({ kept: fixAt(HERE) });
   const iso = (ms) => new Date(ms).toISOString();

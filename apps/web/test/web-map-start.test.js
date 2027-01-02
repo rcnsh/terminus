@@ -629,6 +629,7 @@ test('with no connection, a stop’s open list keeps when its closed services st
   const days = [{ label: 'Later today', until: null }];
   const starts = { heading: 'Service starts', words: [{ from: new Date(NINE).toISOString(), title: '1 service starts later', days }] };
   const board = BOARD.board.map((r, i) => ({ ...r, running: true, offHours: i === 1 ? off : [] }));
+  t.mock.property(PGP, 'services', ['D2', 'A1']);
   t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board });
   const { map, close } = await openMap();
   t.after(close);
@@ -656,6 +657,39 @@ test('with no connection, a stop’s open list keeps when its closed services st
   assert.deepEqual(all('.sheet-note .svc-tag'), ['D2']);
   assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1']);
   assert.match(all('.sheet-board .st-time')[0], /10:00/);
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+
+  let reply;
+  globalThis.fetch = (path) => (path.startsWith('/api/arrivals') ? new Promise((_, fail) => (reply = fail)) : works(path));
+  setNow(NINE + minutes(2));
+  await pass(15_000);
+  assert.ok(reply, 'the next try is out');
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1'], 'still listed and open');
+  reply(new TypeError('Failed to fetch'));
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1']);
+  await tapStop(map, UTOWN);
+  for (let i = 0; i < 5; i++) await drawn();
+  reply(new TypeError('Failed to fetch'));
+  for (let i = 0; i < 5; i++) await drawn();
+  if (unfold().getAttribute('aria-expanded') === 'false') unfold().click();
+  await drawn();
+  assert.equal(document.querySelector('.map-sheet h2').textContent, 'University Town');
+  assert.deepEqual([all('.sheet-note .hint'), all('.sheet-board')], [['Live times need a connection.'], []], 'never the last stop’s');
+});
+
+test('with the feed down and no service stopped, a stop’s sheet says so and offers its services, with no rows', async (t) => {
+  const board = BOARD.board.map((r) => ({ ...r, etaS: null, quality: 'unknown', running: true, offHours: [] }));
+  const starts = { heading: 'Service starts', words: [{ from: new Date(NINE).toISOString(), title: '', days: [] }] };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: false, starts, board });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  unfold().click();
+  await drawn();
+  const all = (selector) => [...document.querySelectorAll(selector)].map(words);
+  assert.deepEqual([all('.sheet-note .hint'), all('.sheet-note .svc-tag')], [['No times right now'], ['D2']]);
   assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
 });
 

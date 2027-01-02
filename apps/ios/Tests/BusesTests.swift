@@ -516,6 +516,36 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(BusWords.endingSoon(rows, now: now).map(\.svc), ["A2", "K"])
     }
 
+    private let nights =
+        #""offHours":[{"from":"2026-10-07T15:00:00.000Z","until":"2026-10-07T23:15:00.000Z"},"#
+        + #"{"from":"2026-10-08T15:00:00.000Z","until":"2026-10-08T23:15:00.000Z"}]"#
+
+    func testAStopsPageLeftOpenSaysWhenItsServicesEndByTheClock() throws {
+        let d1 = #"{"svc":"D1","etaS":60,"quality":"live","running":true,"endsAt":"2026-10-07T15:00:00.000Z",\#(nights)}"#
+        var board = try JSONDecoder().decode(Board.self, from: Data(#"{"stop":{"code":"YIH"},"available":true,"board":[\#(d1)]}"#.utf8))
+        board.got = parseISODate("2026-10-07T14:50:00Z")
+        for (now, ends) in [
+            ("2026-10-07T14:55:00Z", ["2026-10-07T15:00:00Z"]), ("2026-10-07T15:00:01Z", []),
+            ("2026-10-08T14:00:00Z", ["2026-10-08T15:00:00Z"]),
+        ] {
+            XCTAssertEqual(board.endingSoon(try XCTUnwrap(parseISODate(now))).map(\.at), ends.compactMap(parseISODate), now)
+        }
+    }
+
+    func testACardFilledFromItsBoardTakesItsHours() throws {
+        let older = #""offHours":[{"from":"2026-10-06T15:00:00.000Z","until":"2026-10-06T23:15:00.000Z"}]"#
+        let board = try row(#"{"svc":"D1","etaS":60,"quality":"live",\#(nights)}"#)
+        let card = BusPinned.filled([try row(#"{"svc":"D1","etaS":90,"quality":"live",\#(older)}"#)], from: [board], since: 60)
+        XCTAssertEqual(card[0].offHours, board.offHours)
+        XCTAssertEqual(card[0].offHours.count, 2)
+    }
+
+    func testAServiceReadAsStoppedKeepsSayingWhatWasReadUntilItStarts() throws {
+        let read = try row(#"{"svc":"D1","quality":"ended","running":false,"resumesAt":"2026-10-07T23:15:00.000Z",\#(nights)}"#)
+        let now = try XCTUnwrap(parseISODate("2026-10-07T15:10:00Z"))
+        XCTAssertEqual([read].split(at: now).stopped.map(\.quality), ["ended"])
+    }
+
     func testUpdated() {
         Lang.pref = "en"
         let t = Date()

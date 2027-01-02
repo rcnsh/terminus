@@ -144,6 +144,23 @@ class StartsTest {
     }
 
     @Test
+    fun aServiceReadAsStoppedKeepsSayingWhatWasReadUntilItStarts() {
+        val (close, start) = at("2026-08-27T15:00:00Z") to at("2026-08-27T23:15:00Z")
+        val read = BoardRow("D1", null, "ended", running = false, resumesAtMs = start, offHours = listOf(OffHours(close, start)))
+        assertEquals(listOf(read), splitBoard(listOf(read), close + 600_000).stopped)
+        val open = read.copy(etaS = 120, quality = "live", running = true, resumesAtMs = null)
+        val closed = splitBoard(listOf(open), close + 600_000).stopped.single()
+        assertEquals("closed by its hours alone", listOf("unknown", start, null), listOf(closed.quality, closed.resumesAtMs, closed.etaS))
+    }
+
+    @Test
+    fun aServiceListedWithItsStartIsNotOfferedAgain() {
+        val stop = MapStop("YIH", "YIH", 1.2988, 103.7745, listOf("D1", "K"))
+        assertEquals(listOf("K"), stop.unlisted(listOf(BoardRow("D1", null, "ended", running = false))))
+        assertEquals(listOf("D1", "K"), stop.unlisted(emptyList()))
+    }
+
+    @Test
     fun onTheSecondDayAServiceRunsUntilThatDaysClosing() {
         val d1 = utown("nearby-evening").board.first { it.svc == "D1" }
         val noon = BusTimes.aged(d1, at("2026-08-27T12:00:00Z"), at("2026-08-28T13:30:00Z"))

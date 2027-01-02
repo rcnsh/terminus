@@ -347,7 +347,7 @@ struct BusBoardFoot: View {
             let live = running.contains(where: BusWords.isLive)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(BusWords.endingSoon(running, now: now), id: \.svc) { e in
+                    ForEach(board.endingSoon(now), id: \.svc) { e in
                         Text(busBold: e.svc, in: L("%@ runs until %@", e.svc, campusTime(e.at))).font(.subheadline).foregroundStyle(
                             Color.ink)
                     }

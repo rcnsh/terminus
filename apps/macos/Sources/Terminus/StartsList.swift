@@ -13,6 +13,7 @@ struct StartsList<Badge: View>: View {
     var height: CGFloat = 44
     var ground: (BoardRow) -> Color = { _ in .clear }
     var pick: Pick?
+    var fold: Binding<Bool?>?
     @ViewBuilder let badge: (BoardRow) -> Badge
     @State private var toggled: Bool?
     @Environment(\.startsOpen) private var startsOpen
@@ -24,7 +25,7 @@ struct StartsList<Badge: View>: View {
         let choose: (BoardRow) -> Void
     }
 
-    private var open: Bool { toggled ?? startsOpen }
+    private var open: Bool { (fold?.wrappedValue ?? toggled) ?? startsOpen }
 
     var body: some View {
         if let starts, let words = starts.at(now), !rows.isEmpty {
@@ -60,7 +61,7 @@ struct StartsList<Badge: View>: View {
         VStack(spacing: 0) {
             line
             Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { toggled = !open }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { (fold ?? $toggled).wrappedValue = !open }
             } label: {
                 HStack(spacing: 8) {
                     Text(title).font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)

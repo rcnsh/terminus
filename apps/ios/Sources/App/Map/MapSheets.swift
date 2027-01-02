@@ -468,7 +468,7 @@ struct StopSheet: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let now = ServerClock.now
                     let stopped = board.aged(now).rows.split(at: now).stopped
-                    let unlisted = stop.services.filter { svc in !stopped.contains { $0.svc == svc } }
+                    let unlisted = stop.unlisted(stopped)
                     VStack(spacing: 0) {
                         noted(note, unlisted)
                         starts(board, stopped, now: now, alone: unlisted.isEmpty)

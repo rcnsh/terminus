@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import { mergeFeeds } from '../src/answer/answer.ts';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
-import { boardAt, indexGraph } from '../src/answer/resolve.ts';
+import { offHours } from '../src/answer/hours.ts';
+import { boardAt, indexGraph, offHoursAfter } from '../src/answer/resolve.ts';
 import { startsOf } from '../src/answer/starts.ts';
 import { withLang } from '../src/i18n.ts';
 
@@ -85,6 +86,39 @@ test('a service with a bus still due after closing is listed a minute after its 
     from: '2026-10-08T15:00:00.000Z',
     until: '2026-10-09T01:00:00.000Z',
   });
+});
+
+test('a short service read before it starts, with its only buses already due, closes once, after the last of them', () => {
+  const due = [420, 1_080].map((etaS) => ({ svc: '188e', etaS, crowd: null, plate: null, berth: null, scheduled: true }));
+  const { board } = shown('16139', at(WED, '08:00'), { graph: GRAPH_PUBLIC, arrivals: due });
+  assert.deepEqual(
+    [board.find((r) => r.svc === '188e').running, board.find((r) => r.svc === '188e').offHours],
+    [
+      true,
+      [
+        { from: '2026-10-07T00:19:00.000Z', until: '2026-10-08T00:05:00.000Z' },
+        { from: '2026-10-08T00:18:00.000Z', until: '2026-10-12T00:05:00.000Z' },
+      ],
+    ],
+  );
+});
+
+test('at every minute from a Friday to a Tuesday after a holiday, no service’s closed hours end before they begin, overlap or come before its last bus', () => {
+  const graphs = [GRAPH, GRAPH_PUBLIC].flatMap((graph) => Object.keys(graph.serviceHours).map((svc) => [graph, svc]));
+  const alike = new Map(graphs.map(([graph, svc]) => [JSON.stringify(graph.serviceHours[svc]), [graph, svc]]));
+  const start = at('2026-11-06', '00:00');
+  const wrong = [];
+  for (const [graph, svc] of alike.values())
+    for (let now = start; now < start + 5 * 86_400_000; now += 60_000)
+      for (const lastEtaS of [undefined, 0, 1_080]) {
+        const hours = lastEtaS === undefined ? offHours(graph, svc, now, 3) : offHoursAfter(graph, svc, now, lastEtaS);
+        const times = hours.flatMap(({ from, until }) => [Date.parse(from), Date.parse(until)]);
+        const isInOrder = times.every((time, i) => i === 0 || time > times[i - 1]);
+        const isAfterItsBus = lastEtaS === undefined || times[0] > now + lastEtaS * 1000;
+        if (!isInOrder || !isAfterItsBus || hours.length !== (lastEtaS === undefined ? 3 : 2))
+          wrong.push([svc, new Date(now).toISOString(), lastEtaS, hours]);
+      }
+  assert.deepEqual(wrong.slice(0, 3), []);
 });
 
 test('a board asked for without its stopped services has neither their words nor their hours', () => {

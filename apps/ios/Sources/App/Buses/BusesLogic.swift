@@ -296,3 +296,7 @@ enum BusWords {
         }
     }
 }
+
+extension Board {
+    func endingSoon(_ now: Date) -> [(svc: String, at: Date)] { BusWords.endingSoon(aged(now).rows.filter(\.running), now: now) }
+}

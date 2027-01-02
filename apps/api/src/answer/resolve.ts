@@ -523,11 +523,13 @@ export function isReadSinceClosing(graph: Graph, svc: string, fetchedAt: number,
   return closed === null || fetchedAt >= closed;
 }
 
-function offHoursAfter(graph: Graph, svc: string, nowMs: number, lastEtaS: number | undefined): OffHours[] {
-  const [first, ...rest] = offHours(graph, svc, nowMs, BOARD_OFF_HOURS);
-  if (!first || lastEtaS === undefined) return first ? [first, ...rest] : [];
+export function offHoursAfter(graph: Graph, svc: string, nowMs: number, lastEtaS: number | undefined): OffHours[] {
+  if (lastEtaS === undefined) return offHours(graph, svc, nowMs, BOARD_OFF_HOURS);
   const gone = nowMs + (lastEtaS + BOARD_GONE_S) * 1000;
-  return [{ ...first, from: new Date(Math.max(Date.parse(first.from), gone)).toISOString() }, ...rest];
+  return offHours(graph, svc, nowMs, BOARD_OFF_HOURS + 1)
+    .filter(({ until }) => until === null || Date.parse(until) > gone)
+    .map(({ from, until }) => ({ from: new Date(Math.max(Date.parse(from), gone)).toISOString(), until }))
+    .slice(0, BOARD_OFF_HOURS);
 }
 
 export function boardAt(

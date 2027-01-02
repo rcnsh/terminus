@@ -5,6 +5,7 @@ import { CAMPUS } from './_campus.mjs';
 import { web } from './_web.mjs';
 
 const B = await web('app/buses.js');
+const { aged, splitBoard, stoppedWords } = await web('app/board.js');
 const EVENING = Date.parse('2026-08-27T20:00:00+08:00');
 const MORNING = '2026-08-27T23:15:00.000Z';
 const STARTS = {
@@ -104,4 +105,22 @@ test('a pinned stop’s card takes the hours of the page’s newer board', () =>
   const card = { stop: { code: 'COM3' }, available: true, starts: STARTS, board: [{ ...D2, offHours: [night(26)] }] };
   const shown = B.withBoard(card, 0, { available: true, starts: STARTS, got: 0, board: [OPEN] });
   assert.deepEqual(shown.board[0].offHours, OPEN.offHours);
+});
+
+test('a service closed by its hours alone is in doubt, never finished, and drops the times it was read with', () => {
+  const now = Date.parse('2026-08-27T23:10:00+08:00');
+  const read = { ...OPEN, etaS: 120, eta: '2 min', laterText: 'then 9 min', later: [{ etaS: 540, quality: 'live' }], crowd: 'low' };
+  const closed = aged(read, now - 60_000, now);
+  const { running: runs, quality, resumesAt, etaS, eta, later, laterText, crowd } = closed;
+  assert.deepEqual([runs, quality, resumesAt], [false, 'unknown', night(27).until]);
+  assert.deepEqual([etaS, eta, later, laterText, crowd], [null, null, [], null, null]);
+  assert.equal(stoppedWords(closed, now)[0], 'No live times');
+  assert.deepEqual(splitBoard([read], now).stopped, [closed]);
+});
+
+test('a service read as stopped keeps saying what was read until it starts', () => {
+  const now = Date.parse('2026-08-27T23:10:00+08:00');
+  const read = { ...R1, running: false, stopped: 'ended', quality: 'ended', resumesAt: night(27).until, offHours: [night(27), night(28)] };
+  assert.deepEqual(splitBoard([read], now).stopped, [read]);
+  assert.equal(stoppedWords(aged(read, now - 60_000, now), now)[0], 'Stopped for today');
 });
