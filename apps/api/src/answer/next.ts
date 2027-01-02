@@ -48,6 +48,7 @@ import { walkLeave } from './leave.ts';
 import { PACES, type Pace, buildingStops, footM, paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
+import { overlapOf } from './overlap.ts';
 import {
   type Plan,
   type DayRecord,
@@ -666,7 +667,9 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const planMoves = isPlan ? planChangesAt(profile, nowMs, lessonMovesMin) : null;
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
-  const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
+  const worded = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
+  const overlap = overlapOf(full, worded, trip.goal, profile, state, nowMs);
+  const card = overlap ? { ...worded, overlap } : worded;
   const stored = trip.key ? state.plans?.[trip.key] : undefined;
   const becameLive = stored?.estimated && !trip.remember?.estimated;
   const isRetimed = (stored?.missed || (stored?.located && !becameLive)) && sameBus(stored, trip.remember);
@@ -866,7 +869,7 @@ export async function planned(
       const start = origin.manual ? DAY_ASK.at : at;
       const step = ask.origin || dest.trip ? undefined : stepOf(placeKey ? `place:${placeKey}` : `to:${dest.venue ?? dest.to}`);
       const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, start, places, h12, step);
-      return { answer, trip: { key: null, phase: 'idle' } };
+      return { answer, trip: { key: null, phase: 'idle', goal: dest.trip } };
     }
   }
 
@@ -1006,6 +1009,7 @@ export async function planned(
         key,
         phase: j.phase,
         undo,
+        goal: dest.trip,
         ...(bus ? { plan: bus } : {}),
         ...(j.gone ? { gone: true } : {}),
         ...(remember === undefined ? {} : { remember }),
