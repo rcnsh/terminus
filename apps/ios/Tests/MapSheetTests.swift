@@ -40,8 +40,10 @@ private let arrivals = "GET /api/arrivals"
     private func summary() -> String {
         let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2"])
         let lost = map.timesLost(folded: true)
-        return StopSummary.of(stop, board: map.board, selected: "D2", following: true, lost: lost != nil).words(note: lost, now: Date())
-            .shown
+        return StopSummary.of(stop, board: map.board?.aged(ServerClock.now), selected: "D2", following: true, lost: lost != nil).words(
+            note: lost, now: Date()
+        )
+        .shown
     }
 
     func testTimesThatCouldNotBeRefreshedGoUntilTheyCanBe() async {
