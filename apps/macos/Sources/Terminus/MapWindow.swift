@@ -258,7 +258,7 @@ final class MapModel {
         guard let code = openStop, let q = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), mayAsk() else {
             return false
         }
-        if let boardAt, Date().timeIntervalSince(boardAt) > 30 { board = nil }
+        if let boardAt, !boardFailed, Date().timeIntervalSince(boardAt) > 30 { board = nil }
         let token = app.currentToken()
         var b: StopBoard?
         do {
@@ -985,6 +985,7 @@ struct StopCard: View {
     let campus: CampusMap
     let app: AppModel
     @State var sent = false
+    @State private var open: Bool?
 
     var body: some View {
         MapCardFrame(
@@ -1006,21 +1007,12 @@ struct StopCard: View {
                 rows.font(.system(size: 12))
             }
         }
-        .onChange(of: stop.code) { sent = false }
+        .onChange(of: stop.code) { (sent, open) = (false, nil) }
     }
 
     @ViewBuilder private var rows: some View {
-        if let board = map.board, !board.rows.isEmpty, map.refused == nil, !map.boardFailed {
+        if let board = map.board, map.refused == nil, map.boardFailed || !board.rows.isEmpty {
             Turning(starts: [board.starts]) { now in times(board, now) }
-        } else if let board = map.board, map.refused == nil, map.boardFailed {
-            Turning(starts: [board.starts]) { now in
-                let stopped = board.rows.split(at: now).stopped
-                let unlisted = stop.services.filter { svc in !stopped.contains { $0.svc == svc } }
-                VStack(alignment: .leading, spacing: 0) {
-                    noted(unlisted)
-                    starts(board, stopped, now: now, alone: unlisted.isEmpty)
-                }
-            }
         } else {
             noted(stop.services)
         }
@@ -1050,49 +1042,53 @@ struct StopCard: View {
     private func starts(_ board: StopBoard, _ stopped: [BoardRow], now: Date, alone: Bool) -> some View {
         StartsList(
             starts: board.starts, rows: stopped, now: now, alone: alone, inset: 14, height: 30,
-            ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) })
+            ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) }), fold: $open
         ) {
             SvcTag(svc: $0.svc, hex: campus.color($0.svc))
         }
-        .id(stop.code)
     }
 
     private func times(_ board: StopBoard, _ now: Date) -> some View {
         let (running, stopped) = board.rows.split(at: now)
+        let unlisted = stop.services.filter { svc in !stopped.contains { $0.svc == svc } }
         return VStack(alignment: .leading, spacing: 0) {
-            if running.isEmpty, !board.available {
-                Text(map.note(online: app.online)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
-            }
-            ForEach(Array(running.enumerated()), id: \.offset) { i, r in
-                if i > 0 { Divider().padding(.leading, 14) }
-                let picked = map.selected == r.svc
-                let ends = r.endsNow ? L("Ends here") : nil
-                Button {
-                    map.choose(r.svc)
-                } label: {
-                    HStack {
-                        SvcTag(svc: r.svc, hex: campus.color(r.svc))
-                        if let ends { Text(ends).foregroundStyle(.secondary) }
-                        Spacer()
-                        Text(Self.time(r)).font(.system(size: 12, weight: r.etaS == nil ? .regular : .semibold)).monospacedDigit()
-                            .foregroundStyle(r.etaS == nil ? .secondary : .primary)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 30)
-                    .background(ground(r))
-                    .contentShape(Rectangle())
+            if map.boardFailed {
+                noted(unlisted)
+            } else {
+                if running.isEmpty, !board.available {
+                    Text(map.note(online: app.online)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
                 }
-                .buttonStyle(.plain)
-                .help(help(r))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    [spokenTimes(L("%@: %@", r.svc, Self.time(r))), ends].compactMap { $0 }.joined(separator: L(", "))
-                )
-                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+                ForEach(Array(running.enumerated()), id: \.offset) { i, r in
+                    if i > 0 { Divider().padding(.leading, 14) }
+                    let picked = map.selected == r.svc
+                    let ends = r.endsNow ? L("Ends here") : nil
+                    Button {
+                        map.choose(r.svc)
+                    } label: {
+                        HStack {
+                            SvcTag(svc: r.svc, hex: campus.color(r.svc))
+                            if let ends { Text(ends).foregroundStyle(.secondary) }
+                            Spacer()
+                            Text(Self.time(r)).font(.system(size: 12, weight: r.etaS == nil ? .regular : .semibold)).monospacedDigit()
+                                .foregroundStyle(r.etaS == nil ? .secondary : .primary)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 30)
+                        .background(ground(r))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(help(r))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        [spokenTimes(L("%@: %@", r.svc, Self.time(r))), ends].compactMap { $0 }.joined(separator: L(", "))
+                    )
+                    .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+                }
             }
-            starts(board, stopped, now: now, alone: running.isEmpty)
+            starts(board, stopped, now: now, alone: map.boardFailed ? unlisted.isEmpty : running.isEmpty)
         }
-        .padding(.top, 4)
+        .padding(.top, map.boardFailed ? 0 : 4)
     }
 
     static func time(_ r: BoardRow) -> String { r.etaS == nil ? NearbyBoard.noTime(r) : NearbyBoard.eta(r) }

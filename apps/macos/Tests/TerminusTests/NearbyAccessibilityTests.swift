@@ -96,6 +96,44 @@ struct NearbyAccessibilityTests {
         let buttons = try await tree(card, width: 320).filter { $0.role == "AXButton" }.map(\.label)
         #expect(buttons.contains { $0.hasPrefix("Bus D1, ") }, "\(buttons)")
         #expect(!buttons.contains { $0.contains("4 min") }, "\(buttons)")
+        #expect(
+            buttons.filter { $0.contains("D1") }.count == 1 && buttons.contains { $0.contains("K") },
+            "listed or offered, never both: \(buttons)")
+    }
+
+    @Test func aStopsListStaysOpenOrFoldedWhileItsTimesAreLostAndComeBack() async throws {
+        let stop = MapStop(code: "YIH", name: "YIH", lat: 1.2988, lon: 103.7745, services: ["D1", "R1"])
+        let map = MapModel()
+        let running = BoardRow(svc: "D1", etaS: 240, quality: "live", runs: true)
+        map.board = StopBoard(available: true, rows: [running, later], starts: starts())
+        let campus = CampusMap(stops: [stop], routes: [:], core: ["YIH"])
+        let window = show(StopCard(stop: stop, map: map, campus: campus, app: AppModel(snapshot: true)), width: 320)
+        defer { window.close() }
+        func list() async throws -> [String] {
+            let all = try await settled(window)
+            let more = try #require(all.first { $0.label == "1 service starts later" })
+            return [more.value] + all.filter { $0.label.hasPrefix("Bus R1, ") }.map { _ in "R1" }
+        }
+        #expect(try await list() == ["Collapsed"])
+        map.boardFailed = true
+        #expect(try await list() == ["Collapsed"])
+        #expect(OnScreen.press("1 service starts later", in: window))
+        #expect(try await list() == ["Expanded", "R1"])
+        map.boardFailed = false
+        #expect(try await list() == ["Expanded", "R1"])
+        map.boardFailed = true
+        #expect(try await list() == ["Expanded", "R1"])
+    }
+
+    @Test func aServiceClosedByItsHoursAloneIsInDoubtAndOneReadAsStoppedIsNot() throws {
+        let night = OffHours(from: "2026-08-27T15:00:00.000Z", until: "2026-08-27T23:15:00.000Z")
+        let now = parseISODate("2026-08-27T15:10:00Z")!
+        let open = BoardRow(svc: "D1", etaS: 120, quality: "live", eta: "2 min", runs: true, hours: [night])
+        let closed = try #require([open].split(at: now).stopped.first)
+        #expect([closed.quality, closed.resumesAt] == ["unknown", night.until])
+        #expect(closed.etaS == nil && closed.eta == nil)
+        let read = BoardRow(svc: "D1", etaS: nil, quality: "ended", runs: false, resumesAt: night.until, hours: [night])
+        #expect(try #require([read].split(at: now).stopped.first).quality == "ended")
     }
 
     @Test func aStopsCardOffersEveryServiceWhenSomeHaveNoTimeAndTheRestHaveStopped() async throws {
@@ -213,6 +251,12 @@ struct NearbyAccessibilityTests {
     private func tree(width: CGFloat) async throws -> [Element] { try await tree(NearbyList(stops: stops, got: nil), width: width) }
 
     private func tree(_ view: some View, width: CGFloat) async throws -> [Element] {
+        let window = show(view, width: width)
+        defer { window.close() }
+        return try await settled(window)
+    }
+
+    private func show(_ view: some View, width: CGFloat) -> NSWindow {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
@@ -223,7 +267,10 @@ struct NearbyAccessibilityTests {
         window.title = "nearby-accessibility"
         window.contentView = host
         window.orderFrontRegardless()
-        defer { window.close() }
+        return window
+    }
+
+    private func settled(_ window: NSWindow) async throws -> [Element] {
         _ = OnScreen.window(window.title)
         let deadline = Date().addingTimeInterval(20)
         var before: [Element] = []
