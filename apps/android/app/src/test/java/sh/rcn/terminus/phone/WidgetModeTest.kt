@@ -36,6 +36,8 @@ import sh.rcn.terminus.widget.Face
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyShared
 import sh.rcn.terminus.widget.NearbyView
+import sh.rcn.terminus.widget.NearbyWidget
+import sh.rcn.terminus.widget.PlacesWidget
 import sh.rcn.terminus.widget.RefreshReceiver
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.TapsOut
@@ -563,6 +565,132 @@ class WidgetModeTest {
         assertEquals(true, kept[WidgetModes.MODE_FAILED])
         answers("/api/me/next", 200, answer)
         assertNull(kept[WidgetModes.MODE_FAILED])
+    }
+
+    private val nearbyId = widgetId(43)
+
+    private fun Widget.onHomeScreen(test: HomeScreen.() -> Unit) =
+        HomeScreen(app, PlacesWidget() to id, NearbyWidget() to nearbyId).use(test)
+
+    private fun HomeScreen.showsUpdating(on: GlanceId): Boolean {
+        val drawn = last(on)
+        val isShown = L.s(R.string.updating) in drawn.words
+        assertEquals("heard as seen: ${drawn.spoken}", isShown, "Updating" in drawn.spoken!!)
+        return isShown
+    }
+
+    private val fresh: String
+        get() = Server().card().toString()
+
+    private fun Widget.endsProcessAndLimit() {
+        endsProcess()
+        val past = System.currentTimeMillis() - TapsOut.LONGEST_MS - 1
+        runBlocking { updateAppWidgetState(app, id) { it[WidgetModes.MODE_AT] = past } }
+        if (app.prefs.values["tap-asked"] != null) app.prefs.values["tap-asked"] = past
+        Store(app).tapLimits = setOf(System.currentTimeMillis() - 1)
+    }
+
+    @Test
+    fun aTapIsDrawnWhenItStartsAndAgainWhenItEndsHoweverItEnds() {
+        val ends =
+            mapOf<String, Widget.(FakeConn) -> Unit>(
+                "answered" to { it.gets(200, if (it.path == "/api/me/nearby") nearby else fresh) },
+                "failed" to { it.gets(500, "{}") },
+                "given up" to { serviceStops() },
+            )
+        for (mode in listOf(com3, Mode.Nearby, Mode.Timetable)) for ((how, end) in ends) widget {
+            onHomeScreen {
+                val sent = sends { taps(mode) }
+                assertTrue("${mode.id}: ${last(id).words}", showsUpdating(id) || last(id).said.any { it == L.s(R.string.loading) })
+                assertEquals("drawn before it asks", 0, redraws.first { it.id == id }.asking)
+                val before = redraws.size
+                end(sent)
+                assertTrue("${mode.id}, $how", redraws.size > before)
+                assertFalse("${mode.id}, $how: ${last(id).words}", showsUpdating(id))
+                assertFalse("${mode.id}, $how", mode == com3 && last(id).said.any { it == L.s(R.string.loading) })
+            }
+        }
+    }
+
+    @Test
+    fun theAlarmAtATapsLimitTakesTheSignAwayOnEveryWidgetWithoutAsking() {
+        for (mode in listOf(com3, Mode.Timetable)) for (isAnswered in listOf(true, false)) widget {
+            onHomeScreen {
+                if (isAnswered) sends { taps(mode) }.gets(200, fresh)
+                Store(app).apply { if (mode == Mode.Timetable) app.prefs.values["fetched"] = System.currentTimeMillis() - 60_000 }
+                sends { taps(mode) }
+                val loading = L.s(R.string.loading)
+                assertTrue("${mode.id}: ${last(id).words}", showsUpdating(id) || loading in last(id).said)
+                val asked = Net.open().size
+                endsProcessAndLimit()
+                redraws.clear()
+                RefreshReceiver().onReceive(app, Sent(Refresher.ACTION_REDRAW))
+                Net.settle()
+                assertEquals("${mode.id}: each widget once", setOf(id, nearbyId), redraws.map { it.id }.toSet())
+                assertFalse("${mode.id}: ${last(id).words}", showsUpdating(id))
+                if (mode == com3) assertFalse("${last(id).said}", loading in last(id).said)
+                assertEquals("asks for nothing", asked, Net.open().size)
+            }
+        }
+    }
+
+    @Test
+    fun aSignThatHasEndedIsDrawnAwayBeforeTheRefreshThatIsDueAsks() = widget {
+        onHomeScreen {
+            Store(app).leaveAlerts = true
+            Store(app).needsSetup = false
+            Store(app).tapLimits = setOf(System.currentTimeMillis() - 1)
+            RefreshReceiver().onReceive(app, Sent(Refresher.ACTION_REFRESH))
+            Net.settle()
+            assertEquals(1, Net.open().size)
+            assertEquals("before it asks", 0, redraws.first().asking)
+        }
+    }
+
+    @Test
+    fun theCombinedWidgetShowsAndSpeaksWhyNearbyOrItsPlaceWasNotRefreshed() {
+        for (mode in listOf(com3, Mode.Nearby)) widget {
+            onHomeScreen {
+                sends { taps(mode) }.gets(200, if (mode == com3) fresh else nearby)
+                val calm = last(id)
+                sends { taps(mode) }.gets(500, """{"error":"No buses today"}""")
+                val drawn = last(id)
+                for (text in listOf(drawn.words.joinToString(), drawn.spoken!!)) assertTrue("${mode.id}: $text", "No buses today" in text)
+                assertFalse("${calm.words}", calm.words.any { "No buses today" in it })
+            }
+        }
+    }
+
+    @Test
+    fun aChosenNearbyBoardIsRedrawnWhenItTurnsOldAndIsNotAskedForTwice() = widget {
+        HomeScreen(app, PlacesWidget() to id).use {
+            sends { taps(Mode.Nearby) }.gets(200, nearby)
+            val now = System.currentTimeMillis()
+            val next = runBlocking { WidgetModes.nextRedrawAt(app, now) }
+            assertEquals(NearbyShared.redrawAt(app, now), next)
+            assertTrue("$next", next!! < now + WidgetModes.KEEP_MS - 60_000)
+            runBlocking { updateAppWidgetState(app, id) { it[WidgetModes.MODE_FETCHED] = now - 3_600_000 } }
+            assertFalse("the shared board is fresh", runBlocking { WidgetModes.anyDue(app) })
+            app.prefs.values["nearby-fetched"] = now - 3_600_000
+            assertTrue(runBlocking { WidgetModes.anyDue(app) })
+        }
+    }
+
+    @Test
+    fun anotherAccountDoesNotStartWithTheLastOnesUpdating() {
+        for (switch in
+            listOf<(Store) -> Unit>(
+                { it.pairWith("B") },
+                {
+                    it.clear()
+                    it.startWith("B")
+                },
+            )) widget {
+            taps(Mode.Timetable)
+            assertEquals(UPDATING, Refresher.says(Store(app)))
+            switch(Store(app))
+            assertNull(Refresher.says(Store(app)))
+        }
     }
 
     private val later = JSONObject(answer).put("label", "later").toString()
