@@ -570,10 +570,11 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     if (group) group.push(u);
     else groups.set(key, [u]);
   };
+  const isByHand = (u: Unresolved) => placement(manual, u) !== undefined;
   const trips: TimetableClass[] = [];
   for (const [i, trip] of result.trips.entries()) {
     const lesson = mapped[i];
-    if (placement(manual, lesson)) continue;
+    if (isByHand(lesson)) continue;
     const key = lessonKey(lesson);
     const saved = placement(previous, lesson);
     if (skipped.has(key)) keep(lesson);
@@ -581,7 +582,7 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
   }
   for (const lesson of result.unresolved) {
     const u = { ...lesson, venue: venueKept(lesson.venue) };
-    if (!u.venue || !isInt(u.arriveByMin, 0, 1439) || placement(manual, u)) continue;
+    if (!u.venue || !isInt(u.arriveByMin, 0, 1439) || isByHand(u)) continue;
     if (!isInt(u.endMin, u.arriveByMin + 1, 1440)) delete u.endMin;
     keep(u);
   }
@@ -603,7 +604,7 @@ export function importedLessons(profile: Profile, result: Pick<ImportResult, 'tr
     else trips.push(...placed);
   }
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, manual, choices };
+  return { trips, manual, choices, byHand: listed.some(isByHand) };
 }
 
 function atChosenStop(trip: TimetableClass): TimetableClass {

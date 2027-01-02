@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
+import { planImport } from '../src/accounts/importing.ts';
 import { DEFAULT_PROFILE, PROFILE_LIMITS } from '../src/timetable/profile.ts';
 
 const CAP = 16_384;
@@ -31,10 +32,11 @@ const bytes = (profile) => Buffer.byteLength(JSON.stringify(profile));
 
 function filledTo(size, base = {}) {
   const row = { day: 4, arriveByMin: 600, to: 'COM3', label: 'x', venue: '' };
-  const profile = { ...structuredClone(STORED), ...base, manual: [] };
+  const profile = { ...structuredClone(STORED), manual: [], ...structuredClone(base) };
+  const commaless = profile.manual.length ? 0 : 1;
   const each = bytes(row) + 1;
-  const rows = Math.ceil((size - bytes(profile) + 1) / (each + 99));
-  let spare = size - bytes(profile) + 1 - rows * each;
+  const rows = Math.ceil((size - bytes(profile) + commaless) / (each + 99));
+  let spare = size - bytes(profile) + commaless - rows * each;
   for (let i = 0; i < rows; i++) {
     const label = Math.min(59, spare);
     const venue = Math.min(40, spare - label);
@@ -211,6 +213,94 @@ test('an online class never takes the room for choosing a stop', async () => {
     assert.equal((await w.call('PUT', '/api/me/profile', { ...as, body: chosen })).status, 200);
     assert.ok(JSON.parse(w.stored(id).json).trips.some((t) => t.to === 'CLB'));
   }
+});
+
+test('classes of the link already added by hand count as there: what fits is imported and the rest is listed', async () => {
+  const placed = (day, venue) => ({ day, arriveByMin: 600, endMin: 720, to: 'COM3', label: `CS2030 @ ${venue}`, venue });
+  const [lab, seminar] = [placed(5, 'COM1-0210'), placed(2, 'E-Hybrid_B')];
+  const term = { acadYear: '2026/2027', semester: 1 };
+  for (const [byHand, there, other] of [
+    [lab, LAB, ONLINE],
+    [lab, LAB, HYBRID],
+    [seminar, HYBRID, ONLINE],
+  ]) {
+    const w = world(there, other);
+    const { id, as } = await w.start();
+    const { manual } = filledTo(CAP, { manual: [byHand], share: SHARE, term });
+    w.store(id, { ...STORED, manual });
+    const preview = await (await w.call('POST', '/api/me/import/preview', { ...as, body: { share: SHARE } })).json();
+    assert.equal(preview.needsConfirmation, true);
+    assert.deepEqual(
+      preview.groups.map((g) => [g.kind, g.count]),
+      [
+        ['dropped', 1],
+        ['manual', manual.length],
+      ],
+    );
+    assert.equal((await importTimetable(w, as)).status, 200);
+    const byDay = manual.toSorted((a, b) => a.day - b.day);
+    assert.deepEqual(JSON.parse(w.stored(id).json), { ...STORED, manual: byDay, share: SHARE, term });
+    const alone = world(other);
+    const rider = await alone.start();
+    alone.store(rider.id, { ...STORED, manual });
+    await assertRefused(await importTimetable(alone, rider.as));
+  }
+});
+
+test('an import keeps every class that fits with its stop chosen, to the byte, and lists the rest', () => {
+  const term = { acadYear: '2026/2027', semester: 1 };
+  const weeks = [undefined, [1, 3, 5], { start: '2026-08-12', end: '2026-11-18' }];
+  let seed = 7;
+  const int = (from, to) => {
+    seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
+    return from + Math.floor((seed / 2 ** 32) * (to - from + 1));
+  };
+  const pick = (list) => list[int(0, list.length - 1)];
+  const seen = { trips: 0, noTrips: 0, byHand: 0, refused: 0, choiceOut: 0, onlineOut: 0 };
+  for (let n = 0; n < 600; n++) {
+    let arriveByMin = 0;
+    const slot = () => ({ day: 1, arriveByMin: (arriveByMin += 10), endMin: arriveByMin + int(1, 200), weeks: pick(weeks) });
+    const some = (max, row) => Array.from({ length: int(0, max) }, row);
+    const campus = () => ({ ...slot(), to: 'COM3', label: 'CS2030 @ COM1-0210', venue: 'COM1-0210' });
+    const trips = int(0, 1) ? some(3, campus) : [];
+    const byHand = int(0, 1) ? some(2, campus) : [];
+    const unresolved = some(4, () => ({ ...slot(), module: 'GEA1000', venue: pick(['E-Hybrid_B', '教室 "一"', 'N1']) }));
+    const listOnly = some(4, () => ({ ...slot(), kind: pick(['online', 'venueTba']), module: 'CS1010S' }));
+    const choices = int(0, unresolved.length);
+    const online = choices === unresolved.length ? int(0, listOnly.length) : 0;
+    const placed = unresolved.map(({ module, ...u }) => ({
+      ...u,
+      chosenStop: true,
+      label: `${module} @ ${u.venue}`,
+      to: 'X'.repeat(PROFILE_LIMITS.placeCode),
+    }));
+    const chosen = { manual: byHand, trips: [...trips, ...placed.slice(0, choices)], share: SHARE, term };
+    const full = online ? { ...chosen, listOnly: listOnly.slice(0, online) } : chosen;
+    const over = int(-1, 1);
+    if (over === 1 && !choices && !online) continue;
+    const { manual } = filledTo(CAP + over, full);
+    const result = { trips: [...trips, ...byHand], unresolved, listOnly, term, missing: [], notFound: [], outsideNetwork: 0, refused: [] };
+    const plan = () => planImport({ ...structuredClone(DEFAULT_PROFILE), manual }, result, SHARE);
+    const kept = [choices - (over === 1 && !online ? 1 : 0), online - (over === 1 && online ? 1 : 0)];
+    const isNothing = !trips.length && !byHand.length && !kept[0] && !kept[1] && unresolved.length + listOnly.length > 0;
+    if (isNothing) {
+      assert.throws(plan, JSON.stringify(full));
+      seen.refused++;
+      continue;
+    }
+    const { next, dropped } = plan();
+    assert.deepEqual([next.unresolved.length, next.listOnly.length], kept, JSON.stringify({ over, full }));
+    assert.equal(dropped.length, unresolved.length + listOnly.length - kept[0] - kept[1]);
+    const { listOnly: rows, ...rest } = next;
+    const stored = rows.length ? next : rest;
+    const skipped = { ...stored, unresolved: next.unresolved.map((u) => ({ ...u, skipped: true })) };
+    assert.ok(bytes(stored) <= CAP && bytes(skipped) <= CAP);
+    seen[trips.length ? 'trips' : 'noTrips']++;
+    if (byHand.length) seen.byHand++;
+    if (kept[0] < unresolved.length) seen.choiceOut++;
+    if (kept[1] < listOnly.length) seen.onlineOut++;
+  }
+  assert.ok(Math.min(...Object.values(seen)) > 20, JSON.stringify(seen));
 });
 
 test('a timetable of 100 imported classes, as NUSMods has them, is saved whole', async () => {

@@ -33,11 +33,20 @@ export interface ImportPlan {
 
 const encoder = new TextEncoder();
 const sizeOf = (text: string) => encoder.encode(text).length;
-const bytes = (value: unknown) => sizeOf(JSON.stringify(value));
-const LIST_ONLY_KEY = bytes({ listOnly: [] }) - 2;
+
+function atLongestStop({ module, venue, day, arriveByMin, endMin, weeks }: VenueChoice): TimetableClass {
+  const to = 'X'.repeat(PROFILE_LIMITS.placeCode);
+  return { day, arriveByMin, endMin, weeks, chosenStop: true, venue, label: `${module} @ ${venue}`, to };
+}
+
+function mostThatFit<T>(rows: T[], fits: (rows: T[]) => boolean): T[] {
+  let kept = rows;
+  while (kept.length && !fits(kept)) kept = kept.slice(0, -1);
+  return kept;
+}
 
 export function planImport(profile: Profile, result: ReadableImport, share: string): ImportPlan {
-  const { trips, manual, choices } = importedLessons(profile, result);
+  const { trips, manual, choices, byHand } = importedLessons(profile, result);
   const listOnly = importedListOnly(result);
   const next: Profile = {
     ...profile,
@@ -48,35 +57,20 @@ export function planImport(profile: Profile, result: ReadableImport, share: stri
     share,
     term: result.term,
   };
-  if (choices.length || listOnly.length) {
-    let room = PROFILE_LIMITS.bytes - sizeOf(storedJson(next));
-    for (const row of choices.slice(0, PROFILE_LIMITS.trips - next.trips.length)) {
-      const { module, venue, day, arriveByMin, endMin, weeks } = row;
-      const placed = {
-        day,
-        arriveByMin,
-        endMin,
-        weeks,
-        chosenStop: true,
-        venue,
-        label: `${module} @ ${venue}`,
-        to: 'X'.repeat(PROFILE_LIMITS.placeCode),
-      };
-      room -= Math.max(bytes({ ...row, skipped: true }), bytes(placed)) + 1;
-      if (room < 0) break;
-      next.unresolved.push(row);
-    }
-    if (next.unresolved.length === choices.length) {
-      room -= LIST_ONLY_KEY;
-      for (const row of listOnly.slice(0, PROFILE_LIMITS.trips - next.trips.length - choices.length)) {
-        room -= bytes(row) + 1;
-        if (room < 0) break;
-        next.listOnly.push(row);
-      }
-    }
-    if (!next.trips.length && !next.unresolved.length && !next.listOnly.length) throw new ProfileTooBig();
+  const isSavable = (p: Profile) => sizeOf(storedJson(p)) <= PROFILE_LIMITS.bytes;
+  const withStops = (rows: VenueChoice[]): Profile => ({
+    ...next,
+    trips: [...next.trips, ...rows.map(atLongestStop)],
+    unresolved: [],
+  });
+  const free = PROFILE_LIMITS.trips - next.trips.length;
+  next.unresolved = mostThatFit(choices.slice(0, free), (rows) => isSavable(withStops(rows)));
+  if (next.unresolved.length === choices.length) {
+    const settled = withStops(choices);
+    next.listOnly = mostThatFit(listOnly.slice(0, free - choices.length), (rows) => isSavable({ ...settled, listOnly: rows }));
   }
-  if (sizeOf(storedJson(next)) > PROFILE_LIMITS.bytes) throw new ProfileTooBig();
+  const isLeftOut = choices.length + listOnly.length > 0 && !(next.trips.length + next.unresolved.length + next.listOnly.length);
+  if ((isLeftOut && !byHand) || !isSavable(next)) throw new ProfileTooBig();
   const dropped = [
     ...trips.slice(next.trips.length),
     ...choices.slice(next.unresolved.length),

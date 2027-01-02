@@ -86,6 +86,22 @@ test('online classes survive a repair of the rest of the profile, and damaged on
   assert.deepEqual(salvageProfile({ trips }, ok).listOnly, []);
 });
 
+test('a repair keeps the first 100 good classes of a list that is too long', () => {
+  const slot = (arriveByMin) => ({ module: 'CS1010S', day: 2, arriveByMin, endMin: arriveByMin + 60 });
+  const long = (more) => [{ day: 9 }, ...Array.from({ length: 101 }, (_, i) => ({ ...slot(i), ...more }))];
+  const [online, seminars] = [long({ kind: 'online' }), long({ venue: 'E-Hybrid_B' })];
+  const repaired = salvageProfile({ trips: [], listOnly: online, unresolved: seminars }, ok);
+  const starts = Array.from({ length: 100 }, (_, i) => i);
+  assert.deepEqual(
+    repaired.listOnly.map((u) => u.arriveByMin),
+    starts,
+  );
+  assert.deepEqual(
+    repaired.unresolved.map((u) => u.arriveByMin),
+    starts,
+  );
+});
+
 test('one damaged class that needs a stop does not take the others with it in a repair', () => {
   const seminar = { module: 'CS1010S', venue: 'E-Hybrid_B', day: 2, arriveByMin: 840, endMin: 960, weeks: [1, 3], skipped: true };
   const repaired = salvageProfile({ trips: [], unresolved: [{ ...seminar, day: 9 }, seminar] }, ok);
