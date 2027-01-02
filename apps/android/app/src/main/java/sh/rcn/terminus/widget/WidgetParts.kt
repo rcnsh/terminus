@@ -45,7 +45,7 @@ internal fun SkyImage(bitmap: Bitmap, height: Dp) {
 }
 
 @Composable
-internal fun Headline(face: Face, inks: Inks, size: TextUnit) {
+internal fun Headline(face: Face, inks: Inks, size: TextUnit, lines: Int = headLines()) {
     val base =
         when {
             face.dim -> inks.muted
@@ -59,7 +59,7 @@ internal fun Headline(face: Face, inks: Inks, size: TextUnit) {
     fun style(c: ColorProvider) = TextStyle(color = c, fontWeight = FontWeight.Bold, fontSize = size)
     val accent = face.big?.takeIf { !face.dim && !face.late }
     if (accent == null) {
-        Text(face.headline, style = style(base), maxLines = headLines())
+        Text(face.headline, style = style(base), maxLines = lines)
         return
     }
     val at = face.headline.indexOf(accent)
@@ -140,6 +140,16 @@ internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
         }
         Small(leg.text, inks.ink, size)
     }
+}
+
+@Composable
+internal fun WarningMark(inks: Inks, side: Float) {
+    Image(
+        ImageProvider(R.drawable.ic_warning),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(inks.late),
+        modifier = GlanceModifier.size(side.dp),
+    )
 }
 
 @Composable

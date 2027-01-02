@@ -32,7 +32,9 @@ internal class TextRoom(val dp: (sp: Float) -> Float, val wide: (text: String, s
         return firstThatHolds(forms, minOf(readable(smallest), barest), holds) ?: (forms.last() to barest)
     }
 
-    private fun readable(smallest: Float): Float {
+    fun scales(least: Float): List<Float> = SCALES.filter { it >= least }
+
+    fun readable(smallest: Float): Float {
         val floor = minOf(SMALLEST_DP, dp(SMALL_SP) * KEEP_SMALL)
         return SCALES.last { it >= smallest && dp(SMALL_SP * it) >= floor }
     }
@@ -87,10 +89,29 @@ internal data class Line(
 
 private fun TextRoom.tall(lines: List<Line>): Float = lines.map { tall(it.sp) * it.rows }.sum()
 
+internal fun TextRoom.holdsWrapped(line: Line, width: Float): Boolean {
+    val words = line.text.split(' ')
+    if (words.size == 1) return line.text.first().code >= FIRST_WIDE && holds(line, width)
+    var rows = 1
+    var row = ""
+    for (word in words) {
+        val longer = if (row.isEmpty()) word else "$row $word"
+        if (holds(longer, line.sp, width, line.bold)) {
+            row = longer
+            continue
+        }
+        if (row.isEmpty() || !holds(word, line.sp, width, line.bold)) return false
+        rows++
+        row = word
+    }
+    return rows <= line.rows
+}
+
 private fun TextRoom.holds(line: Line, width: Float): Boolean =
     line.canCut || holds(line.text, line.sp, width * if (line.rows > 1) line.rows * WRAPPED else 1f, line.bold)
 
 private const val WRAPPED = 0.85f
+private const val FIRST_WIDE = 0x2E80
 
 private const val TIME_SP = 20f
 private const val NEXT_SP = 12f

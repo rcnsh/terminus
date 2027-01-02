@@ -17,13 +17,8 @@ private const val PILL_GAP_DP = 6f
 
 internal fun Face.noteLines(sp: Float = HEAD_SP): List<Line> = notes.map { Line(it, sp, if (isUpdating) Tone.Muted else Tone.Late) }
 
-private val Face.stopAndTime: String?
+internal val Face.stopAndTime: String?
     get() = journey?.bus?.let { "${it.stop} ${it.board}" }
-
-internal fun barNote(room: TextRoom, face: Face, width: Float): List<Line> {
-    val said = if (journeyLeads(face)) listOfNotNull(face.leg?.text, face.stopAndTime) else listOfNotNull(face.sub)
-    return labelledNote(room, said, null, face.noteLines(), width)
-}
 
 internal fun journeyLeads(face: Face): Boolean = face.journey?.bus != null || face.sub == null
 
@@ -46,8 +41,15 @@ internal fun headWithNote(room: TextRoom, face: Face, head: String?, width: Floa
     return rows.map { row -> row.map { it.at(scale) } }
 }
 
-internal fun noteAlone(room: TextRoom, face: Face, width: Float): Line =
-    room.fit(face.noteLines()) { line, k -> room.holds(line.text, line.sp * k, width) }.let { (line, k) -> line.at(k) }
+internal fun noteAlone(room: TextRoom, face: Face, width: Float, height: Float = Float.MAX_VALUE): Line =
+    room
+        .fit(face.noteLines()) { line, k -> room.holds(line.text, line.sp * k, width) && room.tall(line.sp * k) <= height }
+        .let { (line, k) -> line.at(k) }
+
+internal fun TextRoom.headlineAndNoteTall(face: Face, sp: Float, width: Float, most: Int): Float {
+    val lines = if (face.placeholder || face.big != null || holds(face.headline, sp, width, bold = true)) 1 else most
+    return lines * tall(sp) + SUB_TOP_DP + tall(HEAD_SP)
+}
 
 internal sealed interface SquareNote {
     data class Under(val line: Line) : SquareNote
@@ -61,19 +63,24 @@ internal sealed interface SquareNote {
             val line =
                 room.fitWhole(face.noteLines()) { line, k -> room.holds(line.text, line.sp * k, width) && room.tall(line.sp * k) <= under }
             if (line != null) return Under(line.first.at(line.second))
-            if (foot == null) return Foot(noteAlone(room, face, width), isBesideBus = false)
+            if (foot == null) return Foot(noteAlone(room, face, width, FOOT_DP), isBesideBus = false)
             headWithNote(room, face, head, width - button, HEAD_ROW_DP)?.let {
                 return Head(it)
             }
             val badge = foot.svc?.let { room.wide(badgeText(it, foot.paid), HEAD_SP, true) + LEG_EDGES_DP } ?: width
-            val beside = room.fitWhole(face.noteLines()) { note, k -> room.holds(note.text, note.sp * k, width - badge) }
+            val beside =
+                room.fitWhole(face.noteLines()) { note, k ->
+                    room.holds(note.text, note.sp * k, width - badge) && room.tall(note.sp * k) <= FOOT_DP
+                }
             return if (beside != null) Foot(beside.first.at(beside.second), isBesideBus = true)
-            else Foot(noteAlone(room, face, width), isBesideBus = false)
+            else Foot(noteAlone(room, face, width, FOOT_DP), isBesideBus = false)
         }
     }
 }
 
 internal const val HEAD_ROW_DP = 36f
+internal const val FOOT_DP = 30f
+private const val SUB_TOP_DP = 4f
 private const val LEG_EDGES_DP = 19f
 
 @Composable
@@ -84,7 +91,7 @@ internal fun NoteRows(rows: List<List<Line>>, inks: Inks, modifier: GlanceModifi
 @Composable
 internal fun SubLine(face: Face, inks: Inks, width: Float) {
     val room = textRoom()
-    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = SUB_TOP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         val pill = face.pill?.let { room.wide(pillWords(it), PILL_SP, false) + PILL_EDGES_DP + PILL_GAP_DP } ?: 0f
         if (face.isNoted) Words(noteAlone(room, face, width - pill), inks, GlanceModifier.defaultWeight())
         else face.sub?.let { Small(it, inks.muted, modifier = GlanceModifier.defaultWeight()) }

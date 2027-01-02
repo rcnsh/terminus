@@ -17,6 +17,7 @@ import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
+import sh.rcn.terminus.widget.BarFit
 import sh.rcn.terminus.widget.BarLayout
 import sh.rcn.terminus.widget.DayLayout
 import sh.rcn.terminus.widget.Face
@@ -31,7 +32,7 @@ import sh.rcn.terminus.widget.TripLayout
 import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.WidgetShape
-import sh.rcn.terminus.widget.barNote
+import sh.rcn.terminus.widget.badgeText
 import sh.rcn.terminus.widget.headWithNote
 
 class NextBusWidgetDrawnTest {
@@ -64,7 +65,7 @@ class NextBusWidgetDrawnTest {
         return copy(card = card.copy(journey = journey.copy(bus = bus, toStop = longStop)))
     }
 
-    private fun scene(face: Face, a: NextAnswer?, chips: Boolean, button: Boolean = true) =
+    private fun scene(face: Face, a: NextAnswer?, chips: Boolean, button: Boolean = true, sky: (Float) -> Unit = {}) =
         Scene(
             look = look,
             face = face,
@@ -75,7 +76,7 @@ class NextBusWidgetDrawnTest {
             chipAction = { actionRunCallback<RefreshAction>() },
             day = { null },
             dayOld = { false },
-            backdrop = { _, _ -> },
+            backdrop = { height, _ -> sky(height) },
         )
 
     private fun drawn(s: Scene, w: Float, h: Float, font: Float): List<String> =
@@ -165,6 +166,105 @@ class NextBusWidgetDrawnTest {
 
     private fun TextRoom.wide(row: List<Line>) = row.map { wide(it.text, it.sp, it.bold) }.sum()
 
+    private fun NextAnswer.at(time: String): NextAnswer {
+        val journey = card!!.journey!!
+        return copy(card = card.copy(leaveBy = L.s(R.string.leave_by, time), journey = journey.copy(leave = time)))
+    }
+
+    @Test
+    fun everyBarHoldsTheTimeTheBusAndItsWarning() {
+        val wrong = mutableListOf<String>()
+        for ((words, folder) in languages) {
+            TestStrings.install(words)
+            val a = fixture("class-bus", folder)
+            val times = if (folder.isEmpty()) listOf("09:36", "~12:36 pm") else listOf("09:36", "约 下午12:36")
+            for (answer in times.flatMap { listOf(a.at(it), a.withLongNames().at(it)) }) {
+                val stale = answer.card!!.staleAtMs!!
+                val faces =
+                    listOf(face(answer, null, stale)) +
+                        listOf(null, UPDATING, L.s(R.string.offline), L.s(R.string.unexpected_answer)).map { face(answer, it, stale - 1) }
+                for (f in faces) for (font in listOf(0.85f, 1f, 1.3f, 1.5f, 2f)) {
+                    val room = estimatedRoom(font)
+                    for (w in 110..420 step 10) for (h in listOf(50f, 51f, 60f, 70f, 102f, 129f)) for (button in listOf(0f, 40f)) {
+                        val fit = BarFit.of(room, f, w.toFloat(), h, button)
+                        val badge = f.leg?.let { badgeText(it.svc!!, it.paid) }
+                        val beside = if (badge != null && !fit.isBadgeUnder) room.wide(badge, 16f, true) + 26f else 0f
+                        val across = w - 16f - (if (fit.hasButton) button else 0f) - beside
+                        val under = if (fit.isBadgeUnder) room.wide(badge!!, 12f * fit.smallScale, true) + 17f else 0f
+                        val mark = if (fit.isMarked) room.dp(13f * fit.smallScale) else 0f
+                        val rows = fit.small.maxOfOrNull { it.rows } ?: 1
+                        val row = under + mark + if (fit.small.any { it.canCut }) 0f else room.wide(fit.small) / rows
+                        val hasRow = fit.isBadgeUnder || fit.isMarked || fit.small.isNotEmpty()
+                        val tall = room.tall(fit.headSp) + if (hasRow) rows * room.tall(12f * fit.smallScale) else 0f
+                        val time = answer.card.journey!!.leave!!
+                        val problems =
+                            listOfNotNull(
+                                "no time".takeIf { time !in fit.headline },
+                                "time cut".takeIf { room.wide(fit.headline, fit.headSp, true) > across },
+                                "time too small".takeIf { room.dp(fit.headSp) < 11f },
+                                "small type too small"
+                                    .takeIf { hasRow && room.dp(12f * fit.smallScale) < minOf(9.5f, room.dp(11f) * 0.9f) },
+                                "row cut".takeIf { row > across },
+                                "too tall".takeIf { tall > h },
+                                "no warning"
+                                    .takeIf {
+                                        f.notes.isNotEmpty() && !fit.isMarked && fit.small.none { it.text in f.notes || it.text == "…" }
+                                    },
+                                "no button".takeIf { button > 0f && !fit.hasButton && w >= 150 },
+                                "badge too tall".takeIf { beside > 0f && room.tall(16f) + 8f > h },
+                            )
+                        if (problems.isNotEmpty()) wrong += "$problems: ${f.notes}, $time, $badge, $w x $h at $font, button=$button: $fit"
+                    }
+                }
+            }
+        }
+        assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun everyRoomyWidgetHoldsItsWarningAboveTheGround() {
+        val wrong = mutableListOf<String>()
+        for ((words, folder) in languages) {
+            TestStrings.install(words)
+            for (name in answers) {
+                val a = fixture(name, folder)
+                val stale = a.card!!.staleAtMs!!
+                val faces = listOf(face(a, null, stale)) + listOf(UPDATING, L.s(R.string.offline)).map { face(a, it, stale - 1) }
+                for (f in faces) for ((w, h) in trips + days) for (font in listOf(1f, 1.3f, 1.5f, 2f)) for (chips in listOf(false, true)) {
+                    var sky = 0f
+                    val text = drawn(scene(f, a, chips, sky = { sky = it }), w, h, font)
+                    val head = text.indexOfFirst { f.headline.startsWith(it) && it.isNotBlank() }
+                    val note = text.indexOfFirst { it in f.notes }
+                    if (note in 0 until head) continue
+                    val room = estimatedRoom(font)
+                    val isDay = WidgetShape.of(w, h) == WidgetShape.DAY
+                    val sp = if (isDay) 28f else 26f
+                    val lines = if (f.big != null || font <= 1.15f || room.holds(f.headline, sp, w - 28f, bold = true)) 1 else 2
+                    val above = if (isDay) 50f + if (f.heading != null) room.tall(12f) + 2f else 0f else 42f
+                    val tall = above + lines * room.tall(sp) + 4f + room.tall(12f)
+                    if (note < 0 || tall > sky) wrong += "$name, ${f.notes}, $w x $h at $font, chips=$chips: $tall in $sky, $text"
+                }
+            }
+        }
+        assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun aBarGivesUpItsWarningsWordsLast() {
+        val a = fixture("class-bus", "")
+        val f = face(a, L.s(R.string.offline), a.card!!.staleAtMs!! - 1)
+        val room = estimatedRoom(1f)
+        val shown =
+            (420 downTo 110 step 2)
+                .map { w -> BarFit.of(room, f, w.toFloat(), 50f, 40f) }
+                .map { fit -> listOf("PGP" in fit.small.joinToString { it.text }, "Leave by" in fit.headline, !fit.isMarked) }
+                .distinct()
+        assertEquals(
+            listOf(listOf(true, true, true), listOf(false, true, true), listOf(false, false, true), listOf(false, false, false)),
+            shown,
+        )
+    }
+
     @Test
     fun aWarningIsNeverCut() {
         for ((words, folder) in languages) {
@@ -183,8 +283,6 @@ class NextBusWidgetDrawnTest {
                 for (f in faces) for (width in 86..420 step 7) {
                     val at = "${f.notes}, $width at $font, $words"
                     val across = width.toFloat()
-                    val bar = barNote(room, f, across)
-                    assertTrue("$at: $bar", room.wide(bar) <= across)
                     headWithNote(room, f, f.heading, across, 36f)?.let { rows ->
                         assertTrue("$at: $rows", rows.all { row -> row.any { it.canCut } || room.wide(row) <= across })
                         assertTrue("$at: $rows", rows.map { room.tall(it[0].sp) }.sum() <= 36f)
@@ -195,7 +293,10 @@ class NextBusWidgetDrawnTest {
                             is SquareNote.Under -> assertTrue(at, room.holds(note.line.text, note.line.sp, across))
                             is SquareNote.Head ->
                                 assertTrue(at, note.rows.all { row -> row.any { it.canCut } || room.wide(row) <= across - 36f })
-                            is SquareNote.Foot -> assertTrue(at, room.holds(note.line.text, note.line.sp, across))
+                            is SquareNote.Foot -> {
+                                assertTrue(at, room.holds(note.line.text, note.line.sp, across))
+                                assertTrue("$at: ${note.line}", room.tall(note.line.sp) <= 30f)
+                            }
                         }
                     }
                 }

@@ -80,6 +80,9 @@ private fun HeadRow(text: String?, s: Scene, inks: Inks, noted: List<List<Line>>
 }
 
 private const val HEAD_BUTTON_DP = 28f
+private const val TRIP_TOP_DP = 6f
+private const val TRIP_SP = 26f
+private const val DAY_SP = 28f
 
 private fun Scene.buttonDp(side: Float): Float = if (refresh == null) 0f else side + 8f
 
@@ -94,9 +97,11 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
     var sub = face.isNoted || face.sub != null || face.pill != null
     val tileH = if (face.tile != null) 54f else 0f
     fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) 28f else 0f) + chipsH + 8f
+    val across = w - 2 * PAD.value
+    val textTall = TRIP_TOP_DP + HEAD_ROW_DP + textRoom().headlineAndNoteTall(face, TRIP_SP, across, headLines()) + tileH
     if (need() > h) leg = false
     if (need() > h) sub = false
-    val across = w - 2 * PAD.value
+    if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) 28f else 0f)) sub = false
     val noted =
         if (sub || !face.isNoted) null
         else {
@@ -111,9 +116,9 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
     Box(GlanceModifier.fillMaxSize()) {
         s.backdrop(skyH) { skyBitmap(ctx, s.look, w, skyH, stripDp / 92f, face.road, moon = Offset(34f, 58f)) }
         Column(GlanceModifier.fillMaxSize().padding(horizontal = PAD)) {
-            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = 6.dp)) {
+            Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = TRIP_TOP_DP.dp)) {
                 HeadRow(face.heading, s, sky, noted)
-                Headline(face, sky, 26.sp)
+                Headline(face, sky, TRIP_SP.sp)
                 if (sub) SubLine(face, sky, across)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
@@ -137,7 +142,10 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val ground = s.look.ground
     val sub = face.isNoted || face.sub != null || face.pill != null
     val textH = 10f + 40f + (if (face.heading != null) 18f else 0f) + 36f + (if (sub) 24f else 0f) + (if (face.tile != null) 58f else 0f)
-    val skyH = textH + 40f
+    val room = textRoom()
+    val headingH = if (face.heading != null) room.tall(HEAD_SP) + 2f else 0f
+    val textTall = 10f + 40f + headingH + room.headlineAndNoteTall(face, DAY_SP, w - 2 * PAD.value, headLines())
+    val skyH = maxOf(textH + 40f, if (face.isNoted) textTall + 8f else 0f)
     val journey = face.journey?.takeIf { s.answer?.card?.phase != "riding" }
     val bodyH = journey?.let { journeyHeight(it).value } ?: if (face.leg != null) 30f else 0f
     var left = h - skyH - bodyH - 12f
@@ -161,7 +169,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
                     s.refresh?.let { RefreshButton(it, sky) }
                 }
                 face.heading?.let { Small(it, sky.muted, 12.sp, modifier = GlanceModifier.padding(top = 2.dp)) }
-                Headline(face, sky, 28.sp)
+                Headline(face, sky, DAY_SP.sp)
                 if (sub) SubLine(face, sky, w - 2 * PAD.value)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
@@ -212,7 +220,7 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
     val face = s.face
     val sky = s.look.sky
-    val footH = 30f
+    val footH = FOOT_DP
     val skyH = h - footH - 4f
     val big = face.big
     val stripDp = (skyH * 0.32f).coerceIn(24f, 44f)
@@ -296,32 +304,33 @@ internal fun BarLayout(s: Scene, w: Float, h: Float) {
     val face = s.face
     val sky = s.look.sky
     val leg = face.leg
-    val room = textRoom()
-    val badge = leg?.svc?.let { room.wide(badgeText(it, leg.paid), BAR_BADGE_SP, true) + BAR_BADGE_EDGES_DP } ?: 0f
+    val fit = BarFit.of(textRoom(), face, w, h, s.buttonDp(BarFit.BUTTON_DP))
     Box(GlanceModifier.fillMaxSize()) {
         s.backdrop(h) { barBitmap(ctx, s.look, w, h, minOf(110f, w * 0.3f)) }
         Row(
-            GlanceModifier.fillMaxSize().padding(start = BAR_START_DP.dp, end = BAR_END_DP.dp),
+            GlanceModifier.fillMaxSize().padding(start = BarFit.START_DP.dp, end = BarFit.END_DP.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            leg?.svc?.let {
-                Badge(it, leg.color, leg.paid, big = true)
-                Spacer(GlanceModifier.width(10.dp))
-            }
+            leg?.svc
+                ?.takeIf { !fit.isBadgeUnder }
+                ?.let {
+                    Badge(it, leg.color, leg.paid, big = true)
+                    Spacer(GlanceModifier.width(BarFit.BADGE_GAP_DP.dp))
+                }
             Column(GlanceModifier.defaultWeight()) {
-                Headline(face, sky, if (h < 70f) 18.sp else 20.sp)
-                if (face.notes.isNotEmpty()) {
-                    val across = w - BAR_START_DP - BAR_END_DP - badge - s.buttonDp(BAR_BUTTON_DP)
-                    Row { barNote(room, face, across).forEach { Words(it, sky) } }
-                } else (if (journeyLeads(face)) leg?.text else face.sub)?.let { Small(it, sky.muted, 12.sp) }
+                Headline(face.copy(headline = fit.headline), sky, fit.headSp.sp, lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    leg?.svc
+                        ?.takeIf { fit.isBadgeUnder }
+                        ?.let {
+                            Badge(it, leg.color, leg.paid, scale = fit.smallScale)
+                            Spacer(GlanceModifier.width(BarFit.SMALL_GAP_DP.dp))
+                        }
+                    fit.small.forEach { Words(it, sky) }
+                    if (fit.isMarked) WarningMark(sky, textRoom().dp(BarFit.MARK_SP * fit.smallScale))
+                }
             }
-            s.refresh?.let { RefreshButton(it, sky, BAR_BUTTON_DP.dp) }
+            s.refresh?.takeIf { fit.hasButton }?.let { RefreshButton(it, sky, BarFit.BUTTON_DP.dp) }
         }
     }
 }
-
-private const val BAR_START_DP = 12f
-private const val BAR_END_DP = 4f
-private const val BAR_BUTTON_DP = 32f
-private const val BAR_BADGE_SP = 16f
-private const val BAR_BADGE_EDGES_DP = 26f

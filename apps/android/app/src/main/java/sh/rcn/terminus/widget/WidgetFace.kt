@@ -34,6 +34,7 @@ internal data class Face(
     val notes: List<String> = emptyList(),
     val isUpdating: Boolean = false,
     val headSaysIt: Boolean = false,
+    val short: String? = null,
 ) {
     val isNoted: Boolean
         get() = notes.isNotEmpty() && !headSaysIt
@@ -62,7 +63,15 @@ internal data class Face(
             if (offline != null) {
                 val lines = OfflineDay.lines(offline, clock)
                 val said = L.s(R.string.offline)
-                return Face("$said · ${lines.head}", lines.big, sub = lines.how, notes = listOf(said), headSaysIt = true)
+                val time = offline.item.leaveAtMs?.let(clock)
+                return Face(
+                    "$said · ${lines.head}",
+                    lines.big,
+                    sub = lines.how,
+                    notes = listOf(said),
+                    headSaysIt = true,
+                    short = lines.big.saying(time?.let { L.s(R.string.approx, it) }, time),
+                )
             }
             val onTimetable = mode == Mode.Timetable
             if (answer == null) {
@@ -73,6 +82,7 @@ internal data class Face(
                     headline,
                     sub = L.s(R.string.tap_to_refresh).takeIf { it != headline },
                     placeholder = waiting,
+                    short = L.s(R.string.couldnt_load).takeIf { !waiting && it.length < headline.length },
                 )
             }
             val standing = KeptCard.standing(answer, now, error)
@@ -147,8 +157,11 @@ internal data class Face(
                             leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
                         )
                 }
-            return face.copy(notes = notes, isUpdating = error == UPDATING)
+            val short = face.big ?: face.headline.saying(journey?.leave, answer.leaveAtMs?.let(clock))
+            return face.copy(notes = notes, isUpdating = error == UPDATING, short = short)
         }
+
+        private fun String.saying(vararg times: String?): String? = times.firstOrNull { !it.isNullOrEmpty() && it in this }
 
         private fun trip(answer: NextAnswer, journey: Journey, live: Boolean, now: Long): Face {
             val bus = journey.bus
