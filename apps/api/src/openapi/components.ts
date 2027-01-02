@@ -675,7 +675,7 @@ export function components(): Record<string, unknown> {
       },
       Line: {
         type: 'object',
-        required: ['svc', 'color', 'endsAt', 'running', 'stopped', 'resumesAt', 'stops', 'buses', 'out', 'available', 'asOf'],
+        required: ['svc', 'color', 'endsAt', 'running', 'stopped', 'resumesAt', 'quality', 'stops', 'buses', 'out', 'available', 'asOf'],
         properties: {
           svc: { type: 'string' },
           color: { type: ['string', 'null'] },
@@ -698,6 +698,12 @@ export function components(): Record<string, unknown> {
             type: ['string', 'null'],
             format: 'date-time',
             description: 'When it next starts, as on a board row. Null while it runs, or when no start is found in 8 days.',
+          },
+          quality: {
+            type: ['string', 'null'],
+            enum: ['ended', 'unknown', 'live', 'stale', null],
+            description:
+              'What live data says of a service that is not running, before a page says what `stopped` does. `ended`: its buses have been read since it closed, and none is out. `unknown`: they have not, so its last bus may still be on the way; say there are no live times, and keep `resumesAt`. `live` or `stale`: a bus of it is still due at `stop`, so say nothing of it having stopped. Null while it runs.',
           },
           stops: {
             type: 'array',
@@ -751,7 +757,7 @@ export function components(): Record<string, unknown> {
           out: {
             oneOf: [{ $ref: '#/components/schemas/LineOut' }, { type: 'null' }],
             description:
-              'Its buses out, as its entry on `/api/lines`, so a list of services can show the count this page shows. Null when the live feed could not be reached.',
+              'Its buses out, as its entry on `/api/lines`, so a list of services can show the count this page shows. Null as there.',
           },
           available: { type: 'boolean', description: 'False when the live feed could not be reached.' },
           asOf: {

@@ -283,7 +283,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'One service’s line',
         description:
-          'A service’s whole line, for a page about it: its stops in route order (a loop’s first stop listed again at its end, where its buses finish), each with the other shuttle services that call there, and its buses placed on that list, each at a stop (`at`, an index into `stops`) or between two (`after`: between `stops[after]` and the next; a bus at a loop’s first stop is at the top, `at: 0`, never at its end). The buses are the same ones as `/api/buses`, placed the same way, from the same 5-second cache. With `stop`, `stop.row` is the service’s board row at that stop, as on `/api/arrivals?stopped=1`, through the same 15-second cache. `running`, `stopped` and `resumesAt` say whether the service is running now, and if not, why and when it starts again: it runs inside its hours, and whenever one of its buses is out on the line. No times are worked out for the other stops: only the live feed’s own are given.',
+          'A service’s whole line, for a page about it: its stops in route order (a loop’s first stop listed again at its end, where its buses finish), each with the other shuttle services that call there, and its buses placed on that list, each at a stop (`at`, an index into `stops`) or between two (`after`: between `stops[after]` and the next; a bus at a loop’s first stop is at the top, `at: 0`, never at its end). The buses are the same ones as `/api/buses`, placed the same way, from the same 5-second cache. With `stop`, `stop.row` is the service’s board row at that stop, as on `/api/arrivals?stopped=1`, through the same 15-second cache. `running`, `stopped` and `resumesAt` say whether the service is running now, and if not, why and when it starts again: it runs inside its hours, and whenever one of its buses is out on the line. They come from the hours alone: `quality` says whether live data bears them out. No times are worked out for the other stops: only the live feed’s own are given.',
         operationId: 'getLine',
         parameters: [
           {
@@ -317,6 +317,7 @@ export function paths(): Record<string, unknown> {
                   running: true,
                   stopped: null,
                   resumesAt: null,
+                  quality: null,
                   stops: [
                     { code: 'COM3', name: 'COM 3', longName: 'COM 3', services: ['D2'] },
                     { code: 'HSSML-OPP', name: 'Opp HSSML', longName: 'Opp HSSML', services: ['A2', 'R2'] },
@@ -366,7 +367,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'How many buses each service has out',
         description:
-          'For a list of every service: how many of its buses are on the road now, counted as GET /api/buses places them, and in words for the request’s language. Each service is read through the same 5-second cache as /api/buses, and the answer may be up to 30 seconds old; ask at most once a minute. A service whose live feed could not be reached is null, which is not the same as none out.',
+          'For a list of every service: how many of its buses are on the road now, counted as GET /api/buses places them, and in words for the request’s language. Each service is read through the same 5-second cache as /api/buses, and the answer may be up to 30 seconds old; ask at most once a minute. A service is null, which is not the same as none out, when its live feed could not be reached, or when it has closed and the last answer, with no bus out, is from before that.',
         operationId: 'getLines',
         parameters: [langParam],
         responses: {

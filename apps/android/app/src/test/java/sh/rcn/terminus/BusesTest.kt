@@ -720,6 +720,38 @@ class BusesTest {
     }
 
     @Test
+    fun aServicePageSaysStoppedOnlyWhenLiveDataDoes() {
+        TestStrings.install()
+        val now = at("2026-10-07T15:05:00Z")
+        val none = """{"out": 0, "outText": "None out", "stale": false}"""
+        fun page(quality: String?, out: String = none, why: String = "ended", available: Boolean = true) =
+            Line.parse(
+                JSONObject(
+                    """{"svc": "D1", "stops": [], "buses": [], "running": false, "stopped": "$why", "resumesAt": "2026-10-07T23:15:00.000Z",
+                    ${quality?.let { """"quality": "$it",""" }.orEmpty()} "out": $out, "available": $available}"""
+                )
+            )
+        fun said(l: Line) = l.whyStopped(now)?.lines(false) to l.placesBuses
+        val back = "Back tomorrow at 07:15"
+        assertEquals(("Stopped for today" to back) to true, said(page("ended")))
+        assertEquals("an older server", ("Stopped for today" to back) to true, said(page(null)))
+        assertEquals("read just before it closed", ("No live times" to back) to true, said(page("unknown")))
+        assertEquals("an old copy", ("No live times" to back) to false, said(page("unknown", out = "null")))
+        assertEquals("nothing at all", ("No live times" to back) to false, said(page("unknown", out = "null", available = false)))
+        for (why in listOf("notYet", "noService")) assertEquals(why, "No live times" to back, said(page("unknown", why = why)).first)
+        assertEquals("Not running yet" to back, said(page("ended", why = "notYet")).first)
+        for (q in listOf("live", "stale")) assertEquals("a bus is still due at the stop", null to false, said(page(q)))
+        val runs = Line.parse(JSONObject("""{"svc": "D1", "stops": [], "buses": [], "running": true, "quality": null, "out": null}"""))
+        assertEquals(null to true, said(runs))
+        try {
+            TestStrings.install("values-zh")
+            assertEquals("暂无实时时间" to "明天 07:15 恢复", said(page("unknown")).first)
+        } finally {
+            TestStrings.install()
+        }
+    }
+
+    @Test
     fun aStoppedServiceSaysWhenItsBackInSingaporeDays() {
         TestStrings.install()
         val now = at("2026-10-07T13:30:00Z")

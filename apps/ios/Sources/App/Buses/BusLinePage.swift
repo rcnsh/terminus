@@ -71,7 +71,7 @@ struct BusLinePage: View {
     }
 
     @ViewBuilder private func content(_ line: Line?, _ color: String?, _ now: Date) -> some View {
-        if let line, let st = Stopped.of(running: line.running, why: line.stopped, resumesAt: line.resumesAt, now: now) {
+        if let st = line?.whyStopped(now: now) {
             let (why, back) = st.lines
             VStack(alignment: .leading, spacing: 2) {
                 Text(why).font(.headline)

@@ -1241,8 +1241,8 @@ function Summary({ stop, board, svc }) {
     return html`<span class="sum-bus">${svc && html`<${Chip} svc=${svc} cls="bt-chip" />`}<span class="sum-to">${words}</span></span>`;
   }
   const when =
-    r.running === false && r.quality !== 'unknown'
-      ? stoppedWords(r.stopped, r.resumesAt)[0]
+    r.running === false
+      ? stoppedWords(r)[0]
       : r.etaS == null
         ? r.quality === 'unknown'
           ? t('No live times')

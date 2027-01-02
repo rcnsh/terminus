@@ -105,8 +105,14 @@ export function Chip({ svc, color, paid, cls = '' }) {
 
 const WEEKDAYS = () => [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 
-export function stoppedWords(stopped, resumesAt, now = serverNow()) {
-  const first = stopped === 'notYet' ? t('Not running yet') : stopped === 'noService' ? t('No service today') : t('Stopped for today');
+const whyStopped = (r) => {
+  if (r.quality === 'unknown') return t('No live times');
+  return r.stopped === 'notYet' ? t('Not running yet') : r.stopped === 'noService' ? t('No service today') : t('Stopped for today');
+};
+
+export function stoppedWords(r, now = serverNow()) {
+  const { resumesAt } = r;
+  const first = whyStopped(r);
   if (!resumesAt) return [first, null];
   const at = Date.parse(resumesAt);
   const time = clock(resumesAt);

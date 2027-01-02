@@ -135,3 +135,91 @@ test('when the feed fails for one stop of a list, no stop calls a service finish
   assert.deepEqual([...said(of('PGP'), 'D2'), of('PGP').starts.note], [...IN_DOUBT, NOTE]);
   assert.deepEqual([...said(of('UTOWN'), 'D1'), of('UTOWN').starts.note], [...IN_DOUBT, undefined]);
 });
+
+const LINE = '/api/line?svc=D1';
+const BUSES = 'active-bus';
+const NONE_OUT = { out: 0, outText: 'None out' };
+const MORNING = '2026-10-07T23:15:00.000Z';
+const ofLine = ({ running, stopped, resumesAt, quality }) => [running, stopped, resumesAt, quality];
+const LINE_ENDED = [false, 'ended', MORNING, 'ended'];
+const LINE_IN_DOUBT = [false, 'ended', MORNING, 'unknown'];
+
+for (const [what, feedAt, first] of [
+  ['the live buses hang', hanging],
+  ['the live buses answer 404', refusing(BUSES, 404)],
+  ['the live buses answer 503', refusing(BUSES, 503)],
+  ['the live buses answer 429', refusing(BUSES, 429)],
+  ['NUS is out of reach', down],
+  ['another service has paused the live buses', unaskedUntil(62), ({ here }) => here(1, '/api/buses?svc=K', refusing(BUSES, 503)())],
+  ['a stop has paused the whole feed', unaskedUntil(62), ({ here }) => here(1, PGP, down())],
+  ['the call failed in another data centre', unaskedUntil(9), ({ there }) => there(4, LINE, down())],
+  ['a retry hangs after a failure', (s) => (s < 20 ? refusing(BUSES, 404)() : hanging())],
+]) {
+  test(`${what} across closing time: the service page says stopped only on buses read after closing`, async (t) => {
+    quickly(t);
+    const world = makeWorld();
+    await world.here(-2, LINE);
+    await first?.(world);
+    for (const s of [2.5, 6, 12, 16, 24, 40, 58, 90, 200]) {
+      const { body } = await world.here(s, LINE, feedAt(s));
+      assert.deepEqual(ofLine(body), LINE_IN_DOUBT, `${s} s after closing`);
+      assert.deepEqual(body.out, s < 3 ? { ...NONE_OUT, stale: false } : null);
+      assert.equal(body.available, true, 'there is an old copy');
+      if (s > 3) assert.equal((await world.here(s, '/api/lines', feedAt(s))).body.lines.D1, null);
+    }
+    assert.deepEqual(ofLine((await world.here(280, LINE)).body), LINE_ENDED, 'the feed is back');
+    for (const s of [282, 290, 320, 400]) {
+      const { body } = await world.here(s, LINE, feedAt(s - 280));
+      assert.deepEqual([...ofLine(body), body.out.outText], [...LINE_ENDED, 'None out'], `${s} s after closing, read since`);
+    }
+  });
+}
+
+test('a service page with no live buses at all is in doubt at every hour its service is closed', async () => {
+  const { here } = makeWorld();
+  const HOUR = 3_600;
+  for (const [s, why] of [
+    [HOUR / 2, 'ended'],
+    [5 * HOUR, 'notYet'],
+  ]) {
+    const { body } = await here(s, LINE, down());
+    assert.deepEqual(ofLine(body), [false, why, MORNING, 'unknown']);
+    assert.deepEqual([body.available, body.out], [false, null]);
+  }
+  assert.deepEqual(ofLine((await here(5 * HOUR + 90, LINE)).body), [false, 'notYet', MORNING, 'ended']);
+  const sunday = await here(86_400 * 4 - 11 * HOUR, '/api/line?svc=P', down());
+  assert.deepEqual([sunday.body.stopped, sunday.body.quality], ['noService', 'unknown']);
+});
+
+test('a healthy service page: in doubt until its buses are read after closing, with no more calls than before', async () => {
+  const { here } = makeWorld();
+  await here(-2, LINE);
+  const { body, calls } = await here(2, LINE);
+  assert.deepEqual([ofLine(body), calls.shuttle], [LINE_IN_DOUBT, 0]);
+  const since = await here(3, LINE);
+  assert.deepEqual([ofLine(since.body), since.calls.shuttle], [LINE_ENDED, 1]);
+  assert.equal((await here(-36_000, LINE)).body.quality, null, 'nothing to say while it runs');
+});
+
+test('the stop on a service page goes by its own times, and a bus still due there keeps the service from having stopped', async () => {
+  const AT_YIH = `${LINE}&stop=YIH`;
+  const { here } = makeWorld();
+  await here(-2, AT_YIH);
+  const half = (await here(20, AT_YIH, refusing(BUSES, 503)())).body;
+  assert.deepEqual([half.quality, half.stop.row.quality], ['unknown', 'ended'], 'its times were read since, the buses were not');
+  const other = makeWorld();
+  await other.here(-2, AT_YIH);
+  const turned = (await other.here(20, AT_YIH, refusing('shuttle-service', 503)())).body;
+  assert.deepEqual([turned.quality, turned.stop.row.quality], ['ended', 'unknown']);
+
+  const late = makeFetch({ byStop: { YIH: [{ name: 'D1', arrivalTime: '4', nextArrivalTime: '-', arrivalTime_veh_plate: 'PD1' }] } });
+  const last = (await makeWorld().here(60, AT_YIH, late)).body;
+  assert.deepEqual([last.running, last.stopped, last.quality], [false, 'ended', 'live']);
+  assert.deepEqual([last.stop.row.running, last.stop.row.etaS], [true, 240]);
+});
+
+test('before opening, a first bus from the timetable does not make a closed service live', async () => {
+  const early = makeFetch({ byStop: { YIH: [{ name: 'D1', arrivalTime: '25', nextArrivalTime: '-', arrivalTime_veh_plate: 'PD1' }] } });
+  const { body } = await makeWorld().here(8 * 3_600, `${LINE}&stop=YIH`, early);
+  assert.deepEqual([body.stopped, body.stop.row.quality, body.quality], ['notYet', 'scheduled', 'ended']);
+});

@@ -287,7 +287,7 @@ enum BusWords {
     }
 
     static func running(_ line: Line) -> String {
-        if !line.available { return L("Live buses aren't available right now.") }
+        if !line.placesBuses { return L("Live buses aren't available right now.") }
         switch line.buses.count {
         case 0: return L("No buses running")
         case 1: return L("1 bus running")

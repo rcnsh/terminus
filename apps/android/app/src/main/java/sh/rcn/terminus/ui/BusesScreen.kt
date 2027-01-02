@@ -156,7 +156,6 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.ServiceRoute
 import sh.rcn.terminus.Spoken
-import sh.rcn.terminus.Stopped
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.busesTabIndex
 import sh.rcn.terminus.hour12
@@ -1587,7 +1586,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                                         val n = line.buses.size
                                         Text(
                                             when {
-                                                !line.available -> stringResource(R.string.map_buses_unavailable)
+                                                !line.placesBuses -> stringResource(R.string.map_buses_unavailable)
                                                 n == 0 -> stringResource(R.string.buses_none_running)
                                                 n == 1 -> stringResource(R.string.buses_one_running)
                                                 else -> stringResource(R.string.buses_n_running, n)
@@ -1608,21 +1607,19 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                     }
                 }
                 Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    line
-                        ?.let { Stopped.of(it.running, it.stopped, it.resumesAtMs, now) }
-                        ?.let { st ->
-                            val (why, back) = st.lines(h12)
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .padding(top = 14.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(c.secondaryContainer)
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                            ) {
-                                Text(why, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                back?.let { Text(it, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
-                            }
+                    line?.whyStopped(now)?.let { st ->
+                        val (why, back) = st.lines(h12)
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .padding(top = 14.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.secondaryContainer)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(why, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            back?.let { Text(it, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
                         }
+                    }
                     val routeColors = remember(state.campus) { state.campus?.routes?.mapValues { it.value.color }.orEmpty() }
                     val known =
                         remember(state.campus, route.svc, route.from) { state.campus?.let { Line.fromCampus(it, route.svc, route.from) } }

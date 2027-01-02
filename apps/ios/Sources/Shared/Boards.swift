@@ -232,13 +232,14 @@ struct Line: Decodable, Sendable {
     let running: Bool
     let stopped: String?
     let resumesAt: String?
+    let quality: String?
     let out: LineCount?
     var got: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case svc, color, endsAt, stops, buses
         case here = "stop"
-        case available, asOf, running, stopped, resumesAt, out
+        case available, asOf, running, stopped, resumesAt, quality, out
     }
 
     init(from d: Decoder) throws {
@@ -259,7 +260,16 @@ struct Line: Decodable, Sendable {
         running = c.bool(.running) ?? true
         stopped = c.string(.stopped)
         resumesAt = c.string(.resumesAt)
+        quality = c.string(.quality)
         out = (try? c.decodeIfPresent(LineCount.self, forKey: .out)).flatMap { $0 }
+    }
+
+    private var isDueHere: Bool { quality == "live" || quality == "stale" }
+
+    var placesBuses: Bool { available && !isDueHere && (quality != "unknown" || out != nil) }
+
+    func whyStopped(now: Date) -> Stopped? {
+        Stopped.of(running: running || isDueHere, why: stopped, resumesAt: resumesAt, now: now, quality: quality)
     }
 
     func aged(_ now: Date) -> Line {
@@ -310,7 +320,7 @@ struct Stopped: Equatable {
     let why: String
     let back: Back?
 
-    static func of(running: Bool, why: String?, resumesAt: String?, now: Date) -> Stopped? {
+    static func of(running: Bool, why: String?, resumesAt: String?, now: Date, quality: String? = nil) -> Stopped? {
         guard !running else { return nil }
         let cal = Calendar.campus
         let back = resumesAt.flatMap(parseISODate).flatMap { at -> Back? in
@@ -318,7 +328,7 @@ struct Stopped: Equatable {
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0
             return Back(at: at, today: days <= 0, tomorrow: days == 1)
         }
-        return Stopped(why: why ?? "ended", back: back)
+        return Stopped(why: quality == "unknown" ? "unknown" : why ?? "ended", back: back)
     }
 
     var lines: (String, String?) {
@@ -326,6 +336,7 @@ struct Stopped: Equatable {
             switch why {
             case "notYet": L("Not running yet")
             case "noService": L("No service today")
+            case "unknown": L("No live times")
             default: L("Stopped for today")
             }
         guard let b = back else { return (first, nil) }

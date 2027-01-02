@@ -899,8 +899,7 @@ const Plate = ({ b }) => html`${b.plate && html`<span class="bt-plate">${b.plate
 
 function YourTime({ r }) {
   if (!r) return null;
-  if (r.running === false)
-    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(r.stopped, r.resumesAt, tick.get())[0]}</span></span>`;
+  if (r.running === false) return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(r, tick.get())[0]}</span></span>`;
   return html`
     <span class="bt-yours">
       <${Big} r=${r} />
@@ -986,8 +985,10 @@ function LinePage({ svc, stop }) {
   const stops = data?.stops ?? campusLine(svc, r);
 
   const n = new Set(stops.map((s) => s.code)).size;
-  const stopped = data?.running === false;
-  const buses = data?.available && !stopped ? data.buses : [];
+  const isDueHere = data?.quality === 'live' || data?.quality === 'stale';
+  const stopped = data?.running === false && !isDueHere;
+  const isPlaced = data?.available && !isDueHere;
+  const buses = isPlaced && !stopped ? data.buses : [];
   const running =
     buses.length === 0 ? t('No buses running') : buses.length === 1 ? t('1 bus running') : t('{0} buses running', buses.length);
   const ends = data?.endsAt && Date.parse(data.endsAt) > now ? t('Runs until {0}', clock(data.endsAt)) : null;
@@ -998,12 +999,12 @@ function LinePage({ svc, stop }) {
       !data
         ? html`<p class="bt-summary" aria-hidden="true"><${Bar} w="40%" /></p>`
         : stopped
-          ? html`<p class="bt-stopped-note">${stoppedWords(data.stopped, data.resumesAt, now)
+          ? html`<p class="bt-stopped-note">${stoppedWords(data, now)
               .filter(Boolean)
               .map((w, i) => html`<span key=${i}>${w}</span>`)}</p>`
-          : html`<p class="bt-summary">${[data.available ? running : null, ends].filter(Boolean).join(' · ')}</p>`
+          : html`<p class="bt-summary">${[isPlaced ? running : null, ends].filter(Boolean).join(' · ')}</p>`
     }
-    ${data && !data.available && !stopped && html`<p class="bt-note">${t('Bus positions are unavailable right now.')}</p>`}
+    ${data && !isPlaced && !stopped && html`<p class="bt-note">${t('Bus positions are unavailable right now.')}</p>`}
     <div class="bt-line-label">
       <span class="eyebrow">${t('{0} stops', n)}</span>
       <span class="bt-status">${data ? html`<${Status} asOf=${mine.asOf} error=${mine.error} />` : html`<span aria-hidden="true"><${Bar} w="6rem" /></span>`}</span>

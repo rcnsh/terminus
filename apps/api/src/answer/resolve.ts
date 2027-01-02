@@ -506,7 +506,7 @@ export function boardAsOf(sas: (StopArrivals | undefined)[], nowMs: number): num
   return times.length ? Math.min(nowMs, ...times) : nowMs;
 }
 
-function isReadSinceClosing(graph: Graph, svc: string, fetchedAt: number, nowMs: number): boolean {
+export function isReadSinceClosing(graph: Graph, svc: string, fetchedAt: number, nowMs: number): boolean {
   const closed = serviceClosedAt(graph, svc, nowMs);
   return closed === null || fetchedAt >= closed;
 }

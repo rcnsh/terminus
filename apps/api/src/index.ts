@@ -1,9 +1,9 @@
-import type { Env } from './types.ts';
-import { sgt } from './config.ts';
+import type { Env, Quality } from './types.ts';
+import { isMeasured, sgt } from './config.ts';
 import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './feeds/auth.ts';
 import { candidates, lookUp, parseVersion, versionString } from './feeds/appversion.ts';
-import { fmsConfigured, getBuses } from './feeds/fms.ts';
-import { boardAsOf, boardAt, displayName, indexGraph, markNext } from './answer/resolve.ts';
+import { type ActiveBuses, fmsConfigured, getBuses } from './feeds/fms.ts';
+import { type BoardRow, boardAsOf, boardAt, displayName, indexGraph, isReadSinceClosing, markNext } from './answer/resolve.ts';
 import { startsOf } from './answer/starts.ts';
 import { serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
 import { campusReply, ROUTE_COLORS } from './map/campus.ts';
@@ -118,8 +118,14 @@ async function handleBuses(url: URL, env: Env, ctx: ExecutionContext, nowMs: num
   );
 }
 
-function lineOut(out: number, stale: boolean): { out: number; outText: string; stale: boolean } {
-  return { out, outText: out ? m().busesOut(out) : m().noneOut, stale };
+function lineOut(svc: string, out: number, live: ActiveBuses, nowMs: number): { out: number; outText: string; stale: boolean } | null {
+  if (!out && live.stale && !isReadSinceClosing(GRAPH, svc, live.fetchedAt, nowMs)) return null;
+  return { out, outText: out ? m().busesOut(out) : m().noneOut, stale: Boolean(live.stale) };
+}
+
+function stoppedQuality(svc: string, live: ActiveBuses | null, row: BoardRow | null, nowMs: number): Quality {
+  if (row?.running && isMeasured(row.quality)) return row.quality;
+  return live && isReadSinceClosing(GRAPH, svc, live.fetchedAt, nowMs) ? 'ended' : 'unknown';
 }
 
 async function handleLines(env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
@@ -128,7 +134,7 @@ async function handleLines(env: Env, ctx: ExecutionContext, nowMs: number): Prom
     svcs.map(async (svc) => {
       const live = await getBuses(env, ctx, svc, nowMs).catch(() => null);
       if (!live) return [svc, null] as const;
-      return [svc, lineOut((await trackedBuses(GRAPH, svc, live, ctx)).length, Boolean(live.stale))] as const;
+      return [svc, lineOut(svc, (await trackedBuses(GRAPH, svc, live, ctx)).length, live, nowMs)] as const;
     }),
   );
   return json({ lines: Object.fromEntries(got), asOf: new Date(nowMs).toISOString() }, 200, { 'cache-control': 'private, max-age=30' });
@@ -151,6 +157,7 @@ async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
   const ends = serviceEndsAt(GRAPH, svc, nowMs);
   const stopped = placed.length ? null : stoppedReason(GRAPH, svc, nowMs);
   const resumes = stopped ? serviceResumesAt(GRAPH, svc, nowMs) : null;
+  const row = boardAt(GRAPH, idx, code, sa, nowMs, { stopped: true }).find((r) => r.svc === svc) ?? null;
   return json(
     {
       svc,
@@ -159,12 +166,11 @@ async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
       running: stopped === null,
       stopped,
       resumesAt: resumes === null ? null : new Date(resumes).toISOString(),
+      quality: stopped ? stoppedQuality(svc, live, row, nowMs) : null,
       stops: lineStops(idx, svc),
       buses: busesOnLine(route.seq, route.loop, placed),
-      out: live ? lineOut(placed.length, Boolean(live.stale)) : null,
-      ...(code
-        ? { stop: { code, index, row: boardAt(GRAPH, idx, code, sa, nowMs, { stopped: true }).find((r) => r.svc === svc) ?? null } }
-        : {}),
+      out: live ? lineOut(svc, placed.length, live, nowMs) : null,
+      ...(code ? { stop: { code, index, row } } : {}),
       available: Boolean(live),
       asOf: new Date(Math.min(live?.stale ? live.fetchedAt : nowMs, code ? boardAsOf([sa], nowMs) : nowMs)).toISOString(),
     },

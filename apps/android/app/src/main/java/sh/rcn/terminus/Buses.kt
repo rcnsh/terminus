@@ -72,9 +72,18 @@ data class Line(
     val running: Boolean = true,
     val stopped: String? = null,
     val resumesAtMs: Long? = null,
+    val quality: String? = null,
     val gotMs: Long? = null,
     val out: LineOut? = null,
 ) {
+    private val isDueHere: Boolean
+        get() = quality == "live" || quality == "stale"
+
+    val placesBuses: Boolean
+        get() = available && !isDueHere && (quality != "unknown" || out != null)
+
+    fun whyStopped(nowMs: Long): Stopped? = Stopped.of(running || isDueHere, stopped, resumesAtMs, nowMs, quality)
+
     fun aged(nowMs: Long): Line =
         if (gotMs == null || here?.row == null) this else copy(here = here.copy(row = BusTimes.aged(here.row, gotMs, nowMs)))
 
@@ -138,6 +147,7 @@ data class Line(
                 running = o.optBoolean("running", true),
                 stopped = o.optStringOrNull("stopped")?.takeIf { it in STOPPED },
                 resumesAtMs = o.optStringOrNull("resumesAt")?.let(::parseInstant),
+                quality = o.optStringOrNull("quality"),
                 out = LineOut.of(o.optJSONObject("out")),
             )
         }
@@ -213,6 +223,7 @@ data class Stopped(val why: String, val back: Back?) {
                 when (why) {
                     "notYet" -> R.string.buses_not_yet
                     "noService" -> R.string.buses_no_service
+                    "unknown" -> R.string.buses_no_live_times
                     else -> R.string.buses_stopped_today
                 }
             )
@@ -230,7 +241,7 @@ data class Stopped(val why: String, val back: Back?) {
     companion object {
         private val SG = ZoneId.of("Asia/Singapore")
 
-        fun of(running: Boolean, why: String?, resumesAtMs: Long?, nowMs: Long): Stopped? {
+        fun of(running: Boolean, why: String?, resumesAtMs: Long?, nowMs: Long, quality: String? = null): Stopped? {
             if (running) return null
             val back =
                 resumesAtMs
@@ -244,7 +255,7 @@ data class Stopped(val why: String, val back: Back?) {
                             )
                         Back(then.hour * 60 + then.minute, today = days <= 0L, tomorrow = days == 1L, weekday = then.dayOfWeek.value % 7)
                     }
-            return Stopped(why ?: "ended", back)
+            return Stopped(if (quality == "unknown") quality else why ?: "ended", back)
         }
     }
 }

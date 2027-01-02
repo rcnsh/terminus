@@ -274,6 +274,36 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(outs.listed([:], asOf: .distantPast).shown, [:])
     }
 
+    func testAServicePageSaysStoppedOnlyWhenLiveDataDoes() throws {
+        let now = try XCTUnwrap(parseISODate("2026-10-07T15:05:00Z"))
+        let none = #"{"out": 0, "outText": "None out", "stale": false}"#
+        func page(_ quality: String?, out: String? = nil, why: String = "ended", available: Bool = true) throws -> Line {
+            let said = quality.map { #""quality": "\#($0)","# } ?? ""
+            let json = """
+                {"svc": "D1", "stops": [], "buses": [], "running": false, "stopped": "\(why)", "resumesAt": "2026-10-07T23:15:00.000Z",
+                \(said) "out": \(out ?? none), "available": \(available)}
+                """
+            return try JSONDecoder().decode(Line.self, from: Data(json.utf8))
+        }
+        let back = L("Back tomorrow at %@", campusTime(try XCTUnwrap(parseISODate("2026-10-07T23:15:00Z"))))
+        let unplaced = L("Live buses aren't available right now.")
+        func check(_ line: Line, _ first: String?, _ heading: String, _ why: String = "", at line_: UInt = #line) {
+            let said = line.whyStopped(now: now)?.lines
+            XCTAssertEqual(said?.0, first, why, line: line_)
+            XCTAssertEqual(said?.1, first == nil ? nil : back, why, line: line_)
+            XCTAssertEqual(BusWords.running(line), heading, why, line: line_)
+        }
+        check(try page("ended"), "Stopped for today", "No buses running")
+        check(try page(nil), "Stopped for today", "No buses running", "an older server")
+        check(try page("unknown"), "No live times", "No buses running", "read just before it closed")
+        check(try page("unknown", out: "null"), "No live times", unplaced, "an old copy")
+        check(try page("unknown", out: "null", available: false), "No live times", unplaced, "nothing at all")
+        check(try page("unknown", why: "notYet"), "No live times", "No buses running")
+        check(try page("unknown", why: "noService"), "No live times", "No buses running")
+        check(try page("ended", why: "notYet"), "Not running yet", "No buses running")
+        for q in ["live", "stale"] { check(try page(q), nil, unplaced, "a bus is still due at the stop") }
+    }
+
     func testTheLiveDotIsOnlyForAFreshCountOfBusesOut() {
         XCTAssertTrue(BusLines.showsDot(LineCount(out: 3, outText: "3 out")))
         XCTAssertFalse(BusLines.showsDot(LineCount(out: 3, outText: "3 out", stale: true)))
