@@ -98,7 +98,8 @@ data class Line(
         if (!closed && !isDueHere) return line.copy(stopped = BusTimes.whyStopped(stopped, resumesAtMs, gotMs, nowMs))
         if (row?.etaS != null && (row.quality == "live" || row.quality == "stale")) return line.copy(running = false, quality = row.quality)
         val why = BusTimes.whyStopped(stopped ?: "ended", resumesAtMs, gotMs, nowMs)
-        return line.copy(running = false, stopped = why, quality = "unknown", out = null)
+        val none = if (row?.running == true) row.copy(etaS = null, eta = null, quality = "unknown", later = emptyList(), laterText = null) else row
+        return line.copy(here = here?.copy(row = none), running = false, stopped = why, quality = "unknown", out = null)
     }
 
     fun items(): List<LineItem> {
@@ -188,7 +189,7 @@ object BusTimes {
 
     fun whyStopped(why: String?, resumesAtMs: Long?, gotMs: Long, nowMs: Long): String? {
         val today = campusDay(nowMs)
-        if (why == null || campusDay(gotMs) == today) return why
+        if (why == null || campusDay(gotMs) >= today) return why
         return if (resumesAtMs != null && campusDay(resumesAtMs) == today) "notYet" else "noService"
     }
 

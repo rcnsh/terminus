@@ -564,6 +564,28 @@ final class BusesTests: XCTestCase {
             [20, 40].map { BusTimes.aged(none, got: got, now: got.addingTimeInterval($0)).quality }, ["scheduled", "unknown"])
     }
 
+    func testAsAServiceClosesThePageAndYourStopSayTheSame() throws {
+        Lang.pref = "en"
+        let got = try XCTUnwrap(parseISODate("2026-10-07T15:00:00Z"))
+        let now = got.addingTimeInterval(12)
+        for etaS in ["null", "400"] {
+            let row = #"{"svc":"D1","etaS":\#(etaS),"eta":"~7 min","quality":"scheduled","running":true}"#
+            let json = #"{"svc":"D1","stops":[{"code":"YIH","name":"YIH"}],"stop":{"code":"YIH","index":0,"row":\#(row)},"#
+            let hours = #""out":{"out":0,"outText":"None out"},"running":true,"endsAt":"2026-10-07T15:00:10.000Z","buses":[]}"#
+            var line = try JSONDecoder().decode(Line.self, from: Data((json + hours).utf8))
+            line.got = got
+            let closed = line.aged(now)
+            XCTAssertEqual(closed.whyStopped(now: now)?.lines.0, "No live times")
+            XCTAssertEqual(closed.here?.row.map(NearbyCells.noTime), "No live times")
+            XCTAssertNil(closed.here?.row?.etaS)
+        }
+        let midnight = try XCTUnwrap(parseISODate("2026-10-07T16:00:00Z"))
+        let why = BusTimes.whyStopped(
+            "notYet", resumes: parseISODate("2026-10-07T23:15:00Z"), got: midnight.addingTimeInterval(0.5),
+            now: midnight.addingTimeInterval(-0.5))
+        XCTAssertEqual(why, "notYet", "a reply newer than the page's clock")
+    }
+
     func testAServicePageLeftOpenOfflineNeverSaysMoreThanItKnows() throws {
         Lang.pref = "en"
         let got = try XCTUnwrap(parseISODate("2026-10-07T15:05:00Z"))

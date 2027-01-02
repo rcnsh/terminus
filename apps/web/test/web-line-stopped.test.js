@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, drawn, fakePlace, openApp, setNow } from './_app.mjs';
 import { CAMPUS } from './_campus.mjs';
-import { useLang } from './_web.mjs';
+import { useLang, web } from './_web.mjs';
+
+const B = await web('app/buses.js');
 
 const NIGHT = Date.parse('2026-10-07T23:05:00+08:00');
 const MORNING = '2026-10-07T23:15:00.000Z';
@@ -189,6 +191,25 @@ test('a page kept open past midnight says what is true on the new day', async ()
   assert.deepEqual((await offlineAt(Date.parse('2026-10-08T00:05:00+08:00'))).note, ['No service today', 'Back Saturday at 07:15']);
   await page(line(IN_DOUBT));
   assert.deepEqual((await offlineAt(Date.parse('2026-10-08T00:05:00+08:00'))).note, ['No live times', 'Starts at 07:15']);
+});
+
+test('a reply just after midnight, before the page’s clock has moved on, still says the service starts today', () => {
+  const midnight = Date.parse('2026-10-08T00:00:00+08:00');
+  const said = B.agedLine(line({ stopped: 'notYet' }), midnight + 2_000, midnight - 2_000);
+  assert.equal(said.stopped, 'notYet');
+  assert.equal(B.aged(row('ended', { stopped: 'notYet' }), midnight + 2_000, midnight - 2_000).stopped, 'notYet');
+});
+
+test('as a service closes, the page and your stop say the same, whether the stop had a guess or no time', async () => {
+  for (const at of [{}, { etaS: 400, eta: '~7 min' }]) {
+    const stop = { code: 'YIH', index: 1, row: row('scheduled', { running: true, stopped: undefined, ...at }) };
+    await page(line({ ...RUNNING, stop }), 'en', CLOSING);
+    const closed = await offlineAt(CLOSING + 65_000);
+    assert.deepEqual([closed.note, closed.stop], [['No live times'], 'No live times']);
+    await page(line({ ...RUNNING, stop, endsAt: new Date(CLOSING + 10_000).toISOString() }), 'en', CLOSING);
+    const fresh = await offlineAt(CLOSING + 12_000);
+    assert.deepEqual([fresh.note, fresh.stop], [['No live times'], 'No live times'], 'the reply is 12 s old');
+  }
 });
 
 test('a page kept open past the first start no longer says the service has stopped', async () => {

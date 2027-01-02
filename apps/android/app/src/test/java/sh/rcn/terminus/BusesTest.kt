@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.ui.NEARBY_OLD_MS
+import sh.rcn.terminus.ui.NearbyText
 import sh.rcn.terminus.ui.roadWords
 
 class BusesTest {
@@ -194,6 +195,17 @@ class BusesTest {
         assertEquals(1, out.aged(got + 300_000).buses.size)
         assertEquals("five minutes on, it could be anywhere", 0, out.aged(got + 301_000).buses.size)
         assertEquals(listOf("No live times" to null, false, true, null), out.said(301))
+
+        val soon = empty.copy(endsAtMs = got + 10_000)
+        for (row in listOf(soon.here!!.row!!, last.copy(etaS = 400, eta = "~7 min", quality = "scheduled"))) {
+            val closing = soon.copy(here = LineHere("YIH", 0, row)).aged(got + 12_000)
+            assertEquals("No live times", closing.whyStopped(got + 12_000)?.lines(false)?.first)
+            assertEquals("the stop says what the page does", "No live times", closing.here?.row?.let(NearbyText::noTime))
+            assertNull(closing.here?.row?.etaS)
+        }
+        val midnight = at("2026-10-07T16:00:00Z")
+        val why = BusTimes.whyStopped("notYet", at("2026-10-07T23:15:00Z"), gotMs = midnight + 500, nowMs = midnight - 500)
+        assertEquals("a reply newer than the page's clock", "notYet", why)
     }
 
     @Test

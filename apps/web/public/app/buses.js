@@ -904,8 +904,7 @@ const Plate = ({ b }) => html`${b.plate && html`<span class="bt-plate">${b.plate
 
 function YourTime({ r, stopped }) {
   if (!r || (r.running === false && !stopped)) return null;
-  if (r.running === false)
-    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped, tick.get())[0]}</span></span>`;
+  if (stopped) return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped, tick.get())[0]}</span></span>`;
   return html`
     <span class="bt-yours">
       <${Big} r=${r} />

@@ -307,6 +307,13 @@ struct Line: Decodable, Sendable {
         l.stopped = BusTimes.whyStopped(stopped ?? "ended", resumes: resumes, got: got, now: now)
         l.quality = "unknown"
         l.out = nil
+        if row?.running == true {
+            l.here?.row?.etaS = nil
+            l.here?.row?.eta = nil
+            l.here?.row?.quality = "unknown"
+            l.here?.row?.later = []
+            l.here?.row?.laterText = nil
+        }
         return l
     }
 }
@@ -318,7 +325,7 @@ enum BusTimes {
 
     static func whyStopped(_ why: String?, resumes: Date?, got: Date, now: Date) -> String? {
         let cal = Calendar.campus
-        guard why != nil, !cal.isDate(got, inSameDayAs: now) else { return why }
+        guard why != nil, got < cal.startOfDay(for: now) else { return why }
         return resumes.map { cal.isDate($0, inSameDayAs: now) } == true ? "notYet" : "noService"
     }
 
