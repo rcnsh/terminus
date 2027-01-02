@@ -2,12 +2,12 @@ import type { ChooseStop } from '../answer/card.ts';
 import { shortStop } from '../answer/format.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { landmark } from '../answer/landmarks.ts';
-import { hour12 } from '../answer/next.ts';
+import { askOf, hour12 } from '../answer/next.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { listOf, m } from '../i18n.ts';
 import { type LessonWeeks, termName } from '../timetable/calendar.ts';
 import type { ListOnlyKind } from '../timetable/nusmods.ts';
-import { type Profile, chooseStopFor, profileReply } from '../timetable/profile.ts';
+import { type Profile, chooseStopFor, isTerm, profileReply } from '../timetable/profile.ts';
 import { type Row, importedRows, listed, needsStop, rowTime } from './importing.ts';
 
 export interface SavedClass {
@@ -41,13 +41,15 @@ const stopName = (code: string) => shortStop(landmark(code)?.name ?? indexGraph(
 
 function tripsText(rows: Row[]): string {
   const places = new Map<string, number>();
+  const firstOf = new Map<string, string>();
   for (const row of rows) {
     const place = m().classAtStop(row.module, stopName(row.to!));
     places.set(place, (places.get(place) ?? 0) + 1);
+    if (!firstOf.has(row.module)) firstOf.set(row.module, place);
   }
-  const shown = [...places].slice(0, TRIPS_NAMED);
-  const left = rows.length - shown.reduce((n, [, count]) => n + count, 0);
-  const text = shown.map(([place]) => place).join(' · ');
+  const shown = [...new Set([...firstOf.values(), ...places.keys()])].slice(0, TRIPS_NAMED);
+  const left = rows.length - shown.reduce((n, place) => n + places.get(place)!, 0);
+  const text = shown.join(' · ');
   return left ? m().andMore(text, left) : text;
 }
 
@@ -68,7 +70,8 @@ export function weeksText(weeks: LessonWeeks | undefined): string | null {
   }
   if ('anyOf' in weeks) return weeks.anyOf.includes(null) ? null : m().someWeeks;
   if (weeks.weeks || (weeks.weekInterval ?? 1) > 1) return m().someWeeks;
-  return m().weekDates(...dateAndMonth(weeks.start), ...dateAndMonth(weeks.end));
+  const start = dateAndMonth(weeks.start);
+  return weeks.start === weeks.end ? m().weekDate(...start) : m().weekDates(...start, ...dateAndMonth(weeks.end));
 }
 
 export function savedClasses(profile: Profile, clientH12: boolean): SavedClasses | null {
@@ -112,10 +115,19 @@ export function savedClasses(profile: Profile, clientH12: boolean): SavedClasses
     (of) => listed(of.map((row) => row.module)),
     (row) => row.skipped,
   );
-  return { title: m().savedClasses(rows.length, profile.term && termName(profile.term)), groups };
+  return { title: m().savedClasses(rows.length, isTerm(profile.term) ? termName(profile.term) : null), groups };
 }
 
-export const profileBody = (profile: Profile, clientH12: boolean) => ({
-  ...profileReply(profile),
-  lessons: savedClasses(profile, clientH12),
-});
+function readableClasses(profile: Profile, clientH12: boolean): SavedClasses | null {
+  try {
+    return savedClasses(profile, clientH12);
+  } catch (err) {
+    console.error('class summary failed', err instanceof Error ? err.message : typeof err);
+    return null;
+  }
+}
+
+export const wantsClasses = (url: URL) => url.searchParams.get('lessons') === '1';
+
+export const profileBody = (profile: Profile, url: URL) =>
+  wantsClasses(url) ? { ...profileReply(profile), lessons: readableClasses(profile, askOf(url).h12) } : profileReply(profile);

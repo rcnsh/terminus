@@ -324,6 +324,7 @@ const en = {
   classAtStop: ((module: string, stop: string) => `${module} at ${stop}`) as Fn<[string, string]>,
   andMore: ((list: string, n: number) => `${list} and ${n} more`) as Fn<[string, number]>,
   weekNumbers: ((weeks: string, many: boolean) => `${many ? 'Weeks' : 'Week'} ${weeks}`) as Fn<[string, boolean]>,
+  weekDate: ((date: number, month: number) => `${date} ${monthNames[month]}`) as Fn<[number, number]>,
   weekDates: ((date: number, month: number, lastDate: number, lastMonth: number) =>
     `${date} ${monthNames[month]}–${lastDate} ${monthNames[lastMonth]}`) as Fn<[number, number, number, number]>,
   someWeeks: 'Some weeks',
@@ -648,6 +649,7 @@ const zh: Msgs = {
   classAtStop: (module, stop) => zs`${module}在${stop}`,
   andMore: (list, n) => zs`${list}，另有 ${n} 节`,
   weekNumbers: (weeks) => `第 ${weeks} 周`,
+  weekDate: (date, month) => `${month + 1} 月 ${date} 日`,
   weekDates: (date, month, lastDate, lastMonth) => `${month + 1} 月 ${date} 日至 ${lastMonth + 1} 月 ${lastDate} 日`,
   someWeeks: '部分周次',
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,

@@ -1062,7 +1062,7 @@ export function components(): Record<string, unknown> {
         readOnly: true,
         description:
           'What the import saved, in words: every class it put in `trips`, `unresolved` and `listOnly`, each in one group, so the groups add up to the number in `title`. Classes added by hand are not in it. Null with nothing imported. ' +
-          'Written for each reply, in its language and clock, from the profile as it now is: choosing a stop moves that class into `campus`. Show it as it comes. Never stored, and ignored when sent back.',
+          'Only with `?lessons=1`, and written for each such reply, in its language and clock, from the profile as it now is: choosing a stop moves that class into `campus`. Show it as it comes. Never stored, and ignored when sent back.',
         required: ['title', 'groups'],
         properties: {
           title: { type: 'string' },

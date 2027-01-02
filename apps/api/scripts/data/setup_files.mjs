@@ -5,13 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { GRAPH } from '../../src/answer/graph.ts';
 import { withLang } from '../../src/i18n.ts';
 import { campusReply } from '../../src/map/campus.ts';
-import { profileBody } from '../../src/accounts/saved-classes.ts';
-import { DEFAULT_PROFILE } from '../../src/timetable/profile.ts';
+import { DEFAULT_PROFILE, profileReply } from '../../src/timetable/profile.ts';
 
 export const SETUP_DIR = new URL('../../../../fixtures/setup/', import.meta.url);
 
 export async function setupFiles(graph = GRAPH) {
-  const files = { 'profile.json': JSON.stringify(profileBody(DEFAULT_PROFILE, false)) };
+  const files = { 'profile.json': JSON.stringify(profileReply(DEFAULT_PROFILE)) };
   for (const lang of ['en', 'zh']) {
     const { body, etag } = await withLang(lang, () => campusReply(graph));
     files[`campus-${lang}.json`] = body;

@@ -1008,6 +1008,21 @@ test('an online class that goes on another device after the preview stops the im
   assert.deepEqual([r.status, r.preview.needsConfirmation], [409, false]);
 });
 
+test('the reply to an import has the summary only when asked for, in the rider’s clock, the second time too', async () => {
+  const ALL = 'CS1010S=LAB:1,TUT:1,LEC:1,SEM:1';
+  const w = await world();
+  const { review } = await w.preview(ALL);
+  const body = { share: LINK(ALL), review };
+  const times = ({ profile }) => profile.lessons.groups.flatMap((g) => g.classes.map((c) => c.when));
+  const twelve = ['Thu 11:00\u00a0AM–1:00\u00a0PM', 'Tue 2:00\u00a0PM–4:00\u00a0PM'];
+  const first = await w.call('/api/me/import/apply?lessons=1&h12=1', body);
+  assert.deepEqual([first.alreadyApplied, times(first)], [false, twelve]);
+  const again = await w.call('/api/me/import/apply?lessons=1&h12=1', body);
+  assert.deepEqual([again.alreadyApplied, times(again)], [true, twelve]);
+  assert.deepEqual(times(await w.call('/api/me/import/apply?lessons=1', body)), ['Thu 11:00–13:00', 'Tue 14:00–16:00']);
+  assert.equal('lessons' in (await w.call('/api/me/import/apply?h12=1', body)).profile, false);
+});
+
 test('online and TBA classes are worded in Chinese', async () => {
   const w = await world();
   w.modules.FE5214 = mod([online('Tuesday'), seminar('Friday', 'TBA')]);

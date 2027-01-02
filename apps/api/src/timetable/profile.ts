@@ -145,6 +145,8 @@ type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+export const isTerm = (v: unknown): v is Term =>
+  isObj(v) && typeof v.acadYear === 'string' && /^\d{4}\/\d{4}$/.test(v.acadYear) && isInt(v.semester, 1, 4);
 export const nameOr = (v: unknown, max: number, fallback: string): string =>
   (typeof v === 'string' && oneLine(cutText(v, max))) || fallback;
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && oneLine(v).length > 0;
@@ -338,7 +340,7 @@ export function parseProfile(
 
   if (raw.term !== undefined && raw.term !== null) {
     const t = raw.term;
-    if (!isObj(t) || typeof t.acadYear !== 'string' || !/^\d{4}\/\d{4}$/.test(t.acadYear) || !isInt(t.semester, 1, 4)) {
+    if (!isTerm(t)) {
       return { ok: false, error: 'term must be {acadYear: "2026/2027", semester: 1-4}' };
     }
     p.term = { acadYear: t.acadYear, semester: t.semester };

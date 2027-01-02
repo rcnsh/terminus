@@ -126,7 +126,7 @@ function rowOf(c: SavedClass): Row {
   const slot = { day, arriveByMin, endMin, weeks: JSON.stringify(c.weeks ?? null) };
   if ('kind' in c)
     return { ...slot, venue: '', module: c.module, label: c.module, to: null, chosen: false, skipped: false, listOnly: c.kind };
-  const at = { ...slot, venue: oneLine(c.venue), listOnly: null };
+  const at = { ...slot, venue: oneLine(c.venue ?? ''), listOnly: null };
   return 'to' in c
     ? { ...at, module: c.label.split(' @ ')[0], label: c.label, to: c.to, chosen: c.chosenStop === true, skipped: false }
     : { ...at, module: c.module, label: c.module, to: null, chosen: false, skipped: c.skipped === true };

@@ -11,6 +11,7 @@ import {
   BAD_TOKEN_429,
   langParam,
   h12Param,
+  lessonsParam,
   KEYED_ERRORS,
   DOWNLOADS_OFF,
 } from './parts.ts';
@@ -581,6 +582,7 @@ export function paths(): Record<string, unknown> {
           'straight away. Making or revoking API keys is done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
           'Deleted after 150 days unused.',
         operationId: 'anon',
+        parameters: [lessonsParam],
         requestBody: jsonBody(
           {
             type: 'object',
@@ -601,6 +603,7 @@ export function paths(): Record<string, unknown> {
         description:
           'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. The browser is listed as a device, by a coarse name read from `User-Agent` ("Safari on Mac"). Takes a JSON body only, which may be empty.',
         operationId: 'anonWeb',
+        parameters: [lessonsParam],
         requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
           '201': newAccount({ ok: { type: 'boolean' } }, 'web', { ok: true }),
@@ -1335,7 +1338,7 @@ export function paths(): Record<string, unknown> {
         description:
           'The `ETag` header is the profile’s version (`"0"` before it is first saved). Send it back as `If-Match` on PUT to save only if no other device saved since.',
         operationId: 'getProfile',
-        parameters: [h12Param, langParam],
+        parameters: [lessonsParam, h12Param, langParam],
         responses: {
           '200': {
             ...ok({ $ref: '#/components/schemas/Profile' }),
@@ -1355,6 +1358,7 @@ export function paths(): Record<string, unknown> {
           'The new version comes back as `ETag`. `home.residence` in the reply is the residence kept for the home stops, which is the one sent only when its stops are those.',
         operationId: 'putProfile',
         parameters: [
+          lessonsParam,
           h12Param,
           langParam,
           {
@@ -1443,7 +1447,7 @@ export function paths(): Record<string, unknown> {
           'Asks NUSMods about the link again, where a preview may use an answer up to a day old, and saves the import only if it is exactly what was previewed, onto the same saved timetable. If another device changed the timetable meanwhile, or NUSMods answers differently, nothing is saved and the 409 carries a new `preview` to review. Other settings, such as the language, can change in between. ' +
           'After a lost reply, send the same request again: `alreadyApplied` is then true and nothing is written twice. It is also true when the timetable already matched the preview.',
         operationId: 'meImportApply',
-        parameters: [h12Param, langParam],
+        parameters: [lessonsParam, h12Param, langParam],
         requestBody: jsonBody(
           {
             type: 'object',
