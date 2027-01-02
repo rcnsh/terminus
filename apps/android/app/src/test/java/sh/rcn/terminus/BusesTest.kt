@@ -127,13 +127,24 @@ class BusesTest {
     }
 
     @Test
-    fun nearbyCountsDownOnceTwoRefreshesAreMissed() {
+    fun nearbyCountsDownFromHalfAMinuteAndIsOldAfterTwoMissedRefreshes() {
         val got = 1_000_000L
-        val stop = NearbyStop("YIH", "YIH", 60, true, listOf(BoardRow("D2", 60, "live", eta = "1 min"), BoardRow("K", null, "scheduled")))
+        val next = LaterBus(400, "live")
+        val gone = BoardRow("K", 50, "live", eta = "1 min")
+        val rows =
+            listOf(BoardRow("D2", 80, "live", eta = "1 min"), gone, gone.copy(later = listOf(next)), BoardRow("E", null, "scheduled"))
+        val stop = NearbyStop("YIH", "YIH", 60, true, rows)
         fun at(s: Int) = stop.aged(got, got + s * 1_000, NEARBY_OLD_MS).board.map { it.etaS to it.quality }
-        assertEquals(listOf(60 to "live", null to "scheduled"), at(60))
-        assertEquals(listOf(0 to "stale", null to "unknown"), at(61))
-        assertEquals(listOf(null to "unknown", null to "unknown"), at(121))
+        val none = null to "scheduled"
+        val unknown = null to "unknown"
+        assertEquals(listOf(80 to "live", 50 to "live", 50 to "live", none), at(29))
+        assertEquals(listOf(49 to "live", 19 to "live", 19 to "live", none), at(31))
+        assertEquals("gone while the answer is still good", listOf(21 to "live", none, 341 to "live", none), at(59))
+        assertEquals(listOf(19 to "stale", unknown, 339 to "stale", unknown), at(61))
+        assertEquals(listOf(6 to "stale", unknown, 326 to "stale", unknown), at(74))
+        assertEquals(listOf(4 to "stale", unknown, 324 to "stale", unknown), at(76))
+        assertEquals(listOf(0 to "stale", unknown, 261 to "stale", unknown), at(139))
+        assertEquals(listOf(unknown, unknown, 260 to "stale", unknown), at(140))
     }
 
     @Test

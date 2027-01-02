@@ -1423,6 +1423,12 @@ final class AppModel {
         )
     }
 
+    nonisolated private static let pollS: TimeInterval = 30
+    nonisolated private static let lowPowerPollS: TimeInterval = 60
+    nonisolated private static let roomForTheNextReply: TimeInterval = 15
+
+    nonisolated static func nearbyOldS(lowPower: Bool) -> TimeInterval { lowPower ? lowPowerPollS + roomForTheNextReply : 2 * pollS }
+
     nonisolated static func nextDelay(
         failures: Int, popoverOpen: Bool, resting: Bool, plan: NextAnswer?, now: Date,
         updateRequired: Bool = false, serverWait: TimeInterval? = nil, lowPower: Bool = false
@@ -1434,7 +1440,7 @@ final class AppModel {
         for mark in [plan?.departure?.addingTimeInterval(31), plan?.planChanges, plan?.nextChange].compactMap({ $0 }) where mark > now {
             d = min(d, mark.timeIntervalSince(now))
         }
-        return max(d, lowPower ? 60 : 30, floor)
+        return max(d, lowPower ? lowPowerPollS : pollS, floor)
     }
 
     func stop() { loop?.cancel() }

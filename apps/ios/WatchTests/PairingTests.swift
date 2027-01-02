@@ -544,17 +544,31 @@ private enum PairServer {
         }
     }
 
-    @Test func aNearbyReplyIsNotOldBeforeTheNextOneIsAskedFor() async throws {
+    @Test func aNearbyReplyTurnsOldOnlyWhenTheNextOneDoesNotCome() async throws {
         try await signedInWatch { model in
-            let board = #"[{"svc":"D1","etaS":300,"quality":"live"},{"svc":"D2","etaS":null,"quality":"scheduled","running":true}]"#
+            let board =
+                #"[{"svc":"D1","etaS":80,"quality":"live"},{"svc":"K","etaS":50,"quality":"live"},{"svc":"D2","etaS":null,"quality":"scheduled"}]"#
             PairServer.reply(
                 nearby, #"{"origin":{"kind":"here"},"stops":[{"stop":{"code":"YIH","name":"YIH"},"available":true,"board":\#(board)}]}"#)
             model.choose(.nearby)
             await model.load()
             let (stops, got) = (try #require(model.nearby), try #require(model.nearbyAt))
-            func quality(_ s: TimeInterval) -> [String] { model.counted(stops, got.addingTimeInterval(s))[0].board.map(\.quality) }
-            #expect(quality(59) == ["live", "scheduled"])
-            #expect(quality(61) == ["stale", "unknown"])
+            func at(_ s: TimeInterval) -> [String] {
+                model.counted(stops, got.addingTimeInterval(s))[0].board.map { "\($0.etaS ?? -1) \($0.quality)" }
+            }
+            #expect(model.nextLoad() == 60)
+            #expect(at(29) == ["80 live", "50 live", "-1 scheduled"])
+            #expect(at(31) == ["49 live", "19 live", "-1 scheduled"])
+            #expect(at(59) == ["21 live", "-1 scheduled", "-1 scheduled"], "gone while the answer is still good")
+            #expect(at(61) == ["19 live", "-1 scheduled", "-1 scheduled"], "the next reply is on its way")
+            #expect(at(74) == ["6 live", "-1 scheduled", "-1 scheduled"])
+            PairServer.hold(nearby)
+            let next = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(nearby, .timedOut)
+            await next.value
+            #expect(model.nearbyAt == got && model.error != nil)
+            #expect(at(76) == ["4 stale", "-1 unknown", "-1 unknown"])
         }
     }
 

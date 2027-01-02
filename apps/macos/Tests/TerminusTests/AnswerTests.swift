@@ -814,3 +814,21 @@ extension TokenStoreTests {
     #expect(try ids("rest") == [], "a day that's done has no bus or trip")
     #expect(ReportForm.offered(nil).count == 5, "a server that doesn't say offers them all")
 }
+
+@Test func nearbyCountsDownFromHalfAMinuteAndIsOldOnceTheNextAnswerIsLate() {
+    let later = [BoardRow.Later(etaS: 400, quality: "live", eta: "7 min")]
+    let leaves = BoardRow(svc: "D2", etaS: 80, quality: "live", eta: "1 min")
+    let gone = BoardRow(svc: "D1", etaS: 50, quality: "live", eta: "1 min")
+    let followed = BoardRow(svc: "R1", etaS: 50, quality: "live", later: later, eta: "1 min")
+    func said(_ r: BoardRow, lowPower: Bool) -> [String] {
+        [29, 31, 59, 61, 74, 76].map {
+            let row = r.aged(got: .distantPast, now: .distantPast.addingTimeInterval($0), old: AppModel.nearbyOldS(lowPower: lowPower))
+            return "\(row.etaS ?? -1) \(row.quality)"
+        }
+    }
+    #expect(said(leaves, lowPower: false) == ["80 live", "49 live", "21 live", "19 stale", "6 stale", "4 stale"])
+    #expect(said(leaves, lowPower: true) == ["80 live", "49 live", "21 live", "19 live", "6 live", "4 stale"])
+    #expect(said(gone, lowPower: false) == ["50 live", "19 live", "-1 scheduled", "-1 unknown", "-1 unknown", "-1 unknown"])
+    #expect(said(gone, lowPower: true) == ["50 live", "19 live", "-1 scheduled", "-1 scheduled", "-1 scheduled", "-1 unknown"])
+    #expect(said(followed, lowPower: true) == ["50 live", "19 live", "341 live", "339 live", "326 live", "324 stale"])
+}

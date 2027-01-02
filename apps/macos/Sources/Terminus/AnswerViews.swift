@@ -382,6 +382,7 @@ struct NearbyList: View {
     let stops: [NearbyStop]?
     var home: NearHome?
     let got: Date?
+    var oldS = AppModel.nearbyOldS(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
     @State private var rowWidth: CGFloat? = nil
     @Environment(\.fixedNow) private var fixedNow
 
@@ -393,7 +394,7 @@ struct NearbyList: View {
                     if let got, fixedNow == nil {
                         TimelineView(.periodic(from: .now, by: 5)) { _ in
                             let now = ServerClock.now
-                            signs(all.map { $0.aged(got: got, now: now) }, now)
+                            signs(all.map { $0.aged(got: got, now: now, old: oldS) }, now)
                         }
                     } else {
                         signs(all, now)

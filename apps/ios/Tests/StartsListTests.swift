@@ -5,7 +5,6 @@ import XCTest
 
 @MainActor final class StartsListTests: XCTestCase {
     private struct Said: Equatable {
-        let id: String
         let label: String
         let value: String
         let isPicked: Bool
@@ -63,24 +62,23 @@ import XCTest
     private func said(_ view: UIView) -> [Said] {
         elements(view).filter(\.isAccessibilityElement).map {
             Said(
-                id: ($0 as? UIAccessibilityIdentification)?.accessibilityIdentifier ?? "", label: $0.accessibilityLabel ?? "",
-                value: $0.accessibilityValue ?? "", isPicked: $0.accessibilityTraits.contains(.selected))
+                label: $0.accessibilityLabel ?? "", value: $0.accessibilityValue ?? "",
+                isPicked: $0.accessibilityTraits.contains(.selected))
         }
     }
 
-    private func more(_ view: UIView) -> Said? { said(view).first { $0.id == "starts.more" } }
+    private func more(_ view: UIView) -> Said? { said(view).first { $0.label == title } }
 
     func testAStopsPageSaysWhatItLacksAndItsListClosesAtTheNextStop() async throws {
         let shown = Shown(try board("COM3", available: false, note: note))
         try await drawn(Page(shown: shown)) { view in
             await FakeServer.until("the list") { more(view) != nil }
-            XCTAssertEqual(more(view)?.label, title)
             XCTAssertEqual(more(view)?.value, "Collapsed")
             let words = said(view).map(\.label)
             XCTAssertTrue(words.contains("Live times aren't available right now."), "\(words)")
             XCTAssertTrue(words.contains(note), "\(words)")
             XCTAssertTrue(words.contains { $0.hasPrefix("Bus D1") && $0.contains("No live times") }, "\(words)")
-            let button = elements(view).first { ($0 as? UIAccessibilityIdentification)?.accessibilityIdentifier == "starts.more" }
+            let button = elements(view).first { $0.accessibilityLabel == title }
             XCTAssertEqual(button?.accessibilityActivate(), true)
             await FakeServer.until("open") { more(view)?.value == "Expanded" }
             XCTAssertTrue(said(view).contains { $0.label.hasPrefix("Bus R1") })
@@ -97,8 +95,8 @@ import XCTest
                 starts: starts, rows: rows, now: .now, alone: true, picked: .init(svc: picked, hex: { _ in "#123456" }),
                 badge: { Text(verbatim: $0.svc) }, onRow: { _ in })
             try await drawn(list) { view in
-                await FakeServer.until("its row") { said(view).contains { $0.id == "start-R1" } }
-                XCTAssertEqual(said(view).first { $0.id == "start-R1" }?.isPicked, picked == "R1")
+                await FakeServer.until("its row") { said(view).contains { $0.label.hasPrefix("Bus R1") } }
+                XCTAssertEqual(said(view).first { $0.label.hasPrefix("Bus R1") }?.isPicked, picked == "R1")
             }
         }
     }

@@ -321,7 +321,8 @@ struct Line: Decodable, Sendable {
 enum BusTimes {
     static let arrivingS = 45
     static let refreshS: TimeInterval = 15
-    static let oldS: TimeInterval = 2 * refreshS
+    private static let countedFromS: TimeInterval = 2 * refreshS
+    static let oldS = countedFromS
 
     static func whyStopped(_ why: String?, resumes: Date?, got: Date, now: Date) -> String? {
         let cal = Calendar.campus
@@ -342,21 +343,21 @@ enum BusTimes {
             }
             return out
         }
-        guard old else { return r }
+        guard old || (age > countedFromS && r.etaS != nil) else { return r }
         let s = Int(age)
-        func aged(_ quality: String) -> String { quality == "live" ? "stale" : quality }
+        func aged(_ quality: String) -> String { old && quality == "live" ? "stale" : quality }
         out.eta = nil
         out.laterText = nil
         out.later = r.later.map { BoardRow.Later(etaS: $0.etaS - s, quality: aged($0.quality), eta: nil, at: $0.at) }
             .filter { $0.etaS > 0 }.sorted { $0.etaS < $1.etaS }
-        if let left = r.etaS.map({ $0 - s }), left > -60 {
-            out.etaS = max(0, left)
+        if let eta = r.etaS, eta - s > (r.quality == "live" && oldS > countedFromS && TimeInterval(eta) <= oldS ? 0 : -60) {
+            out.etaS = max(0, eta - s)
             out.quality = aged(r.quality)
             return out
         }
         let next = out.later.isEmpty ? nil : out.later.removeFirst()
         out.etaS = next?.etaS
-        out.quality = next?.quality ?? "unknown"
+        out.quality = next?.quality ?? (old ? "unknown" : "scheduled")
         out.at = next?.at
         out.crowd = nil
         out.ends = false

@@ -500,15 +500,19 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
 }
 
 extension BoardRow {
-    static let oldS: TimeInterval = 60
+    private static let countedFromS: TimeInterval = 30
 
-    func aged(got: Date, now: Date) -> BoardRow {
+    func aged(got: Date, now: Date, old oldS: TimeInterval) -> BoardRow {
         let age = now.timeIntervalSince(got)
-        guard age > Self.oldS, running || resumes.map({ $0 <= now }) == true else { return self }
+        let isOld = age > oldS
+        guard isOld || (age > Self.countedFromS && running && etaS != nil) else { return self }
+        guard running || resumes.map({ $0 <= now }) == true else { return self }
         func then(_ etaS: Int?, _ quality: String) -> Later? {
-            guard let left = etaS.map({ $0 - Int(age) }), left > -60 else { return nil }
+            guard let etaS else { return nil }
+            let left = etaS - Int(age)
+            guard left > (quality == "live" && TimeInterval(etaS) <= oldS ? 0 : -60) else { return nil }
             let words = L("%@ min", "\(max(1, (left + 30) / 60))")
-            return Later(etaS: max(0, left), quality: quality == "live" ? "stale" : quality, eta: words)
+            return Later(etaS: max(0, left), quality: isOld && quality == "live" ? "stale" : quality, eta: words)
         }
         var old = self
         old.running = true
@@ -517,7 +521,7 @@ extension BoardRow {
         let next = first ?? (rest.isEmpty ? nil : rest.removeFirst())
         old.etaS = next?.etaS
         old.eta = next?.eta
-        old.quality = next?.quality ?? "unknown"
+        old.quality = next?.quality ?? (isOld ? "unknown" : "scheduled")
         old.later = rest
         if first == nil { old.ends = nil }
         return old
@@ -525,9 +529,9 @@ extension BoardRow {
 }
 
 extension NearbyStop {
-    func aged(got: Date, now: Date) -> NearbyStop {
+    func aged(got: Date, now: Date, old: TimeInterval) -> NearbyStop {
         var s = self
-        s.board = board.map { $0.aged(got: got, now: now) }
+        s.board = board.map { $0.aged(got: got, now: now, old: old) }
         return s
     }
 }

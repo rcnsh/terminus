@@ -21,6 +21,7 @@ import { useLang, web } from './_web.mjs';
 import { MAX_FIX_ACC_M } from '../../api/src/config.ts';
 
 const { t } = await web('account/dom.js');
+const { aged } = await web('app/board.js');
 test.beforeEach(() => setNow(NINE));
 
 const HERE = 1.29;
@@ -541,6 +542,21 @@ test('allowed after all, in the browser’s own settings: the next refresh bring
   assert.doesNotMatch(text(), /Continue/);
 });
 
+test('a live bus that leaves before the answer is old gives way to the next, or to none', () => {
+  const bus = (etaS, later = []) => ({ svc: 'D2', etaS, eta: '1 min', quality: 'live', running: true, later });
+  const at = (r, s, oldS) => {
+    const { etaS, quality } = aged(r, NINE, NINE + s * 1_000, oldS * 1_000);
+    return [etaS, quality];
+  };
+  const seconds = [29, 31, 59, 61, 74, 76];
+  const said = (r, oldS) => seconds.map((s) => at(r, s, oldS).join(' '));
+  assert.deepEqual(said(bus(80), 60), ['80 live', '49 live', '21 live', '19 stale', '6 stale', '4 stale']);
+  assert.deepEqual(said(bus(50), 60), ['50 live', '19 live', ' scheduled', ' unknown', ' unknown', ' unknown']);
+  const later = [{ etaS: 400, quality: 'live', eta: '7 min' }];
+  assert.deepEqual(said(bus(50, later), 60), ['50 live', '19 live', '341 live', '339 stale', '326 stale', '324 stale']);
+  assert.deepEqual(at(bus(20), 31, 30), [0, 'stale'], 'a board that is old from 30 s keeps its last bus for a minute');
+});
+
 test('with no answer since, Nearby counts its times down, marks them as guesses and then has none', async () => {
   const { app } = await open({ kept: fixAt(HERE) });
   const bus = (etaS, quality) => ({ etaS, eta: `${etaS / 60} min`, quality });
@@ -563,9 +579,14 @@ test('with no answer since, Nearby counts its times down, marks them as guesses 
   };
   const fresh = ['D2: 1 minute, live, then 4 minutes', 'A1: 2 minutes, live', 'K: No time yet'];
   assert.deepEqual(await at(0), fresh);
-  assert.deepEqual(await at(55), fresh, 'a minute is two refreshes');
-  assert.deepEqual(await at(65), ['D2: about 1 minute, then about 3 minutes', 'A1: about 1 minute', 'K: No live times']);
-  assert.deepEqual(shown(), ['~1 min', '~1 min']);
+  assert.deepEqual(await at(25), fresh);
+  assert.deepEqual(
+    await at(55),
+    ['D2: Arriving, then 3 minutes', 'A1: 1 minute, live', 'K: No time yet'],
+    'counted down, and old only after two refreshes',
+  );
+  assert.deepEqual(await at(65), ['D2: about 3 minutes', 'A1: about 1 minute', 'K: No live times']);
+  assert.deepEqual(shown(), ['~3 min', '~1 min']);
   assert.match(text(), /~ is an estimate, not a live time/);
   setNow(NINE + 125_000);
   await comeBack();

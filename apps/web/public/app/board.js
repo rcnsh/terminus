@@ -137,7 +137,8 @@ function look(r, cls, chevron, picked) {
   };
 }
 
-const OLD_MS = 30_000;
+const COUNTED_FROM_MS = 30_000;
+const OLD_MS = COUNTED_FROM_MS;
 const isNewDay = (got, now) => sgtDate(got) < sgtDate(now);
 export const hasPassed = (at, now) => Date.parse(at) <= now;
 
@@ -152,14 +153,16 @@ export function aged(r, got, now, oldMs = OLD_MS) {
     if (!hasPassed(r.resumesAt, now)) return stoppedOn(r, got, now);
     return { ...r, running: true, quality: isOld ? 'unknown' : 'scheduled' };
   }
-  if (!r || !isOld) return r;
+  if (!r || (!isOld && (now - got <= COUNTED_FROM_MS || r.etaS == null))) return r;
   const s = (now - got) / 1000;
-  const on = (x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(x.quality === 'live' ? { quality: 'stale' } : {}) });
+  const on = (x) => ({ ...x, etaS: x.etaS - s, eta: null, ...(isOld && x.quality === 'live' ? { quality: 'stale' } : {}) });
   const later = r.later?.map(on).filter((x) => x.etaS > 0);
-  const old = { ...r, old: true, eta: null, laterText: null, later };
-  if (r.etaS != null && r.etaS - s > -60) return { ...old, etaS: Math.max(0, r.etaS - s), quality: on(r).quality };
+  const counted = { ...r, old: isOld, eta: null, laterText: null, later };
+  const goesWhileLive = r.quality === 'live' && oldMs > COUNTED_FROM_MS && r.etaS * 1000 <= oldMs;
+  if (r.etaS != null && r.etaS - s > (goesWhileLive ? 0 : -60))
+    return { ...counted, etaS: Math.max(0, r.etaS - s), quality: on(r).quality };
   const next = later?.shift();
-  return { ...old, etaS: next?.etaS ?? null, quality: next?.quality ?? 'unknown', crowd: null, ends: false };
+  return { ...counted, etaS: next?.etaS ?? null, quality: next?.quality ?? (isOld ? 'unknown' : 'scheduled'), crowd: null, ends: false };
 }
 
 const startsAt = (r) => Date.parse(r.resumesAt) || Number.MAX_SAFE_INTEGER;

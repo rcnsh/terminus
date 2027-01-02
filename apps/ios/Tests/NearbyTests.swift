@@ -350,18 +350,24 @@ private let noon = row(
     #expect(aged.etaText == L("~%@ min", "1"))
 }
 
-@MainActor @Test func nearbyCountsDownOnceTwoRefreshesAreMissed() throws {
-    let json =
-        #"{"stop":{"code":"YIH","name":"YIH"},"board":[{"svc":"D2","etaS":60,"quality":"live"},{"svc":"K","etaS":null,"quality":"scheduled"}]}"#
+@MainActor @Test func nearbyCountsDownFromHalfAMinuteAndIsOldAfterTwoMissedRefreshes() throws {
+    let json = """
+        {"stop":{"code":"YIH","name":"YIH"},"board":[{"svc":"D2","etaS":80,"quality":"live"},{"svc":"D1","etaS":50,"quality":"live"},
+        {"svc":"R1","etaS":50,"quality":"live","later":[{"etaS":400,"quality":"live"}]},{"svc":"K","etaS":null,"quality":"scheduled"}]}
+        """
     let stop = try JSONDecoder().decode(NearbyStop.self, from: Data(json.utf8))
     func at(_ s: TimeInterval) -> [String] {
         stop.aged(got: fetched, now: fetched.addingTimeInterval(s), old: NearbyTabModel.oldS).board.map {
             "\($0.svc) \($0.etaS ?? -1) \($0.quality)"
         }
     }
-    #expect(at(60) == ["D2 60 live", "K -1 scheduled"])
-    #expect(at(61) == ["D2 0 stale", "K -1 unknown"])
-    #expect(at(121) == ["D2 -1 unknown", "K -1 unknown"])
+    #expect(at(29) == ["D2 80 live", "D1 50 live", "R1 50 live", "K -1 scheduled"])
+    #expect(at(31) == ["D2 49 live", "D1 19 live", "R1 19 live", "K -1 scheduled"])
+    #expect(at(59) == ["D2 21 live", "D1 -1 scheduled", "R1 341 live", "K -1 scheduled"], "gone while the answer is still good")
+    #expect(at(61) == ["D2 19 stale", "D1 -1 unknown", "R1 339 stale", "K -1 unknown"])
+    #expect(at(74) == ["D2 6 stale", "D1 -1 unknown", "R1 326 stale", "K -1 unknown"])
+    #expect(at(76) == ["D2 4 stale", "D1 -1 unknown", "R1 324 stale", "K -1 unknown"])
+    #expect(at(140) == ["D2 -1 unknown", "D1 -1 unknown", "R1 260 stale", "K -1 unknown"])
 }
 
 @Test func theRoadLineSaysArrivingOnlyForALiveBus() {

@@ -98,7 +98,8 @@ data class Line(
         if (!closed && !isDueHere) return line.copy(stopped = BusTimes.whyStopped(stopped, resumesAtMs, gotMs, nowMs))
         if (row?.etaS != null && (row.quality == "live" || row.quality == "stale")) return line.copy(running = false, quality = row.quality)
         val why = BusTimes.whyStopped(stopped ?: "ended", resumesAtMs, gotMs, nowMs)
-        val none = if (row?.running == true) row.copy(etaS = null, eta = null, quality = "unknown", later = emptyList(), laterText = null) else row
+        val none =
+            if (row?.running == true) row.copy(etaS = null, eta = null, quality = "unknown", later = emptyList(), laterText = null) else row
         return line.copy(here = here?.copy(row = none), running = false, stopped = why, quality = "unknown", out = null)
     }
 
@@ -185,7 +186,9 @@ object BusTimes {
 
     const val REFRESH_MS = 15_000L
 
-    const val OLD_MS = 2 * REFRESH_MS
+    private const val COUNTED_FROM_MS = 2 * REFRESH_MS
+
+    const val OLD_MS = COUNTED_FROM_MS
 
     fun whyStopped(why: String?, resumesAtMs: Long?, gotMs: Long, nowMs: Long): String? {
         val today = campusDay(nowMs)
@@ -200,16 +203,23 @@ object BusTimes {
             if (r.resumesAtMs == null || r.resumesAtMs > nowMs) return r.copy(stopped = whyStopped(r.stopped, r.resumesAtMs, gotMs, nowMs))
             return r.copy(running = true, quality = if (old) "unknown" else "scheduled")
         }
-        if (!old) return r
+        if (!old && (ms <= COUNTED_FROM_MS || r.etaS == null)) return r
         val s = (ms / 1000).toInt()
-        fun aged(quality: String) = if (quality == "live") "stale" else quality
+        fun aged(quality: String) = if (old && quality == "live") "stale" else quality
         val later =
             r.later.map { it.copy(etaS = it.etaS - s, eta = null, quality = aged(it.quality)) }.filter { it.etaS > 0 }.sortedBy { it.etaS }
         val row = r.copy(eta = null, laterText = null, later = later)
         val left = r.etaS?.minus(s)
-        if (left != null && left > -60) return row.copy(etaS = maxOf(0, left), quality = aged(r.quality))
+        val goesWhileLive = r.quality == "live" && oldMs > COUNTED_FROM_MS && r.etaS != null && r.etaS * 1000L <= oldMs
+        if (left != null && left > (if (goesWhileLive) 0 else -60)) return row.copy(etaS = maxOf(0, left), quality = aged(r.quality))
         val next = later.firstOrNull()
-        return row.copy(etaS = next?.etaS, quality = next?.quality ?: "unknown", later = later.drop(1), crowd = null, ends = false)
+        return row.copy(
+            etaS = next?.etaS,
+            quality = next?.quality ?: if (old) "unknown" else "scheduled",
+            later = later.drop(1),
+            crowd = null,
+            ends = false,
+        )
     }
 
     fun minutes(etaS: Int): Int = maxOf(1, (etaS + 30) / 60)
