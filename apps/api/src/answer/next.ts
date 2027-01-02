@@ -668,7 +668,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
   const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
   const worded = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
-  const overlap = overlapOf(full, worded, trip.goal, profile, state, nowMs);
+  const overlap = overlapOf(full, worded, trip, profile, state, nowMs);
   const card = overlap ? { ...worded, overlap } : worded;
   const stored = trip.key ? state.plans?.[trip.key] : undefined;
   const becameLive = stored?.estimated && !trip.remember?.estimated;

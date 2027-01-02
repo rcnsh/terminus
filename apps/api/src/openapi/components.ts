@@ -1963,16 +1963,18 @@ export function components(): Record<string, unknown> {
                   overlap: {
                     type: 'object',
                     description:
-                      'For a trip with a time to be there by: leaving at `journey.leave` is before the scheduled end of another class today, an online one too. ' +
+                      'For a trip with a time to be there by: the time to leave is before the scheduled end of another class today, an online one too. ' +
                       'It follows the bus on the card, so it changes or goes with a bus chosen in `compare`. Show both strings as they are, beside the journey. ' +
-                      'Left out when nothing overlaps, when the class has no end time or is skipped, and once it is time to leave.',
+                      'Left out when nothing overlaps, when the class has no end time or is skipped, once `leave.at` has passed, after a missed bus, ' +
+                      'and on a trip with no time to be there by.',
                     required: ['title', 'text'],
                     properties: {
                       title: { type: 'string', example: 'CS1010S ends at 12:00' },
                       text: {
                         type: 'string',
                         example: "You'd need to leave 18 min before the end.",
-                        description: 'Whole minutes from the minute shown in `journey.leave`.',
+                        description:
+                          'Whole minutes from the minute in `journey.leave`, or in `leaveBy` while `phase` is `waiting`, which gives the bus’s time.',
                       },
                     },
                   },

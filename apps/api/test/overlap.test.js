@@ -10,7 +10,7 @@ import { overlapOf } from '../src/answer/overlap.ts';
 import { nextFor } from '../src/answer/next.ts';
 import { answerFor } from '../src/answer/answer.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
-import { venueToStop } from '../src/timetable/nusmods.ts';
+import { venueAt, venueToStop } from '../src/timetable/nusmods.ts';
 import { withLang } from '../src/i18n.ts';
 
 const THU = '2026-08-27';
@@ -213,15 +213,11 @@ test('a class with no end time, a usual time and a one-off trip have no end to m
   assert.deepEqual(a.card.overlap, note('CS1010S', 720, a));
 });
 
-test('once it is time to leave the note goes, and at the stop, aboard or there it stays away', async () => {
+test('once it is time to leave the note goes, and there it stays away', async () => {
   const s = await rider({ manual: [LAB, LUNCH] }, at('11:30'), busesIn(14, 40));
   const a = await s.next();
   assert.ok(a.card.overlap);
   const leave = Date.parse(a.leave.at);
-  const AT_COM3 = '?lat=1.294431&lon=103.775217&acc=10';
-  const waiting = await s.next(AT_COM3);
-  assert.equal(waiting.card.phase, 'waiting');
-  assert.equal('overlap' in waiting.card, false);
   s.to(leave - 60_000);
   s.buses(1, 30);
   assert.equal((await s.next()).card.phase, 'due');
@@ -234,6 +230,41 @@ test('once it is time to leave the note goes, and at the stop, aboard or there i
   assert.equal(there.card.phase, 'arrived');
   assert.equal('overlap' in there.card, false);
 });
+
+const query = ({ lat, lon }) => `?lat=${lat}&lon=${lon}&acc=10`;
+
+for (const [where, here, isWaiting] of [
+  ['in COM3-0120, which is beside its stop', query(venueAt('COM3-0120')), true],
+  ['at the COM 3 stop', '?lat=1.294431&lon=103.775217&acc=10', true],
+  ['at the PGP stop, near home', '?lat=1.291765&lon=103.780419&acc=10', true],
+  ['in a hall at PGP', '?lat=1.2915&lon=103.7828&acc=10', false],
+  ['with no location', '', false],
+])
+  test(`every minute from 11:15, ${where}: the note is there until the time to leave, counted from the time the card shows`, async () => {
+    const s = await rider({ trips: [IMPORTED], manual: [LUNCH] }, at('11:15'));
+    const phases = new Set();
+    let gone = 0;
+    for (let minute = 675; minute < 720 && gone < 2; minute++) {
+      const now = at('00:00') + minute * 60_000;
+      const due = [23, 33, 43, 53, 63].map((past) => 660 + past - minute).filter((left) => left > 0);
+      s.to(now);
+      s.buses(due[0], due[1]);
+      const a = await s.next(here);
+      const { phase, leaveBy, overlap } = a.card;
+      phases.add(phase);
+      if (Date.parse(a.leave.at) <= now) {
+        gone++;
+        assert.equal(overlap, undefined, `${minute} ${phase}`);
+        continue;
+      }
+      assert.equal(gone, 0, `${minute}: a new time to leave after it had come`);
+      const shown = minuteOf(/~?\d\d:\d\d/.exec(leaveBy)[0]);
+      assert.equal(leaveBy.startsWith('D2 at '), phase === 'waiting', leaveBy);
+      assert.deepEqual(overlap, { title: 'CS1010S ends at 12:00', text: text(720 - shown) }, `${minute} ${phase}`);
+    }
+    assert.equal(gone, 2);
+    assert.equal(phases.has('waiting'), isWaiting, [...phases].join());
+  });
 
 test('a search to arrive by a time counts, and going home or somewhere now does not', async () => {
   const places = [{ key: 'study', label: 'Study', to: 'UTOWN' }];
@@ -250,11 +281,24 @@ test('a search to arrive by a time counts, and going home or somewhere now does 
 });
 
 const GOAL = cls(720, 780, 'UTOWN', 'Lunch');
-const said = (leaveAt, { manual = [LAB], listOnly = [], unresolved = [], goal = GOAL, phase = 'idle', skipped = [], away = false } = {}) =>
+const said = (
+  leaveAt,
+  {
+    manual = [LAB],
+    listOnly = [],
+    unresolved = [],
+    goal = GOAL,
+    phase = 'idle',
+    plan = null,
+    board = null,
+    skipped = [],
+    away = false,
+  } = {},
+) =>
   overlapOf(
-    { leave: { at: new Date(leaveAt).toISOString() } },
+    { leave: { at: new Date(leaveAt).toISOString(), board: board && new Date(board).toISOString() } },
     { journey: { leave: 'shown' }, phase, h12: false },
-    goal,
+    { goal, plan },
     { ...DEFAULT_PROFILE, term: TERM, manual: [...manual, goal], listOnly, unresolved },
     { skipped: new Set(skipped), away },
     at('00:10'),
@@ -304,9 +348,17 @@ test('midnight: a class to 24:00 is named, one from 00:00 too, and a bus after m
   assert.equal(said(at('00:05', '2026-08-28'), { manual: [early, late], goal }), null);
 });
 
-test('no note once the rider is at the stop or has missed the bus', () => {
-  for (const phase of ['idle', 'due', 'heading']) assert.ok(said(at('11:42'), { phase }), phase);
-  for (const phase of ['waiting', 'missed']) assert.equal(said(at('11:42'), { phase }), null, phase);
+test('at the stop the minutes count from the bus, which is the time the card shows there', () => {
+  const board = at('11:44');
+  for (const phase of ['idle', 'due', 'heading']) assert.equal(said(at('11:42'), { phase, board }).text, text(18), phase);
+  assert.equal(said(at('11:42'), { phase: 'waiting', board }).text, text(16));
+  assert.equal(said(at('11:58'), { phase: 'waiting', board: at('12:00') }), null);
+});
+
+test('no note once the rider has missed a bus, also while waiting for the next one', () => {
+  assert.equal(said(at('11:42'), { phase: 'missed' }), null);
+  const plan = { svc: 'D2', stop: 'COM 3', board: null, arrive: null, missed: { svc: 'P', stop: 'COM 3', board: null, arrive: null } };
+  assert.equal(said(at('11:42'), { phase: 'waiting', board: at('11:42'), plan }), null);
 });
 
 function random(seed) {

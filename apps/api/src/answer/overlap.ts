@@ -33,13 +33,14 @@ function sessionsBesides(goal: TimetableClass, profile: Profile, { skipped, away
 export function overlapOf(
   { leave }: Pick<MeAnswer, 'leave'>,
   { journey, phase, h12 }: Pick<Card, 'journey' | 'phase' | 'h12'>,
-  goal: TripView['goal'],
+  { goal, plan }: Pick<TripView, 'goal' | 'plan'>,
   profile: Profile,
   busy: Busy,
   nowMs: number,
 ): Overlap | null {
-  if (!goal || !leave || !journey?.leave || phase === 'waiting' || phase === 'missed') return null;
-  const leaveMin = Math.floor((Date.parse(leave.at) - sgtMidnight(sgtDate(nowMs))) / 60_000);
+  if (!goal || !leave || !journey?.leave || phase === 'missed' || plan?.missed) return null;
+  const shownAt = phase === 'waiting' && leave.board ? leave.board : leave.at;
+  const leaveMin = Math.floor((Date.parse(shownAt) - sgtMidnight(sgtDate(nowMs))) / 60_000);
   const [last] = sessionsBesides(goal, profile, busy, nowMs)
     .filter((s): s is Ended => s.endMin !== undefined && s.arriveByMin <= leaveMin && leaveMin < s.endMin)
     .sort((a, b) => b.endMin - a.endMin);
