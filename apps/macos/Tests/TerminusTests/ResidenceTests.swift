@@ -305,16 +305,17 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     let app = AppModel(snapshot: true)
     let setup = try await settings(campus, reading: Account(campus))
     let here = try at("KR-MRT", campus)
-    let page =
-        place == "setup"
-        ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    var isShown = false
+    let shown =
+        place == "setup" ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    let page = AnyView(shown.onAppear { isShown = true }.onDisappear { isShown = false })
     let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let host = NSHostingView(rootView: page)
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }
-    try await Task.sleep(for: .milliseconds(300))
+    await until { isShown }
 
     await setup.pickNearestStop(campus) { here }
     #expect(setup.nearestNote?.hasPrefix("Picked ") == true)
@@ -323,11 +324,11 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     #expect(setup.homeStops == ["KR-MRT"])
 
     host.rootView = page
-    try await Task.sleep(for: .milliseconds(300))
+    await until { isShown }
     setup.setFirstHomeStop("")
     await setup.pickNearestStop(campus) {
         host.rootView = AnyView(EmptyView())
-        try? await Task.sleep(for: .milliseconds(300))
+        await until { !isShown }
         #expect(setup.nearestNote == "Finding the nearest stop…")
         return here
     }
