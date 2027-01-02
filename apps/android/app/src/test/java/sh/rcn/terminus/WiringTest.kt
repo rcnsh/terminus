@@ -99,7 +99,7 @@ class WiringTest {
     @Test
     fun eachRedrawOfTheWidgetsHasAnAlarmOfItsOwn() {
         val codes = Regex("requestCode(?:: Int)? = (\\d+)").findAll(source("widget/Refresher")).map { it.groupValues[1] }.toList()
-        assertTrue(codes.toString(), codes.size == 3 && codes.toSet().size == 3)
+        assertTrue(codes.toString(), codes.size == 4 && codes.toSet().size == 4)
     }
 
     @Test

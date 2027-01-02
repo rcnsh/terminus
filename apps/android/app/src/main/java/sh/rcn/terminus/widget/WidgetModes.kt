@@ -43,10 +43,8 @@ import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.L
-import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
-import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Place
@@ -55,7 +53,6 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.hour12
-import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.pendingBroadcast
 import sh.rcn.terminus.setWhileIdle
 
@@ -208,6 +205,7 @@ object WidgetModes {
     suspend fun show(ctx: Context, id: GlanceId, mode: Mode, fresh: Boolean) {
         val now = System.currentTimeMillis()
         var tap = 0L
+        val out = if (mode is Mode.To) Tap(ctx, now) else null
         updateAppWidgetState(ctx, id) {
             val same = Mode.of(it[MODE], it[MODE_LABEL]).id == mode.id
             tap = number(it)
@@ -215,7 +213,7 @@ object WidgetModes {
             it[MODE] = mode.id
             it[MODE_LABEL] = mode.label
             it[MODE_AT] = now
-            it[MODE_ERROR] = UPDATING
+            if (out != null) it[MODE_ERROR] = UPDATING else it.remove(MODE_ERROR)
             if (!same) {
                 it[MODE_CHOSEN] = tap
                 it.remove(MODE_JSON)
@@ -223,40 +221,47 @@ object WidgetModes {
                 it.remove(MODE_FAILED)
             }
         }
-        redrawWidgets(ctx)
-        if (mode is Mode.To) Store(ctx).noteDestination(mode.dest, now)
-        if (mode == Mode.Timetable) {
-            updateAppWidgetState(ctx, id) { if (it[MODE_TAP] == tap) it.remove(MODE_ERROR) }
-            try {
-                Refresher.refreshTapped(ctx)
-            } finally {
-                withContext(NonCancellable) { armChosen(ctx) }
-            }
-            return
-        }
-        try {
-            var ask: Ask? = null
-            request(ctx, mode, fresh) {
-                    updateAppWidgetState(ctx, id) { ask = if (it[MODE_TAP] == tap) ask(it) else null }
-                    ask != null
+        when (mode) {
+            Mode.Timetable ->
+                try {
+                    Refresher.refreshTapped(ctx)
+                } finally {
+                    withContext(NonCancellable) { armChosen(ctx) }
                 }
-                ?.let { (token, result) -> ask?.let { record(ctx, id, mode, token, it, result) } }
-        } catch (e: CancellationException) {
-            withContext(NonCancellable) {
-                updateAppWidgetState(ctx, id) { gaveUp(it, tap) }
+            Mode.Nearby -> NearbyShared.refresh(ctx, fresh, tapped = true) { state(ctx, id)[MODE_TAP] == tap }
+            is Mode.To -> {
                 redrawWidgets(ctx)
-                armChosen(ctx)
+                Store(ctx).noteDestination(mode.dest, now)
+                try {
+                    var ask: Ask? = null
+                    request(ctx, mode, fresh) {
+                            updateAppWidgetState(ctx, id) { ask = if (it[MODE_TAP] == tap) ask(it) else null }
+                            ask != null
+                        }
+                        ?.let { (token, result) -> ask?.let { record(ctx, id, mode, token, it, result) } }
+                } finally {
+                    withContext(NonCancellable) {
+                        updateAppWidgetState(ctx, id) { gaveUp(it, tap) }
+                        out?.end()
+                        redrawWidgets(ctx)
+                        armChosen(ctx)
+                    }
+                }
             }
-            throw e
         }
-        redrawWidgets(ctx)
-        armChosen(ctx)
     }
 
     internal fun gaveUp(prefs: MutablePreferences, tap: Long) {
         if (prefs[MODE_TAP] != tap || prefs[MODE_ERROR] != UPDATING) return
-        if (prefs[MODE_JSON] == null) prefs[MODE_ERROR] = L.s(R.string.couldnt_load) else prefs.remove(MODE_ERROR)
+        val said = afterTap(prefs[MODE_JSON] != null, prefs[MODE_FAILED] == true)
+        if (said != null) prefs[MODE_ERROR] = said else prefs.remove(MODE_ERROR)
     }
+
+    private fun afterTap(isAnswered: Boolean, isFailed: Boolean): String? =
+        if (isFailed || !isAnswered) L.s(R.string.couldnt_load) else null
+
+    fun says(error: String?, askedAt: Long?, isAnswered: Boolean, isFailed: Boolean, now: Long): String? =
+        if (error != UPDATING || TapsOut.isOut(askedAt, now)) error else afterTap(isAnswered, isFailed)
 
     private class Ask(val chosen: Long?, val tap: Long?, val number: Long)
 
@@ -266,7 +271,7 @@ object WidgetModes {
 
     private suspend fun request(
         ctx: Context,
-        mode: Mode,
+        mode: Mode.To,
         fresh: Boolean,
         sending: suspend () -> Boolean,
     ): Pair<String, Result<JSONObject>>? {
@@ -276,11 +281,7 @@ object WidgetModes {
         if (!sending()) return null
         val api = Api(token, fast = true, hour12 = hour12(ctx))
         val result = runCatching {
-            when (mode) {
-                Mode.Nearby -> NearbyShared.boardsFrom(ctx, api, loc?.let(Locator::fixOf)).also(::parseNearby)
-                is Mode.To -> api.nextJson(mode.target, loc?.latitude, loc?.longitude, Locator.accOf(loc)).also(NextAnswer::parse)
-                Mode.Timetable -> JSONObject()
-            }
+            api.nextJson(mode.target, loc?.latitude, loc?.longitude, Locator.accOf(loc)).also(NextAnswer::parse)
         }
         when (val e = result.exceptionOrNull()) {
             is CancellationException -> throw e
@@ -319,20 +320,26 @@ object WidgetModes {
         val answer: NextAnswer? by lazy {
             json?.takeIf { mode is Mode.To }?.let { runCatching { NextAnswer.parse(JSONObject(it)) }.getOrNull() }
         }
+    }
 
-        private val stops: List<NearbyStop>? by lazy {
-            json?.takeIf { mode == Mode.Nearby }?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() }
-        }
+    suspend fun moveNearby(ctx: Context) {
+        if (Store(ctx).hasMovedNearby) return
+        val mgr = GlanceAppWidgetManager(ctx)
+        moveNearby(ctx, mgr.getGlanceIds(NextBusWidget::class.java) + mgr.getGlanceIds(PlacesWidget::class.java))
+    }
 
-        fun busGoes(now: Long, exact: Boolean): Long? =
-            NearbyBoard.drawnRedrawAt(stops ?: return null, fetchedAt ?: return null, now, exact, ServerClock.skewMs)
-
-        fun dayTurnsAt(now: Long): Long? = NearbyBoard.dayTurnsAt(stops ?: return null, fetchedAt ?: return null, now, ServerClock.skewMs)
+    internal suspend fun moveNearby(ctx: Context, ids: List<GlanceId>) {
+        val store = Store(ctx)
+        val token = store.token ?: return
+        val newest = ids.map { state(ctx, it) }.filter { modeOf(it) == Mode.Nearby }.maxByOrNull { it[MODE_FETCHED] ?: 0 }
+        store.moveNearby(newest?.get(MODE_JSON), newest?.get(MODE_FETCHED) ?: 0, newest?.get(MODE_ERROR)?.takeIf { it != UPDATING }, token)
     }
 
     private suspend fun chosen(ctx: Context, now: Long): List<Chosen> {
+        moveNearby(ctx)
         val mgr = GlanceAppWidgetManager(ctx)
-        val plan = Store(ctx).lastAnswer()?.first
+        val store = Store(ctx)
+        val plan = store.lastAnswer()?.first
         return listOf(NextBusWidget::class.java to false, PlacesWidget::class.java to true).flatMap { (cls, large) ->
             mgr.getGlanceIds(cls).mapNotNull { id ->
                 val prefs: Preferences = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
@@ -340,7 +347,7 @@ object WidgetModes {
                 val at = prefs[MODE_AT] ?: return@mapNotNull null
                 val rowShown = mode != Mode.Timetable && rowShownAnySize(ctx, id, large)
                 if (effective(mode, at, plan, rowShown = rowShown, now = now, toDevice = ServerClock::toDevice) == Mode.Timetable) null
-                else Chosen(id, mode, at, prefs[MODE_FETCHED], prefs[MODE_JSON])
+                else Chosen(id, mode, at, if (mode == Mode.Nearby) store.nearbyFetchedAt else prefs[MODE_FETCHED], prefs[MODE_JSON])
             }
         }
     }
@@ -380,7 +387,15 @@ object WidgetModes {
         }
     }
 
+    private suspend fun state(ctx: Context, id: GlanceId): Preferences = getAppWidgetState(ctx, PreferencesGlanceStateDefinition, id)
+
+    private fun modeOf(prefs: Preferences): Mode = Mode.of(prefs[MODE], prefs[MODE_LABEL])
+
     internal suspend fun refresh(ctx: Context, ids: List<GlanceId>, mode: Mode): Boolean {
+        if (mode !is Mode.To) {
+            if (mode == Mode.Nearby) NearbyShared.refresh(ctx, fresh = false, tapped = false) { ids.any { modeOf(state(ctx, it)) == mode } }
+            return Store(ctx).token != null
+        }
         val asks = mutableMapOf<GlanceId, Ask>()
         val answered =
             request(ctx, mode, fresh = false) {
@@ -394,31 +409,75 @@ object WidgetModes {
         return true
     }
 
-    suspend fun armMidnight(ctx: Context) {
-        val now = System.currentTimeMillis()
-        val at =
-            if (!Store(ctx).paired) null
-            else
-                (chosen(ctx, now).map { it.dayTurnsAt(now) } + (if (NearbyShared.wanted(ctx)) NearbyShared.dayTurnsAt(ctx, now) else null))
-                    .filterNotNull()
-                    .minOrNull()
-        Refresher.armMidnight(ctx, at?.let { stepTo(it + 1_000, now, LeaveAlerts.canBeExact(ctx)) })
+    private suspend fun showsNearby(ctx: Context, chosen: List<Chosen>): Boolean =
+        chosen.any { it.mode == Mode.Nearby } || NearbyShared.wanted(ctx)
+
+    internal class Alarms(val refreshAt: Long?, val backstopAt: Long?, val busGoneAt: Long?, val startsAt: Long?)
+
+    internal suspend fun alarms(ctx: Context, now: Long, exact: Boolean): Alarms {
+        if (!Store(ctx).paired) return Alarms(null, null, null, null)
+        val chosen = chosen(ctx, now)
+        val isNearbyShown = showsNearby(ctx, chosen)
+        val shared = if (isNearbyShown) NearbyShared.redrawAt(ctx, now) else null
+        val startsAt = if (isNearbyShown) NearbyShared.dayTurnsAt(ctx, now) else null
+        val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+        val busGoneAt =
+            chosen
+                .mapNotNull { c -> c.answer?.let { Refresher.oldBusGoneAt(it, ServerClock.fromDevice(now)) } }
+                .minOrNull()
+                ?.let(ServerClock::toDevice)
+        fun set(at: Long?) = at?.let { stepTo(it + 1_000, now, exact) }
+        return Alarms(set(at), backstopAt(at, exact), set(busGoneAt), set(startsAt))
     }
 
+    internal interface Setter {
+        val isExact: Boolean
+
+        fun refreshAt(at: Long?)
+
+        fun backstopAt(at: Long?)
+
+        fun busGoneAt(at: Long?)
+
+        fun startsAt(at: Long?)
+    }
+
+    private class SystemSetter(private val ctx: Context, private val am: AlarmManager) : Setter {
+        override val isExact
+            get() = am.canScheduleExactAlarms()
+
+        override fun refreshAt(at: Long?) = set(at, alarmIntent(ctx))
+
+        override fun backstopAt(at: Long?) {
+            val intent = backstopIntent(ctx)
+            if (at == null) am.cancel(intent) else am.setAndAllowWhileIdle(AlarmManager.RTC, at, intent)
+        }
+
+        override fun busGoneAt(at: Long?) = set(at, Refresher.busGoneIntent(ctx))
+
+        override fun startsAt(at: Long?) = set(at, Refresher.startsIntent(ctx))
+
+        private fun set(at: Long?, intent: PendingIntent) {
+            if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
+        }
+    }
+
+    internal var setter: (Context) -> Setter? = { ctx -> ctx.getSystemService(AlarmManager::class.java)?.let { SystemSetter(ctx, it) } }
+
     suspend fun armChosen(ctx: Context) {
-        armMidnight(ctx)
-        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val now = System.currentTimeMillis()
-        val exact = am.canScheduleExactAlarms()
-        val at =
-            if (Store(ctx).paired) {
-                val chosen = chosen(ctx, now).mapNotNull { redrawAt(it.mode, it.at, it.fetchedAt, it.answer, now, it.busGoes(now, exact)) }
-                val shared = if (NearbyShared.wanted(ctx)) NearbyShared.redrawAt(ctx, now) else null
-                (chosen + listOfNotNull(shared)).minOrNull()
-            } else null
-        if (at == null) am.cancel(alarmIntent(ctx)) else am.setWhileIdle(stepTo(at + 1_000, now, exact), alarmIntent(ctx), wake = false)
-        val backstop = backstopAt(at, exact)
-        if (backstop == null) am.cancel(backstopIntent(ctx)) else am.setAndAllowWhileIdle(AlarmManager.RTC, backstop, backstopIntent(ctx))
+        val set = setter(ctx) ?: return
+        val alarms = alarms(ctx, System.currentTimeMillis(), set.isExact)
+        set.refreshAt(alarms.refreshAt)
+        set.backstopAt(alarms.backstopAt)
+        set.busGoneAt(alarms.busGoneAt)
+        set.startsAt(alarms.startsAt)
+    }
+
+    suspend fun armRedraws(ctx: Context) {
+        val set = setter(ctx) ?: return
+        val alarms = alarms(ctx, System.currentTimeMillis(), set.isExact)
+        set.busGoneAt(alarms.busGoneAt)
+        set.startsAt(alarms.startsAt)
     }
 
     internal fun backstopAt(at: Long?, exact: Boolean): Long? = at?.takeIf { exact }?.plus(BACKSTOP_MS)
@@ -429,11 +488,9 @@ object WidgetModes {
 
     internal fun stepTo(at: Long, now: Long, exact: Boolean): Long = if (exact || at - now <= LAST_STEP_MS) at else now + (at - now) / 3
 
-    internal fun redrawAt(mode: Mode, chosenAt: Long, fetchedAt: Long?, answer: NextAnswer?, now: Long, busGoes: Long? = null): Long? =
+    internal fun redrawAt(chosenAt: Long, answer: NextAnswer?, now: Long): Long? =
         listOfNotNull(
                 chosenAt + KEEP_MS,
-                fetchedAt?.takeIf { mode == Mode.Nearby }?.plus(NEARBY_OLD_MS),
-                busGoes,
                 answer?.let { Refresher.redrawAt(it, ServerClock.fromDevice(now)) }?.let(ServerClock::toDevice),
             )
             .filter { it > now }
@@ -529,15 +586,17 @@ class WidgetModeService : Service() {
         const val EXTRA_SHARED = "shared"
 
         fun intent(ctx: Context, appWidgetId: Int, mode: Mode): Intent =
-            Intent(ctx, WidgetModeService::class.java)
-                .setData("terminus-widget://$appWidgetId/${Uri.encode(mode.id)}".toUri())
-                .putExtra(EXTRA_WIDGET, appWidgetId)
-                .putExtra(EXTRA_MODE, mode.id)
-                .putExtra(EXTRA_LABEL, mode.label)
+            Intent(ctx, WidgetModeService::class.java).apply {
+                data = "terminus-widget://$appWidgetId/${Uri.encode(mode.id)}".toUri()
+                putExtra(EXTRA_WIDGET, appWidgetId)
+                putExtra(EXTRA_MODE, mode.id)
+                putExtra(EXTRA_LABEL, mode.label)
+            }
 
         fun nearbyIntent(ctx: Context, appWidgetId: Int): Intent =
-            Intent(ctx, WidgetModeService::class.java)
-                .setData("terminus-widget://$appWidgetId/nearby-shared".toUri())
-                .putExtra(EXTRA_SHARED, true)
+            Intent(ctx, WidgetModeService::class.java).apply {
+                data = "terminus-widget://$appWidgetId/nearby-shared".toUri()
+                putExtra(EXTRA_SHARED, true)
+            }
     }
 }

@@ -1,10 +1,13 @@
 package sh.rcn.terminus.phone
 
 import android.Manifest
+import android.location.Location
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -18,6 +21,7 @@ import sh.rcn.terminus.Fix
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.widget.NearbyShared
+import sh.rcn.terminus.widget.TapsOut
 import sh.rcn.terminus.widget.UPDATING
 
 class NearbyOriginTest {
@@ -128,9 +132,9 @@ class NearbyOriginTest {
     fun aTapIsRedrawnAtItsLimitIfTheProcessEndsFirst() {
         val p = RealPhone()
         val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val real = NearbyShared.armTapEnd
+        val real = TapsOut.armEnd
         var alarm: Long? = null
-        NearbyShared.armTapEnd = { _, at -> alarm = at }
+        TapsOut.armEnd = { _, at -> alarm = at }
         fun refreshes(tapped: Boolean): FakeConn {
             val before = boards()
             service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = tapped) }
@@ -142,14 +146,60 @@ class NearbyOriginTest {
         val asked = System.currentTimeMillis()
         val first = refreshes(tapped = true)
         assertEquals(UPDATING, NearbyShared.says(Store(p.app)))
-        assertTrue("$alarm", alarm!! in asked + NearbyShared.LONGEST_TAP_MS..System.currentTimeMillis() + NearbyShared.LONGEST_TAP_MS)
+        assertTrue("$alarm", alarm!! in asked + TapsOut.LONGEST_MS..System.currentTimeMillis() + TapsOut.LONGEST_MS)
         val second = refreshes(tapped = true)
         refreshes(tapped = false).gets(here)
         first.gets(here)
         assertNotNull("another tap is still out", alarm)
         second.gets(here)
         assertNull("both have ended", alarm)
-        NearbyShared.armTapEnd = real
+        TapsOut.armEnd = real
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
+    fun aTapWaitingForALocationSaysSoAndAsksOnceItComes() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val real = NearbyShared.locate
+        for (works in listOf(true, false)) {
+            val location = CompletableDeferred<Location?>()
+            NearbyShared.locate = { _, fresh -> if (fresh) location.await() else null }
+            service.launch { NearbyShared.refresh(p.app, fresh = true, tapped = true) }
+            Net.settle()
+            assertEquals(UPDATING, NearbyShared.says(Store(p.app)))
+            assertEquals("nothing is asked before the place is known", emptyList<FakeConn>(), boards())
+            service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = false) }
+            Net.settle()
+            boards().single().gets(if (works) """{"error":"Something went wrong."}""" else here, status = if (works) 500 else 200)
+            assertEquals("another reply does not end the wait", UPDATING, NearbyShared.says(Store(p.app)))
+            location.complete(null)
+            Net.settle()
+            assertEquals(UPDATING, NearbyShared.says(Store(p.app)))
+            boards().single().gets(if (works) here else """{"error":"Something went wrong."}""", status = if (works) 200 else 500)
+            assertEquals("Something went wrong.".takeIf { !works }, NearbyShared.says(Store(p.app)))
+            assertEquals("the board is kept either way", JSONObject(here).toString(), Store(p.app).nearbyJson)
+        }
+        NearbyShared.locate = real
+        service.cancel()
+        close(p.vm)
+    }
+
+    @Test
+    fun aTapGivenUpWhileWaitingForALocationStopsSayingItIsUpdating() {
+        val p = RealPhone()
+        val service = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val real = NearbyShared.locate
+        NearbyShared.locate = { _, _ -> awaitCancellation() }
+        val tap = service.launch { NearbyShared.refresh(p.app, fresh = true, tapped = true) }
+        Net.settle()
+        assertEquals(UPDATING, NearbyShared.says(Store(p.app)))
+        tap.cancel()
+        Net.settle()
+        assertNull(NearbyShared.says(Store(p.app)))
+        assertEquals(emptyList<FakeConn>(), boards())
+        NearbyShared.locate = real
         service.cancel()
         close(p.vm)
     }

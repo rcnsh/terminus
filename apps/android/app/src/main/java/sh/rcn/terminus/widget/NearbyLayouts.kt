@@ -180,14 +180,15 @@ internal fun NearbyLayout(
 
 @Composable
 private fun Backdrop(look: WidgetLook, w: Float, skyH: Float, moon: Offset?) {
-    SkyImage(skyBitmap(LocalContext.current, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon), skyH.dp)
+    val ctx = LocalContext.current
+    SkyImage(skyH.dp) { skyBitmap(ctx, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon) }
 }
 
-private fun oldWords(ctx: Context, v: NearbyView): String = L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!))
+internal fun oldNotes(at: String?): List<String> = listOfNotNull(at?.let { L.s(R.string.nearby_old, it) }, L.s(R.string.nearby_old_short))
 
-internal fun oldNotes(ctx: Context, v: NearbyView): List<String> = listOf(oldWords(ctx, v), L.s(R.string.nearby_old_short))
+internal fun oldNotes(ctx: Context, v: NearbyView): List<String> = oldNotes(shortClock(ctx, v.fetchedAt!!))
 
-private fun failedNotes(error: String): List<String> =
+internal fun failedNotes(error: String): List<String> =
     listOf(error, L.s(R.string.couldnt_load)).filterIndexed { i, words -> i == 0 || words.length < error.length }
 
 internal fun noBusesNotes(ctx: Context, v: NearbyView, old: Boolean): List<String> =
@@ -215,7 +216,7 @@ private fun Tone.on(inks: Inks): ColorProvider =
     }
 
 @Composable
-private fun Words(line: Line, inks: Inks, modifier: GlanceModifier = GlanceModifier) {
+internal fun Words(line: Line, inks: Inks, modifier: GlanceModifier = GlanceModifier) {
     val weight = if (line.bold) FontWeight.Bold else FontWeight.Normal
     val style = TextStyle(color = line.tone.on(inks), fontSize = line.sp.sp, fontWeight = weight)
     Text(line.text, style = style, maxLines = line.rows, modifier = modifier)
@@ -943,10 +944,10 @@ internal fun shortClock(ctx: Context, deviceMs: Long): String =
         .format(Date(ServerClock.fromDevice(deviceMs)))
 
 internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
-    val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
+    val failed = if (v.error == UPDATING) L.s(R.string.updating).trimEnd('…') else v.error
+    val first = v.first ?: return L.s(R.string.a11y_nearby_none, failed ?: L.s(R.string.a11y_checking))
     val buses = v.buses(now).let { all -> if (all.firstOrNull()?.first == true) all else all.take(3) }
     val old = v.old(now)
-    val failed = v.error?.takeIf { it != UPDATING }
     val (at, oldAt) =
         when {
             v.home != null -> R.string.a11y_near_home to R.string.a11y_near_home_old

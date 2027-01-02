@@ -221,6 +221,7 @@
     <string name="just_now">just now</string>
     <string name="later">I\'ll do this later</string>
     <string name="leave_by">Leave by %1$s</string>
+    <string name="time_was">was %1$s</string>
     <string name="leave_now">Leave now</string>
     <string name="leaves_in_min_s">Leaves in %1$d min %2$d s</string>
     <string name="leaves_in_s">Leaves in %1$d s</string>
@@ -272,7 +273,6 @@
     <string name="finding_you">Finding where you are…</string>
     <string name="offline">Offline</string>
     <string name="ok">OK</string>
-    <string name="old_times">Times may be out of date · tap ↻ to refresh</string>
     <string name="unconfirmed_checked">Not confirmed · last checked %1$s</string>
     <string name="on_">On</string>
     <string name="on_new_device_enter">On the new device, open terminus and enter:</string>
