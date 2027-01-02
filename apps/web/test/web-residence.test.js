@@ -19,13 +19,23 @@ const asServed = (body) => ({
 async function open(home, { part, campus = CAMPUS }) {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
   const puts = [];
+  let newer = null;
   globalThis.fetch = (path, init = {}) =>
     new Promise((ok) => {
-      if (init.method !== 'PUT') return;
+      if (init.method !== 'PUT') {
+        if (newer && path === '/api/me/profile') ok(Response.json(newer, { headers: { etag: '"9"' } }));
+        return;
+      }
       const put = { body: JSON.parse(init.body), done: false };
       put.answer = async () => {
         put.done = true;
         ok(Response.json(asServed(put.body), { headers: { etag: `"${puts.length + 1}"` } }));
+        await drawn();
+      };
+      put.changedElsewhere = async (doc) => {
+        put.done = true;
+        newer = { ...put.body, ...doc };
+        ok(Response.json({ error: 'changed elsewhere' }, { status: 412 }));
         await drawn();
       };
       puts.push(put);
@@ -325,6 +335,19 @@ test('setup: Continue on the residence the profile names keeps the order its sto
   await again.next();
   assert.deepEqual(again.puts.at(-1).body.home, homeOf('KRH'), 'picked on this screen, the residence gives the order');
 });
+
+for (const where of ['setup', 'Settings'])
+  test(`${where}: another residence with the same usual walk is saved with that walk, over one set on another device`, async () => {
+    const s = where === 'setup' ? await setup(null) : await settings(null);
+    const pick = (code) => (where === 'setup' ? s.click(s.tile(named(code).name)) : s.choose(s.$('#residence'), code));
+    assert.equal(named('PGP').walkMin, named('UTR').walkMin);
+    await pick('PGP');
+    await s.answered();
+    await pick('UTR');
+    await s.puts.at(-1).changedElsewhere({ home: { stops: ['COM3'], residence: null }, homeWalkMin: 8 });
+    assert.equal(s.puts.length, 3);
+    assert.deepEqual([s.puts[2].body.home, s.puts[2].body.homeWalkMin], [homeOf('UTR'), named('UTR').walkMin]);
+  });
 
 test('setup opens on the residence the profile names', async () => {
   assert.deepEqual((await setup(homeOf('TEMBUSU'))).chosen(), ['Tembusu College']);

@@ -197,17 +197,24 @@ export async function reloadProfile() {
 const isIn = (doc, change) => spelled(withChanges(doc, [change])) === spelled(doc);
 const changesNothing = (change) => isIn(profile.get(), change);
 
-export function onlyNew(...changes) {
+function isSaved(change) {
   const saved = sending ? sending.from : confirmed?.doc;
-  const fresh = changes.filter((change) => !(saved && isIn(saved, change) && changesNothing(change)));
+  return Boolean(saved) && isIn(saved, change) && changesNothing(change);
+}
+
+export function onlyNew(...changes) {
+  const fresh = changes.filter((change) => !isSaved(change));
   return (x) => fresh.forEach((change) => change(x));
 }
 
-export const livesIn = (r) =>
-  onlyNew(
-    (x) => (x.home = { stops: [...r.stops], residence: r.code }),
-    (x) => (x.homeWalkMin = r.walkMin),
-  );
+export function livesIn(r) {
+  const move = (x) => (x.home = { stops: [...r.stops], residence: r.code });
+  const isHome = isSaved(move);
+  return (x) => {
+    if (!isHome) move(x);
+    x.homeWalkMin = r.walkMin;
+  };
+}
 
 export function edit(change, { run = false, quiet = false, saved = null } = {}) {
   if (!saved && changesNothing(change)) {

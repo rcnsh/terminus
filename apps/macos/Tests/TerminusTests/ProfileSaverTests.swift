@@ -754,6 +754,18 @@ private func favourites(_ n: Int) -> [[String: Any]] {
         #expect(waits.kept.homeStops == ["PGPR", "PGP"] && waits.kept.homeWalkMin == 3)
     }
 
+    @Test func anotherResidenceWithTheSameUsualWalkIsSavedWithItOverOneSetOnAnotherDevice() async throws {
+        let json =
+            #"[{"code":"PGP","name":"PGP","stops":["PGPR","PGP"],"walkMin":3},{"code":"UTR","name":"UTR","stops":["UTOWN"],"walkMin":3}]"#
+        let residences = try JSONDecoder().decode([Campus.Residence].self, from: Data(json.utf8))
+        let rider = Rider(ProfileAccount())
+        await rider.saved(rider.saver.residence(residences[0]))
+        rider.account.changeElsewhere("home", Self.another)
+        rider.account.changeElsewhere("homeWalkMin", 8)
+        await rider.saved(rider.saver.residence(residences[1]))
+        #expect(rider.kept.homeStops == ["UTOWN"] && rider.kept.homeWalkMin == 3)
+    }
+
     @Test func aPressBeforeTheSaveFailsSendsItOnceMoreAndSaysNothing() async {
         let rider = await choosing(breaking: [1]) { $0.saver.sendNow() }
         #expect(homes(rider) == [["KR-MRT"], ["KR-MRT"]])

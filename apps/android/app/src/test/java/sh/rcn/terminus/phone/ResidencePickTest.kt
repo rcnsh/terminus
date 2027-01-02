@@ -220,6 +220,21 @@ class ResidencePickTest {
         }
     }
 
+    @Test
+    fun anotherResidenceWithTheSameUsualWalkIsSavedWithItOverOneSetOnAnotherDevice() = phone {
+        val (pgp, utr) = listOf(residence("PGP"), residence("UTR"))
+        assertEquals(pgp.walkMin, utr.walkMin)
+        val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+        reads("null")
+        pick.residence(pgp)
+        saves(saving())
+        pick.residence(utr)
+        refused(412, JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 8))
+        val sent = saving()
+        assertEquals(home(utr.stops, "UTR"), sent.getJSONObject("home").toString())
+        assertEquals(utr.walkMin, sent.getInt("homeWalkMin"))
+    }
+
     private fun at(stop: String, accuracy: Float = 10f): Location {
         val s = campus.stop(stop)!!
         return object : Location("test") {
