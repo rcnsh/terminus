@@ -39,7 +39,8 @@ PORT=8790 STUB_HOURS=real STUB_NOW=2026-10-07T13:30:00Z CLASS_IN_MIN=20 node app
 
 Fake NUSMods modules have a Monday lab, Tuesday online tutorial, Wednesday
 lecture (at Duke-NUS for GMS modules) and Thursday hybrid seminar. Try `XX9999` for a missing module,
-`DOWN1000` for a 502 or `BIG1000=WS:1` for more classes than a profile holds. Public buses include both live and timetable rows.
+`DOWN1000` for a 502, `TBA1000=LAB:1,TUT:1,LEC:1` for venues NUSMods does not have yet and a tutorial online in odd weeks,
+or `BIG1000=WS:1` for more classes than a profile holds. Public buses include both live and timetable rows.
 
 **External calls.** If `.private/fcm-service-account.json` exists, Android
 pushes can reach real devices. Web Push uses a fresh key on each run.

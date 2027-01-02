@@ -180,14 +180,26 @@ export interface Unresolved {
   offCampus?: boolean;
 }
 
+export const LIST_ONLY_KINDS = ['online', 'venueTba'] as const;
+export type ListOnlyKind = (typeof LIST_ONLY_KINDS)[number];
+
+export interface ListOnly {
+  kind: ListOnlyKind;
+  module: string;
+  day: number;
+  arriveByMin: number;
+  endMin?: number;
+  weeks?: LessonWeeks;
+}
+
 export interface ImportResult {
   trips: TimetableClass[];
   unresolved: Unresolved[];
+  listOnly: ListOnly[];
   term: Term;
   missing: string[];
   notFound: string[];
   failed: string[];
-  online: number;
   outsideNetwork: number;
 }
 
@@ -200,7 +212,10 @@ export const MODULE_CODE = /^[A-Z]{2,4}\d{4}[A-Z]{0,3}$/;
 const OFF_CAMPUS_M = 1500;
 export const outsideNetwork = (venue: string) => /^DUKE(?:NUS(?:-|$)|-?\d{1,2}-)/i.test(venue.trim());
 export const HYBRID_VENUE = /^E-HYBRID(?:_|$)/i;
-const ONLINE_VENUE = /^(E-LEARN|ONLINE|TBA|ZOOM)/;
+const ONLINE_VENUE = /^(E-LEARN|ONLINE|ZOOM)/i;
+const TBA_VENUE = /^(TBA|$)/i;
+const listOnlyKind = (venue: string): ListOnlyKind | null =>
+  ONLINE_VENUE.test(venue) ? 'online' : TBA_VENUE.test(venue) ? 'venueTba' : null;
 const FETCH_TIMEOUT_MS = 8000;
 
 export function shareModules(share: ShareUrl): string[] {
@@ -251,10 +266,10 @@ export async function resolveTrips(
 
   const trips: TimetableClass[] = [];
   const unresolved: ImportResult['unresolved'] = [];
+  const listOnly: ListOnly[] = [];
   const missing: string[] = [];
   const notFound = [...share.unread];
   const failed: string[] = [];
-  let online = 0;
   let outside = 0;
 
   modules.forEach((module, i) => {
@@ -274,15 +289,16 @@ export async function resolveTrips(
           continue;
         }
         const venue = (r.venue ?? '').trim();
-        if (!venue || ONLINE_VENUE.test(venue.toUpperCase())) {
-          online++;
+        const end = r.endTime ? { endMin: hhmm(r.endTime) } : {};
+        const kind = listOnlyKind(venue);
+        if (kind) {
+          listOnly.push({ kind, module, day, arriveByMin: start, ...end, ...(r.weeks ? { weeks: r.weeks } : {}) });
           continue;
         }
         if (outsideNetwork(venue)) {
           outside++;
           continue;
         }
-        const end = r.endTime ? { endMin: hhmm(r.endTime) } : {};
         const resolved = HYBRID_VENUE.test(venue) ? null : venueToStop(venue);
         if (!resolved || resolved.m > OFF_CAMPUS_M) {
           unresolved.push({
@@ -310,7 +326,7 @@ export async function resolveTrips(
   });
 
   trips.sort((a, b) => a.day - b.day || a.arriveByMin - b.arriveByMin || a.to.localeCompare(b.to));
-  return { trips, unresolved, term, missing, notFound, failed, online, outsideNetwork: outside };
+  return { trips, unresolved, listOnly, term, missing, notFound, failed, outsideNetwork: outside };
 }
 
 export class ImportInputError extends Error {}

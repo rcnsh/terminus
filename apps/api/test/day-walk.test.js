@@ -67,6 +67,17 @@ function shown({ mode, dest, label, detail, arrived, refreshAt, card }, trip) {
   return { label, refreshAt: Date.parse(refreshAt), plan: JSON.stringify([mode, dest, trip.key, arrived, card.choose, words]) };
 }
 
+const LISTED = {
+  'online before the day starts': [[300, 345]],
+  'online at midday': [[660, 780]],
+  'online over the end of the day': [[1050, 1170]],
+  'online in the evening, twice': [
+    [1140, 1200],
+    [1260, 1440],
+  ],
+};
+const listOnlyFor = (times) => times.map(([arriveByMin, endMin]) => ({ kind: 'online', module: 'CS1010S', day: 4, arriveByMin, endMin }));
+
 const days = [];
 for (const [when, unresolved] of Object.entries(LESSONS))
   for (const [around, tripsFor] of Object.entries(AROUND))
@@ -77,6 +88,19 @@ for (const [when, unresolved] of Object.entries(LESSONS))
         const profile = { ...DEFAULT_PROFILE, home, unresolved, manual };
         days.push({ name: `${when}, ${around}, ${where}${marked}`, here, rider: { userId: 'u', profile, day: dayFor(manual) } });
       }
+
+const listedDays = [];
+for (const [when, times] of Object.entries(LISTED))
+  for (const [around, tripsFor] of Object.entries({ ...AROUND, 'a trip tomorrow': () => [{ ...placed(600), day: 5 }] }))
+    for (const [where, { home, here }] of Object.entries(RIDERS).slice(0, 3))
+      for (const [marked, dayFor] of Object.entries(DAYS)) {
+        if (marked && around !== 'trips before and after') continue;
+        const listOnly = listOnlyFor(times);
+        const manual = tripsFor(listOnly);
+        const profile = { ...DEFAULT_PROFILE, home, listOnly, manual };
+        listedDays.push({ name: `${when}, ${around}, ${where}${marked}`, here, rider: { userId: 'u', profile, day: dayFor(manual) } });
+      }
+days.push(...listedDays);
 
 test('whenever a plan changes only because time passed, every earlier answer said to ask again by then', async () => {
   const late = [];
@@ -96,4 +120,49 @@ test('whenever a plan changes only because time passed, every earlier answer sai
     }
   }
   assert.deepEqual(late, []);
+});
+
+const WORDS_AND_TIMES = ['label', 'detail', 'refreshAt', 'title', 'line', 'glance', 'staleAt', 'nextChangeAt'];
+const withoutWords = (body) => JSON.parse(JSON.stringify(body, (key, value) => (WORDS_AND_TIMES.includes(key) ? undefined : value)));
+
+test('an online class changes no trip, way home, origin, mode or wake, and only the words for a day without trips', async () => {
+  const env = { TRIPS: {}, VAPID_PRIVATE_KEY: 'x' };
+  const wrong = [];
+  let kept = 0;
+  let over = 0;
+  for (const { name, here, rider } of listedDays) {
+    const ask = { at: here, place: null, to: null, h12: false };
+    const plain = { ...rider, profile: { ...rider.profile, listOnly: [] } };
+    const last = Math.max(...rider.profile.listOnly.map((u) => u.endMin));
+    const isTripDay = rider.profile.manual.some((c) => c.day === 4);
+    for (let minute = 0; minute < 1440; minute += 15) {
+      const [with_, without] = [
+        await nextFor(env, ctx, deps, rider, ask, at(minute)),
+        await nextFor(env, ctx, deps, plain, ask, at(minute)),
+      ];
+      if (with_.wakeAt !== without.wakeAt || with_.trip.key !== without.trip.key) wrong.push(`${name}: ${clock(at(minute))} wake or trip`);
+      assert.deepEqual(with_.update, without.update, name);
+      const isEmpty = without.body.mode === 'free' && without.body.label === 'No timetable yet';
+      const isListedAhead = without.body.label === 'Done for today' && minute < last;
+      if (isListedAhead) {
+        assert.match(with_.body.label, /^No (more )?campus trips today$/, name);
+        assert.deepEqual(withoutWords(with_.body), withoutWords(without.body), name);
+        if (rider.profile.manual.length) assert.equal(with_.body.detail, without.body.detail, name);
+        kept++;
+      } else if (!isTripDay && !isEmpty && minute >= last && minute < DEFAULT_PROFILE.dayEndMin) {
+        if (with_.body.mode === 'trip') assert.equal(with_.body.label, without.body.label, name);
+        else assert.equal(with_.body.label, 'No more campus trips today', name);
+        assert.deepEqual(withoutWords(with_.body), withoutWords(without.body), name);
+        over++;
+      } else if (!isEmpty && JSON.stringify(with_.body) !== JSON.stringify(without.body)) {
+        const [a, b] = [with_.body, without.body];
+        const isSameHeadline =
+          !isTripDay && a.mode === b.mode && a.label === b.label && (!rider.profile.manual.length || a.detail === b.detail);
+        if (!isSameHeadline) wrong.push(`${name}: ${clock(at(minute))} "${b.label}" to "${a.label}"`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(kept > 0);
+  assert.ok(over > 0);
 });
