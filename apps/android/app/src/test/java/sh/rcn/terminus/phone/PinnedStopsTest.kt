@@ -1,7 +1,9 @@
 package sh.rcn.terminus.phone
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.Api
 import sh.rcn.terminus.ui.BusRoute
 
 class PinnedStopsTest {
@@ -53,6 +55,18 @@ class PinnedStopsTest {
         asksAgain()
         assertEquals(soon + 5_000, vm.pinNextAt("COM3"))
         assertEquals(soon, vm.pinNextAt("COM3-OPP"))
+    }
+
+    @Test
+    fun everyBoardIsAskedForWithTheServicesThatHaveStopped() = phone {
+        fun asks(path: String) = asked(path).single().url.query.orEmpty().split("&")
+        pins("COM3")
+        assertTrue("stopped=1" in asks("/api/me/stops"))
+        vm.open(BusRoute.Stop("COM3"))
+        opens { refreshPage("COM3") }
+        assertTrue("stopped=1" in asks("/api/arrivals"))
+        opens { Api("A").nearbyJson(null, null) }
+        assertTrue("stopped=1" in asks("/api/me/nearby"))
     }
 
     @Test

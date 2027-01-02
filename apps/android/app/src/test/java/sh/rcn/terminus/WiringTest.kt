@@ -97,6 +97,12 @@ class WiringTest {
     }
 
     @Test
+    fun eachRedrawOfTheWidgetsHasAnAlarmOfItsOwn() {
+        val codes = Regex("requestCode(?:: Int)? = (\\d+)").findAll(source("widget/Refresher")).map { it.groupValues[1] }.toList()
+        assertTrue(codes.toString(), codes.size == 3 && codes.toSet().size == 3)
+    }
+
+    @Test
     fun everyScreenHearsOfANewLanguage() {
         val changed = source("ui/MainActivity").substringAfter("before.locales != newConfig.locales").substringBefore("}")
         for (model in listOf("vm", "account", "buses")) assertTrue(model, "$model.languageChanged()" in changed)

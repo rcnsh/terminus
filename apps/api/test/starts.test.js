@@ -266,6 +266,7 @@ test('a service with no start in sight says so instead of a day', () => {
   const never = { ...GRAPH, serviceHours: { ...GRAPH.serviceHours, R2: { weekday: null, saturday: null, sunday: null } } };
   const { starts } = shown('RAFFLES', at(WED, '12:00'), { graph: never });
   assert.deepEqual(starts.words[0].days, [{ label: 'No service this week', until: null }]);
+  assert.equal(shown('UTOWN', at(WED, '23:50'), { graph: never }).board.at(-1).svc, 'R2', 'and is listed last');
 });
 
 test('the words are in Chinese when asked for', () => {

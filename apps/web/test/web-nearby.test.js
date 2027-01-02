@@ -220,6 +220,7 @@ const startPolls = async (app) => {
 test('allowed, with a place known: asked for at once, and once more when the new fix is far from it', async () => {
   const { place, app } = await open({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
   assert.deepEqual(lats(app), [HERE]);
+  assert.equal(app.nearby()[0].query.stopped, '1', 'with the services that have stopped');
   assert.equal(skeleton(), true);
   assert.doesNotMatch(text(), /Finding/);
   await app.nearby()[0].answer(stopNamed('PGP'));
@@ -566,7 +567,12 @@ test('with no answer since, Nearby counts its times down, marks them as guesses 
   assert.deepEqual(await at(65), ['D2: about 1 minute, then about 3 minutes', 'A1: about 1 minute', 'K: No live times']);
   assert.deepEqual(shown(), ['~1 min', '~1 min']);
   assert.match(text(), /~ is an estimate, not a live time/);
-  assert.deepEqual(await at(190), ['D2: about 1 minute', 'A1: No live times', 'K: No live times']);
+  setNow(NINE + 125_000);
+  await comeBack();
+  assert.equal(said()[1], 'A1: about 1 minute', 'back from another app, before the next tick');
+  setNow(NINE + 190_000);
+  await comeBack();
+  assert.deepEqual(said(), ['D2: about 1 minute', 'A1: No live times', 'K: No live times']);
   await everyHalfMinute();
   await pass(1_500);
   await app.nearby().at(-1).fails();

@@ -160,6 +160,13 @@ internal class NearbySigns(
     val grid: NearbyGrid,
 )
 
+internal fun nearbyNote(stop: NearbyStop, board: SplitBoard): Int? =
+    when {
+        !stop.available -> R.string.no_live_data
+        board.running.isEmpty() && (board.stopped.isEmpty() || stop.starts == null) -> R.string.buses_none_here
+        else -> null
+    }
+
 @Composable
 internal fun NearbySign(signs: NearbySigns, i: Int, act: NearbyActions, modifier: Modifier = Modifier) {
     val s = signs.stops[i]
@@ -175,13 +182,7 @@ internal fun NearbySign(signs: NearbySigns, i: Int, act: NearbyActions, modifier
             if (act.pinsKnown) PinButton(s.code, act.pins, act.pinLimit, act.onPin, name = s.longName ?: s.name)
         },
     ) {
-        val note =
-            when {
-                !s.available -> R.string.no_live_data
-                running.isEmpty() && (stopped.isEmpty() || s.starts == null) -> R.string.buses_none_here
-                else -> null
-            }
-        note?.let {
+        nearbyNote(s, signs.boards[i])?.let {
             Text(stringResource(it), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))
         }
         if (running.isNotEmpty()) Heads(grid.gap, grid.cols)

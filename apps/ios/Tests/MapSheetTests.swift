@@ -121,6 +121,16 @@ private let arrivals = "GET /api/arrivals"
         }
     }
 
+    func testEveryBoardIsAskedForWithTheServicesThatHaveStopped() async throws {
+        let api = Api(token: "first-token")
+        _ = try? await api.nearby(lat: nil, lon: nil)
+        _ = try? await api.pinnedStops(["COM3"], lat: nil, lon: nil)
+        for line in [arrivals, "GET /api/me/nearby", FakeServer.stops] {
+            let query = try XCTUnwrap(FakeServer.asked(line).last?.query, line)
+            XCTAssertTrue(query.split(separator: "&").contains("stopped=1"), "\(line): \(query)")
+        }
+    }
+
     func testAnotherStopStartsWithNoBuses() {
         XCTAssertNotNil(map.board)
         map.closeSheet()

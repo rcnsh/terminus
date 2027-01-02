@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { NINE, PROFILE, drawn, fakePlace, fixAt, openApp, setNow, visit } from './_app.mjs';
+import { NINE, PROFILE, drawn, fakePlace, fixAt, minutes, openApp, setNow, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang } from './_web.mjs';
 
@@ -545,6 +545,40 @@ for (const [when, available, quality, said] of [
     await drawn();
     assert.equal(words(unfold()), `D2COM 3 · ${said}Show arrivals`);
   });
+
+test('a stop’s sheet counts every service, lists one whose start has passed, marks the one chosen, and closes its list at the next stop', async (t) => {
+  const stopped = { etaS: null, quality: 'ended', running: false, stopped: 'ended', towards: ['COM 3'], later: [] };
+  const late = { ...stopped, svc: 'D2', resumesAt: new Date(NINE + minutes(60)).toISOString() };
+  const due = { ...stopped, svc: 'R1', resumesAt: new Date(NINE - 1_000).toISOString() };
+  const from = new Date(NINE - minutes(5)).toISOString();
+  const starts = { heading: 'Service starts', words: [{ from, title: '1 service starts later', days: [{ label: 'Today', until: null }] }] };
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board: [...BOARD.board.slice(1), due, late] });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  assert.match(words(unfold()), /All 4 services$/);
+  unfold().click();
+  await drawn();
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 3);
+  const more = () => document.querySelector('.sheet-board .st-more');
+  more().click();
+  await drawn();
+  const row = () => document.querySelector('.sheet-board .st-row');
+  assert.equal(row().getAttribute('aria-pressed'), 'false');
+  row().click();
+  await drawn();
+  if (!more()) unfold().click();
+  await drawn();
+  if (!row()) more().click();
+  await drawn();
+  assert.equal(row().getAttribute('aria-pressed'), 'true');
+  await tapStop(map, UTOWN);
+  for (let i = 0; i < 5; i++) await drawn();
+  if (!more()) unfold().click();
+  await drawn();
+  assert.equal(more().getAttribute('aria-expanded'), 'false');
+});
 
 for (const [lang, short, offline, failed] of [
   ['en', "Couldn't update", 'Live times need a connection.', "Couldn't load the times. Trying again."],

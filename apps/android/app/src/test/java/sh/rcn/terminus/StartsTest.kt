@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.ui.NearbyText
+import sh.rcn.terminus.ui.nearbyNote
 
 class StartsTest {
     init {
@@ -64,7 +65,7 @@ class StartsTest {
         val first = stop.board.minOf { it.resumesAtMs!! }
         val (running, stopped) = splitBoard(stop.board, first)
         assertTrue(running.isNotEmpty() && stopped.isNotEmpty())
-        assertTrue(running.all { it.running && it.etaS == null && it.resumesAtMs == first })
+        assertTrue(running.all { it.running && it.etaS == null && it.resumesAtMs == first && it.quality == "scheduled" })
         assertEquals("No time yet", NearbyText.noTime(running[0]))
         val last = stop.board.maxOf { it.resumesAtMs!! }
         assertTrue(splitBoard(stop.board, last).stopped.isEmpty())
@@ -110,6 +111,10 @@ class StartsTest {
         val kept = json("nearby-night")
         val stops = kept.getJSONArray("stops")
         for (i in 0 until stops.length()) stops.getJSONObject(i).remove("starts")
-        assertNull(parseNearby(kept)[0].starts)
+        val stop = parseNearby(kept)[0]
+        assertNull(stop.starts)
+        val now = at("2026-08-27T15:50:00Z")
+        assertEquals("it says none is running instead", R.string.buses_none_here, nearbyNote(stop, splitBoard(stop.board, now)))
+        assertNull(utown("nearby-night").let { nearbyNote(it, splitBoard(it.board, now)) })
     }
 }
