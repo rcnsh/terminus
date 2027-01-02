@@ -107,7 +107,7 @@ export async function isApplied(profile: Profile, share: string, review: string)
   return profile.share === wholeText(share) && (await digestAfter(profile)) === review.split('.')[2];
 }
 
-interface Row {
+export interface Row {
   module: string;
   label: string;
   day: number;
@@ -132,9 +132,10 @@ function rowOf(c: SavedClass): Row {
     : { ...at, module: c.module, label: c.module, to: null, chosen: false, skipped: c.skipped === true };
 }
 
-const importedRows = (profile: Profile): Row[] => [...profileReply(profile).trips, ...profile.unresolved, ...profile.listOnly].map(rowOf);
+export const importedRows = (profile: Profile): Row[] =>
+  [...profileReply(profile).trips, ...profile.unresolved, ...profile.listOnly].map(rowOf);
 
-const needsStop = (row: Row): boolean => row.to === null && !row.skipped && !row.listOnly;
+export const needsStop = (row: Row): boolean => row.to === null && !row.skipped && !row.listOnly;
 
 const isSame = (a: Row, b: Row): boolean =>
   a.label === b.label &&
@@ -227,16 +228,18 @@ export function listed(names: string[]): string {
   return unique.length ? m().listAnd(listOf(unique), last) : last;
 }
 
+const stopName = (code: string): string => landmark(code)?.name ?? displayName(indexGraph(GRAPH).byCode.get(code), code);
+
+export function rowTime({ day, arriveByMin, endMin }: Row, h12: boolean): string {
+  const start = clockMin(arriveByMin, h12);
+  return m().classTime(day, endMin === undefined ? start : `${start}–${clockMin(endMin, h12)}`);
+}
+
 export async function importPreview(plan: ImportPlan, clientH12: boolean): Promise<ImportPreview> {
   const { profile, result } = plan;
   const next = asSaved(plan.next);
   const h12 = hour12(clientH12, profile);
-  const idx = indexGraph(GRAPH);
-  const stopName = (code: string) => landmark(code)?.name ?? displayName(idx.byCode.get(code), code);
-  const when = (row: Row) => {
-    const start = clockMin(row.arriveByMin, h12);
-    return m().classTime(row.day, row.endMin === undefined ? start : `${start}–${clockMin(row.endMin, h12)}`);
-  };
+  const when = (row: Row) => rowTime(row, h12);
   const where = (row: Row): string | null => {
     if (row.listOnly) return m()[row.listOnly];
     if (row.to === null) return row.venue || null;
@@ -296,9 +299,9 @@ export async function importPreview(plan: ImportPlan, clientH12: boolean): Promi
     m().importNeedsStop,
   );
   const online = listOnly('online');
-  add('online', online.length, m().importOnline(online.length), m().importOnlineListed, online);
+  add('online', online.length, m().importOnline(online.length), m().noTripNeeded, online);
   const venueTba = listOnly('venueTba');
-  add('venueTba', venueTba.length, m().importVenueTba(venueTba.length), m().importVenueTbaListed, venueTba);
+  add('venueTba', venueTba.length, m().importVenueTba(venueTba.length), m().importAgainForVenue, venueTba);
   add('outsideNetwork', outsideNetwork, m().importOutside(outsideNetwork), m().importLeftOut);
   addClasses('kept', placed(diff.kept), m().importKeeps);
   addClasses(

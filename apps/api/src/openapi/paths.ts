@@ -1335,6 +1335,7 @@ export function paths(): Record<string, unknown> {
         description:
           'The `ETag` header is the profile’s version (`"0"` before it is first saved). Send it back as `If-Match` on PUT to save only if no other device saved since.',
         operationId: 'getProfile',
+        parameters: [h12Param, langParam],
         responses: {
           '200': {
             ...ok({ $ref: '#/components/schemas/Profile' }),
@@ -1354,6 +1355,8 @@ export function paths(): Record<string, unknown> {
           'The new version comes back as `ETag`. `home.residence` in the reply is the residence kept for the home stops, which is the one sent only when its stops are those.',
         operationId: 'putProfile',
         parameters: [
+          h12Param,
+          langParam,
           {
             name: 'If-Match',
             in: 'header',

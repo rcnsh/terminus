@@ -21,6 +21,11 @@ export function useProfileLang(pref: LangPref | undefined): void {
   if (s && pref && pref !== 'auto') s.lang = pref;
 }
 
+export function useSavedLang(pref: LangPref, req: Request): void {
+  const s = store.getStore();
+  if (s) s.lang = pref === 'auto' ? langOfRequest(req) : pref;
+}
+
 export function langFromHeader(header: string | null | undefined): Lang {
   if (!header) return 'en';
   const tags = header
@@ -50,6 +55,8 @@ export function langOfRequest(req: Request): Lang {
 type Fn<A extends unknown[]> = (...a: A) => string;
 
 const classes = (n: number): string => `${n} ${n === 1 ? 'class' : 'classes'}`;
+
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const en = {
   now: 'now',
@@ -224,9 +231,7 @@ const en = {
   tomorrow: 'tomorrow',
   dayNames: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as readonly string[],
   shortDate: ((dow: number, date: number, month: number) =>
-    `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]} ${date} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month]}`) as Fn<
-    [number, number, number]
-  >,
+    `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]} ${date} ${monthNames[month]}`) as Fn<[number, number, number]>,
   nextClass: ((off: string | null, label: string, when: string, t: string) =>
     `${off ? `${off} · ` : ''}Next: ${label}, ${when} ${t}`) as Fn<[string | null, string, string, string]>,
   upcomingToday: 'Today',
@@ -300,9 +305,9 @@ const en = {
   importAdds: ((n: number) => `Add ${classes(n)}`) as Fn<[number]>,
   importNeedsStop: ((n: number) => `${classes(n)} ${n === 1 ? 'needs' : 'need'} a stop`) as Fn<[number]>,
   importOnline: ((n: number) => `${classes(n)} online`) as Fn<[number]>,
-  importOnlineListed: 'Listed in Today, with no trip to plan',
+  noTripNeeded: 'No trip needed',
   importVenueTba: ((n: number) => `${classes(n)} with venue TBA`) as Fn<[number]>,
-  importVenueTbaListed: 'Listed in Today. Import again once NUSMods has the venue',
+  importAgainForVenue: 'Import again when NUSMods has the venue',
   importOutside: ((n: number) => `${classes(n)} outside the shuttle network`) as Fn<[number]>,
   importLeftOut: 'Not added to your timetable',
   importKeeps: ((n: number) => `Keep ${classes(n)}`) as Fn<[number]>,
@@ -313,6 +318,15 @@ const en = {
   importNowHasStop: 'Now has a stop',
   importNowNeedsStop: 'Now needs a stop',
   importSkipped: 'Skipped',
+  savedClasses: ((n: number, term: string | null) => `${classes(n)}${term ? ` in ${term}` : ''}`) as Fn<[number, string | null]>,
+  savedTrips: ((n: number) => `${n} campus ${n === 1 ? 'trip' : 'trips'}`) as Fn<[number]>,
+  savedSkipped: ((n: number) => `${classes(n)} skipped`) as Fn<[number]>,
+  classAtStop: ((module: string, stop: string) => `${module} at ${stop}`) as Fn<[string, string]>,
+  andMore: ((list: string, n: number) => `${list} and ${n} more`) as Fn<[string, number]>,
+  weekNumbers: ((weeks: string, many: boolean) => `${many ? 'Weeks' : 'Week'} ${weeks}`) as Fn<[string, boolean]>,
+  weekDates: ((date: number, month: number, lastDate: number, lastMonth: number) =>
+    `${date} ${monthNames[month]}–${lastDate} ${monthNames[lastMonth]}`) as Fn<[number, number, number, number]>,
+  someWeeks: 'Some weeks',
   tooManyModules: ((n: number, max: number) => `that link has ${n} modules; the limit is ${max}`) as Fn<[number, number]>,
   notAModule: ((code: string) => `"${code}" is not a module code`) as Fn<[string]>,
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
@@ -615,9 +629,9 @@ const zh: Msgs = {
   importAdds: (n) => `添加 ${n} 节课`,
   importNeedsStop: (n) => `${n} 节课需要选择车站`,
   importOnline: (n) => `${n} 节线上课`,
-  importOnlineListed: '会列在“今天”里，无需规划行程',
+  noTripNeeded: '无需出行',
   importVenueTba: (n) => `${n} 节课地点待定`,
-  importVenueTbaListed: '会列在“今天”里。NUSMods 公布地点后，请重新导入',
+  importAgainForVenue: 'NUSMods 公布地点后请重新导入',
   importOutside: (n) => `${n} 节课不在校车路线范围内`,
   importLeftOut: '不会加入课表',
   importKeeps: (n) => `保留 ${n} 节课`,
@@ -628,6 +642,14 @@ const zh: Msgs = {
   importNowHasStop: '现在有车站了',
   importNowNeedsStop: '现在需要选择车站',
   importSkipped: '已跳过',
+  savedClasses: (n, term) => (term ? zs`${term}共 ${n} 节课` : `共 ${n} 节课`),
+  savedTrips: (n) => `${n} 个校园行程`,
+  savedSkipped: (n) => `已跳过 ${n} 节课`,
+  classAtStop: (module, stop) => zs`${module}在${stop}`,
+  andMore: (list, n) => zs`${list}，另有 ${n} 节`,
+  weekNumbers: (weeks) => `第 ${weeks} 周`,
+  weekDates: (date, month, lastDate, lastMonth) => `${month + 1} 月 ${date} 日至 ${lastMonth + 1} 月 ${lastDate} 日`,
+  someWeeks: '部分周次',
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,
   notAModule: (code) => `“${code}”不是模块代码`,
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,

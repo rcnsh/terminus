@@ -760,7 +760,7 @@ test('the link in the review with four lessons is 2 + 1 + 1, and each lesson is 
     kind: 'online',
     count: 1,
     title: '1 class online',
-    text: 'Listed in Today, with no trip to plan',
+    text: 'No trip needed',
     classes: [{ name: 'CS1010S', when: 'Tue 14:00–16:00', where: 'Online' }],
   });
   const { profile, unresolved } = await w.import(query);
@@ -789,7 +789,7 @@ test('every lesson in a link with every kind is counted once', async () => {
     kind: 'venueTba',
     count: 2,
     title: '2 classes with venue TBA',
-    text: 'Listed in Today. Import again once NUSMods has the venue',
+    text: 'Import again when NUSMods has the venue',
     classes: [
       { name: 'PC1101', when: 'Mon 10:00–12:00', where: 'Venue TBA' },
       { name: 'PC1101', when: 'Tue 09:00–11:00', where: 'Venue TBA' },
@@ -1015,8 +1015,8 @@ test('online and TBA classes are worded in Chinese', async () => {
   assert.deepEqual(
     p.groups.map(({ title, text, classes }) => [title, text, classes[0].when, classes[0].where]),
     [
-      ['1 节线上课', '会列在“今天”里，无需规划行程', '周二 14:00–16:00', '线上'],
-      ['1 节课地点待定', '会列在“今天”里。NUSMods 公布地点后，请重新导入', '周五 10:00–12:00', '地点待定'],
+      ['1 节线上课', '无需出行', '周二 14:00–16:00', '线上'],
+      ['1 节课地点待定', 'NUSMods 公布地点后请重新导入', '周五 10:00–12:00', '地点待定'],
     ],
   );
 });

@@ -1057,6 +1057,87 @@ export function components(): Record<string, unknown> {
           weeks: { $ref: '#/components/schemas/Class/properties/weeks' },
         },
       },
+      SavedClasses: {
+        type: ['object', 'null'],
+        readOnly: true,
+        description:
+          'What the import saved, in words: every class it put in `trips`, `unresolved` and `listOnly`, each in one group, so the groups add up to the number in `title`. Classes added by hand are not in it. Null with nothing imported. ' +
+          'Written for each reply, in its language and clock, from the profile as it now is: choosing a stop moves that class into `campus`. Show it as it comes. Never stored, and ignored when sent back.',
+        required: ['title', 'groups'],
+        properties: {
+          title: { type: 'string' },
+          groups: {
+            type: 'array',
+            description: 'In the order to show them, without empty ones.',
+            items: {
+              type: 'object',
+              required: ['kind', 'count', 'title', 'text', 'classes'],
+              properties: {
+                kind: {
+                  type: 'string',
+                  enum: ['campus', 'needsStop', 'online', 'venueTba', 'skipped'],
+                  description:
+                    '`campus`: classes with a stop, which get trips. `needsStop`: classes whose stop is still to choose. `online` and `venueTba`: classes in `listOnly`. `skipped`: classes without a stop that the rider skipped.',
+                },
+                count: { type: 'integer', minimum: 1 },
+                title: { type: 'string' },
+                text: {
+                  type: ['string', 'null'],
+                  description: 'A line under the title. For `campus`, the first few classes with their stops.',
+                },
+                classes: {
+                  type: 'array',
+                  description: 'The classes counted, in the order of the week from Monday. Empty for `campus`: they are in `trips`.',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'when', 'where'],
+                    properties: {
+                      name: { type: 'string' },
+                      when: { type: 'string' },
+                      where: { type: 'string', description: 'The venue, or that it is online or has none yet.' },
+                      weeks: { type: 'string', description: 'The teaching weeks it runs in. Left out when it runs in all of them.' },
+                      choose: {
+                        $ref: '#/components/schemas/ChooseStop',
+                        description: 'Only in `needsStop`: the button that picks its stop.',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        example: {
+          title: '4 classes in Sem 1 2026/27',
+          groups: [
+            { kind: 'campus', count: 2, title: '2 campus trips', text: 'CS1010S at COM 3 · MA2001 at BIZ 2', classes: [] },
+            {
+              kind: 'needsStop',
+              count: 1,
+              title: '1 class needs a stop',
+              text: null,
+              classes: [
+                {
+                  name: 'GEA1000',
+                  when: 'Thu 11:00–13:00',
+                  where: 'E-Hybrid_B',
+                  choose: {
+                    label: 'Choose a stop',
+                    lesson: { module: 'GEA1000', venue: 'E-Hybrid_B', day: 4, arriveByMin: 660, endMin: 780 },
+                  },
+                },
+              ],
+            },
+            {
+              kind: 'online',
+              count: 1,
+              title: '1 class online',
+              text: 'No trip needed',
+              classes: [{ name: 'CS1010S', when: 'Tue 14:00–16:00', where: 'Online', weeks: 'Weeks 1, 3, 5' }],
+            },
+          ],
+        },
+      },
       ChooseStop: {
         type: 'object',
         description:
@@ -1341,6 +1422,7 @@ export function components(): Record<string, unknown> {
               once: { type: 'integer', example: 10, description: 'Most one-off trips.' },
             },
           },
+          lessons: { $ref: '#/components/schemas/SavedClasses' },
         },
       },
       Me: {

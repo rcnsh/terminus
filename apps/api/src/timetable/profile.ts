@@ -670,7 +670,7 @@ export const listOnlyRowKey = (u: ListOnly): string => ['lesson', u.day, u.arriv
 
 export const lessonTimes = (u: Lesson) => ({ startMin: u.arriveByMin, endMin: lessonEndMin(u) });
 
-export function chooseStopFor({ module, venue, day, arriveByMin, endMin }: Unresolved): ChooseStop {
+export function chooseStopFor({ module, venue, day, arriveByMin, endMin }: Omit<Unresolved, 'weeks'>): ChooseStop {
   return { label: m().chooseAStop, lesson: { module, venue, day, arriveByMin, ...(endMin === undefined ? {} : { endMin }) } };
 }
 
