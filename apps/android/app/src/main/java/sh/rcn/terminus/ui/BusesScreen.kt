@@ -1525,12 +1525,12 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
     var band by remember { mutableStateOf(0) }
     val lineScroll = rememberSaveable(key, saver = LineScroll.Saver) { LineScroll() }
     val gap = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val aim = LineAim.of(line?.running, failure)
+    val aim = LineAim.of(line?.hasStopped, failure)
     var arrived by rememberSaveable(key) { mutableStateOf(false) }
     LaunchedEffect(line != null) {
         if (line == null || arrived) return@LaunchedEffect
         arrived = true
-        if (!line.running) scroll.animateScrollTo(0)
+        if (line.hasStopped) scroll.animateScrollTo(0)
     }
     LaunchedEffect(aim) {
         val yourStop = snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()
@@ -1661,7 +1661,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                             ) { code ->
                                 vm.open(BusRoute.Stop(code))
                             }
-                            if (line.here != null && line.running)
+                            if (line.here != null && !line.hasStopped)
                                 Text(
                                     stringResource(R.string.buses_times_here_only),
                                     style = MaterialTheme.typography.bodySmall,

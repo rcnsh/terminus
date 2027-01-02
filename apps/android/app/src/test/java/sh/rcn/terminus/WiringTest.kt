@@ -277,7 +277,9 @@ class WiringTest {
     @Test
     fun aLinePageScrollsToItsMessageOrYourStop() {
         val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
-        assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)
+        assertTrue("val aim = LineAim.of(line?.hasStopped, failure)\n" in page)
+        assertTrue("if (line.hasStopped) scroll.animateScrollTo(0)\n" in page)
+        assertTrue("if (line.here != null && !line.hasStopped)\n" in page)
         assertTrue("LaunchedEffect(aim) {" in page)
         assertTrue("lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }" in page)
     }

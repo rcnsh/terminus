@@ -268,8 +268,10 @@ struct Line: Decodable, Sendable {
 
     var placesBuses: Bool { available && !isDueHere && (quality != "unknown" || out != nil) }
 
+    var hasStopped: Bool { !running && !isDueHere }
+
     func whyStopped(now: Date) -> Stopped? {
-        Stopped.of(running: running || isDueHere, why: stopped, resumesAt: resumesAt, now: now, quality: quality)
+        Stopped.of(running: !hasStopped, why: stopped, resumesAt: resumesAt, now: now, quality: quality)
     }
 
     func aged(_ now: Date) -> Line {

@@ -25,7 +25,7 @@ final class MapModel {
     enum BusStatus: Equatable {
         case finding
         case running(Int)
-        case noneRunning, unavailable
+        case noneRunning, old, unavailable
     }
 
     struct Spot: Equatable {
@@ -210,7 +210,8 @@ final class MapModel {
             busesStale = list.stale && !list.buses.isEmpty
             heardAt = Date()
             busAnswers += 1
-            busStatus = !list.available ? .unavailable : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
+            busStatus =
+                !list.available ? .unavailable : !list.buses.isEmpty ? .running(list.buses.count) : list.stale ? .old : .noneRunning
             if buses.isEmpty { Timings.drop(.mapBus) }
             if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { closeSheet() }
             return false

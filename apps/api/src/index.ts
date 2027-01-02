@@ -125,6 +125,7 @@ function lineOut(svc: string, out: number, live: ActiveBuses, nowMs: number): { 
 
 function stoppedQuality(svc: string, live: ActiveBuses | null, row: BoardRow | null, nowMs: number): Quality {
   if (row?.running && isMeasured(row.quality)) return row.quality;
+  if (row?.quality === 'unknown') return 'unknown';
   return live && isReadSinceClosing(GRAPH, svc, live.fetchedAt, nowMs) ? 'ended' : 'unknown';
 }
 

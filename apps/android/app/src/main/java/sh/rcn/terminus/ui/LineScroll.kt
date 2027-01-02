@@ -9,10 +9,10 @@ internal enum class LineAim {
     Nowhere;
 
     companion object {
-        fun of(running: Boolean?, failure: LineFailure?): LineAim =
+        fun of(stopped: Boolean?, failure: LineFailure?): LineAim =
             when {
-                running == null && failure != null -> Message
-                running == false -> Nowhere
+                stopped == null && failure != null -> Message
+                stopped == true -> Nowhere
                 else -> YourStop
             }
     }

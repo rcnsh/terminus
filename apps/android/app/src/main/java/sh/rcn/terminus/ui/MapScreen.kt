@@ -1263,6 +1263,7 @@ private fun BusStatusLine(status: BusStatus, svc: String) {
             is BusStatus.Running ->
                 if (status.count == 1) stringResource(R.string.map_one_bus, svc) else stringResource(R.string.map_buses, status.count, svc)
             BusStatus.NoneRunning -> stringResource(R.string.map_no_buses, svc)
+            BusStatus.Old -> stringResource(R.string.map_buses_stale)
             BusStatus.Unavailable -> stringResource(R.string.map_buses_unavailable)
         }
     StatusChip(text)

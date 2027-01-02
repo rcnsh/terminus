@@ -703,7 +703,7 @@ export function components(): Record<string, unknown> {
             type: ['string', 'null'],
             enum: ['ended', 'unknown', 'live', 'stale', null],
             description:
-              'What live data says of a service that is not running, before a page says what `stopped` does. `ended`: its buses have been read since it closed, and none is out. `unknown`: they have not, so its last bus may still be on the way; say there are no live times, and keep `resumesAt`. `live` or `stale`: a bus of it is still due at `stop`, so say nothing of it having stopped. Null while it runs.',
+              'What live data says of a service that is not running, before a page says what `stopped` does. `ended`: its buses, and the times at `stop` when one is asked for, have been read since it closed, and no bus is out or due. `unknown`: one of them has not, so its last bus may still be on the way; say there are no live times, and keep `resumesAt`. `live` or `stale`: a bus of it is still due at `stop`, so say nothing of it having stopped. Null while it runs.',
           },
           stops: {
             type: 'array',

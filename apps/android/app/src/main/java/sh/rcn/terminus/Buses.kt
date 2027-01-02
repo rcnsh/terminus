@@ -82,7 +82,10 @@ data class Line(
     val placesBuses: Boolean
         get() = available && !isDueHere && (quality != "unknown" || out != null)
 
-    fun whyStopped(nowMs: Long): Stopped? = Stopped.of(running || isDueHere, stopped, resumesAtMs, nowMs, quality)
+    val hasStopped: Boolean
+        get() = !running && !isDueHere
+
+    fun whyStopped(nowMs: Long): Stopped? = Stopped.of(!hasStopped, stopped, resumesAtMs, nowMs, quality)
 
     fun aged(nowMs: Long): Line =
         if (gotMs == null || here?.row == null) this else copy(here = here.copy(row = BusTimes.aged(here.row, gotMs, nowMs)))

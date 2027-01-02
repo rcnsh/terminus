@@ -897,9 +897,10 @@ const BusMark = ({ between = false }) =>
   html`<span class="bt-bus" aria-hidden="true"><${Icon} paths=${BUS} /></span><span class="sr-only">${between ? t('Bus between stops') : t('Bus here')}</span>`;
 const Plate = ({ b }) => html`${b.plate && html`<span class="bt-plate">${b.plate}</span>`}<${Crowd} crowd=${b.crowd} />`;
 
-function YourTime({ r }) {
+function YourTime({ r, stopped }) {
   if (!r) return null;
-  if (r.running === false) return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(r, tick.get())[0]}</span></span>`;
+  if (r.running === false)
+    return html`<span class="bt-yours"><span class="bt-big none">${stoppedWords(stopped ?? r, tick.get())[0]}</span></span>`;
   return html`
     <span class="bt-yours">
       <${Big} r=${r} />
@@ -964,11 +965,13 @@ function LinePage({ svc, stop }) {
     scrolled.current = key;
     document.querySelector('.bt-stop.mine')?.scrollIntoView({ block: 'center' });
   }, [key, drawn]);
+  const isDueHere = data?.quality === 'live' || data?.quality === 'stale';
+  const stopped = data?.running === false && !isDueHere;
   const arrived = useRef(null);
   useEffect(() => {
     if (!data || arrived.current === key) return;
     arrived.current = key;
-    if (data.running === false && stop) window.scrollTo({ top: 0 });
+    if (stopped && stop) window.scrollTo({ top: 0 });
   }, [key, Boolean(data)]);
   const where = r?.name;
   const head = html`
@@ -985,8 +988,6 @@ function LinePage({ svc, stop }) {
   const stops = data?.stops ?? campusLine(svc, r);
 
   const n = new Set(stops.map((s) => s.code)).size;
-  const isDueHere = data?.quality === 'live' || data?.quality === 'stale';
-  const stopped = data?.running === false && !isDueHere;
   const isPlaced = data?.available && !isDueHere;
   const buses = isPlaced && !stopped ? data.buses : [];
   const running =
@@ -1024,7 +1025,7 @@ function LinePage({ svc, stop }) {
                 ${here.map((b) => html`<span class="bt-bus-info" key=${b.id}><${Plate} b=${b} /></span>`)}
                 ${s.services?.length > 0 && html`<span class="bt-others">${s.services.map((x) => html`<${Chip} key=${x} svc=${x} cls="tiny" />`)}</span>`}
               </span>
-              ${isMine && (data ? html`<${YourTime} r=${aged(data.stop.row, mine.got, now)} />` : html`<${YourTimeWaiting} />`)}
+              ${isMine && (data ? html`<${YourTime} r=${aged(data.stop.row, mine.got, now)} stopped=${stopped ? data : null} />` : html`<${YourTimeWaiting} />`)}
             </button>
           </li>
           ${between.map(

@@ -40,6 +40,8 @@ sealed interface BusStatus {
 
     data object NoneRunning : BusStatus
 
+    data object Old : BusStatus
+
     data object Unavailable : BusStatus
 }
 
@@ -266,7 +268,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
             val status =
                 when {
                     !list.available -> BusStatus.Unavailable
-                    list.buses.isEmpty() -> BusStatus.NoneRunning
+                    list.buses.isEmpty() -> if (list.stale) BusStatus.Old else BusStatus.NoneRunning
                     else -> BusStatus.Running(list.buses.size)
                 }
             if (status !is BusStatus.Running) noBuses()

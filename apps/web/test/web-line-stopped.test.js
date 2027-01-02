@@ -34,9 +34,15 @@ async function page(reply, lang = 'en') {
   setNow(NIGHT);
   const app = await openApp({ hash: '#buses/line/D1/YIH', place: fakePlace({ state: 'denied' }), lang });
   await app.asked.find((x) => x.path === '/api/campus')?.answer(CAMPUS);
+  const went = [];
+  Element.prototype.scrollIntoView = function () {
+    went.push(this.className);
+  };
+  window.scrollTo = ({ top }) => went.push(top);
   await app.asked.find((x) => x.path === '/api/line').answer(reply);
   await drawn();
   return {
+    went,
     note: text('.bt-stopped-note'),
     stop: $('#tab-buses .bt-yours .bt-big').textContent,
     summary: $('#tab-buses .bt-summary')?.textContent ?? null,
@@ -57,25 +63,27 @@ for (const [when, reply, said] of [
     { ...IN_DOUBT, stop: { code: 'YIH', index: 1, row: row('unknown') } },
     { note: ['No live times', BACK], stop: 'No live times' },
   ],
-  ['only the stop was read since', IN_DOUBT, { note: ['No live times', BACK], stop: 'Stopped for today' }],
+  ['only the stop was read since', IN_DOUBT, { note: ['No live times', BACK], stop: 'No live times' }],
   [
     'only the buses were read since',
-    { stop: { code: 'YIH', index: 1, row: row('unknown') } },
-    { note: ['Stopped for today', BACK], stop: 'No live times' },
+    { quality: 'unknown', stop: { code: 'YIH', index: 1, row: row('unknown') } },
+    { note: ['No live times', BACK], stop: 'No live times' },
   ],
-  ['it opens later today, in doubt', { ...IN_DOUBT, stopped: 'notYet' }, { note: ['No live times', BACK], stop: 'Stopped for today' }],
-  ['it does not run today, in doubt', { ...IN_DOUBT, stopped: 'noService' }, { note: ['No live times', BACK], stop: 'Stopped for today' }],
-  ['it opens later today', { stopped: 'notYet' }, { note: ['Not running yet', BACK], stop: 'Stopped for today' }],
+  ['it opens later today, in doubt', { ...IN_DOUBT, stopped: 'notYet' }, { note: ['No live times', BACK], stop: 'No live times' }],
+  ['it does not run today, in doubt', { ...IN_DOUBT, stopped: 'noService' }, { note: ['No live times', BACK], stop: 'No live times' }],
+  ['it opens later today', { stopped: 'notYet' }, { note: ['Not running yet', BACK], stop: 'Not running yet' }],
 ])
   test(`a closed service’s page when ${when}`, async () => {
-    assert.deepEqual(await page(line(reply)), { ...said, summary: null, unplaced: null });
+    const { went, ...shown } = await page(line(reply));
+    assert.deepEqual(shown, { ...said, summary: null, unplaced: null });
+    assert.equal(went.at(-1), 0, 'its words are at the top');
   });
 
 const LAST = { code: 'YIH', index: 1, row: row('live', { etaS: 240, eta: '4 min', running: true, stopped: undefined }) };
 
 test('a closed service with a bus still due at the stop is not said to have stopped', async () => {
   for (const quality of ['live', 'stale'])
-    assert.deepEqual(await page(line({ quality, stop: LAST })), { note: [], stop: '4 min', summary: '', unplaced: UNPLACED });
+    assert.deepEqual(await page(line({ quality, stop: LAST })), { went: [], note: [], stop: '4 min', summary: '', unplaced: UNPLACED });
 });
 
 test('the same in Chinese', async () => {

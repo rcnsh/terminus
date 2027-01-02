@@ -1,4 +1,5 @@
 import CoreLocation
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -207,6 +208,56 @@ private let (first, second) = ("first-token", "second-token")
         await stops.refreshLine("D2", from: nil, force: true)
         XCTAssertEqual(stops.lineFailed[key], .unreached)
         XCTAssertNotEqual(LineFailure.unknown.words, LineFailure.unreached.words)
+    }
+
+    func testAServicePageLeavesYourStopOnlyForTheWordsThatItStopped() async throws {
+        let line = "GET /api/line"
+        defer { FakeServer.release(line) }
+        await stops.loadCampus()
+        let seq = try XCTUnwrap(stops.campus?.routes["D2"]?.seq)
+        let listed = seq.map { #"{"code":"\#($0)","name":"\#($0)","services":[]}"# }.joined(separator: ",")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func moved(_ quality: String, row: String, at here: Int) async throws -> CGFloat {
+            FakeServer.hold(line)
+            FakeServer.reply(
+                line,
+                .init(
+                    body: """
+                        {"svc":"D2","stops":[\(listed)],"buses":[],"running":false,"stopped":"ended","quality":"\(quality)","available":true,
+                        "stop":{"code":"\(seq[here])","index":\(here),"row":\(row)}}
+                        """))
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(
+                rootView: NavigationStack { BusLinePage(svc: "D2", from: seq[here]) }.environment(stops).environment(app))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            var scroll: UIScrollView? { scrollView(window) }
+            func down() -> CGFloat { scroll.map { $0.contentOffset.y + $0.adjustedContentInset.top } ?? 0 }
+            func settle() async throws {
+                var last = -1.0
+                while last != down() {
+                    last = down()
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+            }
+            await FakeServer.until("your stop is shown while the page waits") { down() > 100 && FakeServer.waiting(line) == 1 }
+            try await settle()
+            FakeServer.release(line)
+            await FakeServer.until("the line") { stops.lines[BusesModel.lineKey("D2", seq[here])] != nil }
+            try await settle()
+            return down()
+        }
+        let due = #"{"svc":"D2","etaS":240,"quality":"live","running":true}"#
+        let over = #"{"svc":"D2","quality":"ended","running":false,"stopped":"ended"}"#
+        let (stopped, stillDue) = (
+            try await moved("ended", row: over, at: seq.count - 1), try await moved("live", row: due, at: seq.count - 2)
+        )
+        XCTAssertEqual(stopped, 0, accuracy: 1, "its words are at the top")
+        XCTAssertGreaterThan(stillDue, 100, "the last bus stays in view")
+    }
+
+    private func scrollView(_ view: UIView) -> UIScrollView? {
+        (view as? UIScrollView) ?? view.subviews.lazy.compactMap(scrollView).first
     }
 
     func testNotGoingOnAnAlertClearsTheErrorAndThePlaceOfTheCardItReplaces() async {

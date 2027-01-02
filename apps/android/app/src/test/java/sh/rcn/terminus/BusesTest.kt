@@ -740,9 +740,14 @@ class BusesTest {
         assertEquals("nothing at all", ("No live times" to back) to false, said(page("unknown", out = "null", available = false)))
         for (why in listOf("notYet", "noService")) assertEquals(why, "No live times" to back, said(page("unknown", why = why)).first)
         assertEquals("Not running yet" to back, said(page("ended", why = "notYet")).first)
-        for (q in listOf("live", "stale")) assertEquals("a bus is still due at the stop", null to false, said(page(q)))
+        for (q in listOf("live", "stale")) {
+            assertEquals("a bus is still due at the stop", null to false, said(page(q)))
+            assertFalse("the page stays at the stop, as for a running service", page(q).hasStopped)
+        }
+        for (q in listOf("ended", "unknown", null)) assertTrue(page(q).hasStopped)
         val runs = Line.parse(JSONObject("""{"svc": "D1", "stops": [], "buses": [], "running": true, "quality": null, "out": null}"""))
         assertEquals(null to true, said(runs))
+        assertFalse(runs.hasStopped)
         try {
             TestStrings.install("values-zh")
             assertEquals("暂无实时时间" to "明天 07:15 恢复", said(page("unknown")).first)

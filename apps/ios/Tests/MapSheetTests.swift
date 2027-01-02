@@ -91,7 +91,7 @@ private let arrivals = "GET /api/arrivals"
     func testOnlyACountFadesAndAMessageStepsAside() {
         defer { (map.busStatus, map.busesStale, map.aside) = (nil, false, nil) }
         let by = CGSize(width: 72, height: 5)
-        for status in [MapModel.BusStatus.running(3), .noneRunning, .unavailable, .finding] {
+        for status in [MapModel.BusStatus.running(3), .noneRunning, .old, .unavailable, .finding] {
             map.busStatus = status
             map.aside = nil
             XCTAssertFalse(map.wordsFade)
@@ -104,6 +104,21 @@ private let arrivals = "GET /api/arrivals"
         map.busesStale = true
         XCTAssertFalse(map.wordsFade, "the count stays with a message beside it")
         XCTAssertEqual(map.wordsMove, by)
+    }
+
+    func testAnOldEmptyListOfBusesDoesNotSayNoneAreRunning() async {
+        let bus = #"{"id":"b1","lat":1.3,"lon":103.77}"#
+        map.choose("D1")
+        for (available, stale, buses, says) in [
+            (true, false, "", "No D1 buses running right now."), (true, true, "", "Bus positions may be out of date"),
+            (true, true, bus, "1 bus on D1"), (false, false, "", "Live buses aren't available right now."),
+        ] {
+            FakeServer.reply(
+                "GET /api/buses", .init(body: #"{"svc":"D1","available":\#(available),"stale":\#(stale),"buses":[\#(buses)]}"#))
+            await map.refreshBuses()
+            XCTAssertEqual(map.busStatus?.text("D1"), says)
+            XCTAssertEqual(map.busesStale, stale && !buses.isEmpty, "the words below a count")
+        }
     }
 
     func testAnotherStopStartsWithNoBuses() {

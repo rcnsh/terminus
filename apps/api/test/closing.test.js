@@ -201,7 +201,7 @@ test('a healthy service page: in doubt until its buses are read after closing, w
   assert.equal((await here(-36_000, LINE)).body.quality, null, 'nothing to say while it runs');
 });
 
-test('the stop on a service page goes by its own times, and a bus still due there keeps the service from having stopped', async () => {
+test('a service page with a stop says stopped only once both its buses and its times there are read after closing', async () => {
   const AT_YIH = `${LINE}&stop=YIH`;
   const { here } = makeWorld();
   await here(-2, AT_YIH);
@@ -210,7 +210,11 @@ test('the stop on a service page goes by its own times, and a bus still due ther
   const other = makeWorld();
   await other.here(-2, AT_YIH);
   const turned = (await other.here(20, AT_YIH, refusing('shuttle-service', 503)())).body;
-  assert.deepEqual([turned.quality, turned.stop.row.quality], ['ended', 'unknown']);
+  assert.deepEqual([turned.quality, turned.stop.row.quality], ['unknown', 'unknown'], 'the buses were read since, its times were not');
+  assert.deepEqual([turned.out.outText, turned.resumesAt], ['None out', MORNING]);
+  assert.equal((await other.here(22, LINE)).body.quality, 'ended', 'the page without a stop goes by the buses alone');
+  const back = (await other.here(140, AT_YIH)).body;
+  assert.deepEqual([back.quality, back.stop.row.quality], ['ended', 'ended']);
 
   const late = makeFetch({ byStop: { YIH: [{ name: 'D1', arrivalTime: '4', nextArrivalTime: '-', arrivalTime_veh_plate: 'PD1' }] } });
   const last = (await makeWorld().here(60, AT_YIH, late)).body;

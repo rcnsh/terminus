@@ -10,6 +10,7 @@ import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.R
 import sh.rcn.terminus.StopSummary
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.ui.BusStatus
 import sh.rcn.terminus.ui.MapAim
 import sh.rcn.terminus.ui.MapSheet
 import sh.rcn.terminus.ui.MapViewModel
@@ -68,6 +69,28 @@ class MapStopTest {
             assertFalse("asked for, not answered", map.state.value.failed)
             offline()
             assertTrue(map.state.value.failed)
+        }
+    }
+
+    @Test
+    fun anOldEmptyListOfBusesDoesNotSayNoneAreRunning() = map { map ->
+        val bus = """{"id": "b1", "lat": 1.3, "lon": 103.77}"""
+        map.choose("D1")
+        for ((available, stale, buses, says) in
+            listOf(
+                listOf(true, false, "", BusStatus.NoneRunning),
+                listOf(true, true, "", BusStatus.Old),
+                listOf(true, true, bus, BusStatus.Running(1)),
+                listOf(false, false, "", BusStatus.Unavailable),
+            )) {
+            opens { map.refreshBuses() }
+            answer(
+                asked("/api/buses").single(),
+                200,
+                """{"svc": "D1", "available": $available, "stale": $stale, "buses": [$buses]}""",
+            )
+            assertEquals(says, map.ui.busStatus)
+            assertEquals("the words below a count", stale == true && buses == bus, map.ui.busesStale)
         }
     }
 

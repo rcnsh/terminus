@@ -35,12 +35,12 @@ struct BusLinePage: View {
                 }
                 .background(Color.page)
                 .onChange(of: line?.here?.index ?? waitingAt, initial: true) { _, i in
-                    guard let i, !scrolled, line?.running != false else { return }
+                    guard let i, !scrolled, line?.hasStopped != true else { return }
                     scrolled = true
                     withAnimation(.snappy) { proxy.scrollTo("s\(i)", anchor: UnitPoint(x: 0.5, y: 0.35)) }
                 }
                 .onChange(of: line == nil) { _, waiting in
-                    guard !waiting, line?.running == false, scrolled else { return }
+                    guard !waiting, line?.hasStopped == true, scrolled else { return }
                     withAnimation(.snappy) { proxy.scrollTo("top", anchor: .top) }
                 }
             }
@@ -99,7 +99,7 @@ struct BusLinePage: View {
             LineList(line: line, color: color, colors: model.campus?.colors ?? [:]) { code in
                 model.path.append(.stop(code))
             }
-            if line.here != nil && line.running {
+            if line.here != nil && !line.hasStopped {
                 Text(L("Times are shown for your stop only.")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
             }
         } else if let failure = model.lineFailed[key] {
