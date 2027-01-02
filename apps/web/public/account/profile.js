@@ -4,6 +4,7 @@ import {
   apiTagged,
   dropTiming,
   endTiming,
+  hour12,
   onRenewalBlocked,
   serverNow,
   setClockPref,
@@ -235,7 +236,7 @@ function record(change) {
 }
 
 const isProfile = (doc) => !Array.isArray(doc) && Object.keys(doc).length > 0;
-const mayHaveSaved = (err, wasOnline) => (err.status ? err.status >= 500 : err.replied || wasOnline);
+export const mayHaveSaved = (err, wasOnline = true) => (err.status ? err.status >= 500 : err.replied || wasOnline);
 
 async function putProfile(account, doc, etag) {
   const reply = await askFor(account, { method: 'PUT', body: doc, ifMatch: etag ?? undefined });
@@ -350,23 +351,34 @@ export async function saveNow(mine) {
 export const pendingVenues = (doc) => (doc.unresolved ?? []).filter((u) => !u.skipped);
 export const pendingText = (n) => (n === 1 ? t('1 class needs a stop') : t('{0} classes need a stop', n));
 
-export async function importTimetable(share) {
+async function settleSaves() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  const account = accountNow();
   while (importing) await importing.catch(() => {});
   sendSave().catch(() => {});
   while (sending) await sending.done.catch(() => {});
+}
+
+const askImport = (account, step, body) => askFor(account, { method: 'POST', body }, `/api/me/import/${step}${hour12() ? '?h12=1' : ''}`);
+
+export async function previewImport(account, share, isWanted) {
+  await settleSaves();
+  if (!isWanted()) throw moved(false);
+  const { data } = await askImport(account, 'preview', { share });
+  if (!data.review || !Array.isArray(data.groups)) throw unreadable();
+  return data;
+}
+
+export async function applyImport(account, share, review) {
+  await settleSaves();
   const run = (async () => {
     try {
-      const { data, etag } = await askFor(account, { method: 'POST', body: { share } }, '/api/me/import');
-      if (data.unresolved) data.profile.unresolved ??= data.unresolved;
+      const { data, etag } = await askImport(account, 'apply', { share, review });
+      if (!data.profile) throw unreadable();
       confirmed = { doc: data.profile, etag };
-      const doc = withChanges(data.profile, pending);
-      profile.set(doc);
+      profile.set(withChanges(data.profile, pending));
       lastImport.set({ term: data.term, needsReimport: data.needsReimport === true });
-      const listed = data.unresolved ?? [];
-      return { ...data, unresolved: listed };
+      return data;
     } finally {
       if (isAccountNow(account)) importing = null;
       if (!saveTimer) sendSave().catch(() => {});

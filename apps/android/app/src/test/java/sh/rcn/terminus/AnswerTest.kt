@@ -96,7 +96,8 @@ class AnswerTest {
         assertThrows(ParseError::class.java) { parseNearby(JSONObject("""{"stops":[{"board":[]}]}""")) }
         assertThrows(ParseError::class.java) { Campus.parse(JSONObject("{}")) }
         assertThrows(ParseError::class.java) { DayPlan.parse(JSONObject("""{"items":[1]}""")) }
-        assertThrows(ParseError::class.java) { ImportResult.parse(JSONObject("{}")) }
+        assertThrows(ParseError::class.java) { ImportPreview.parse(JSONObject("{}")) }
+        assertThrows(ParseError::class.java) { Applied.parse(JSONObject("{}"), null) }
         assertThrows(ParseError::class.java) { NextAnswer.parse(JSONObject("""{"detail":"no label"}""")) }
     }
 

@@ -5,6 +5,7 @@ package sh.rcn.terminus.phone
 import androidx.lifecycle.ViewModel
 import androidx.work.impl.QuietWork
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -155,19 +156,20 @@ class SetupPauseTest {
         }
 
     @Test
-    fun anImportStartedBeforeAccountCreationFinishesComesBeforeTheCard() =
+    fun anImportBeingSavedWhenSetupIsSkippedComesBeforeTheCard() =
         phone(null) {
             val main = MainViewModel(app)
             try {
                 val making = startSetup(main::accountMade)
                 vm.import("https://example.com")
                 answer(making, 200, MADE)
-                val importing = asked("/api/me/import")
+                answer(asked(PREVIEW), 200, adds())
+                val importing = asked(APPLY)
                 vm.finishSetup(Leaving.SKIP, main::afterSetup)
                 Net.settle()
+                assertEquals(Leaving.SKIP to false, state.run { leaving to setupDone })
                 assertTrue(Net.open().none { it.path == "/api/me/next" || it.path == "/api/me/day" })
-                val imported = """{"profile":{},"term":"Semester 1","missing":[],"unresolved":[]}"""
-                importing.reply.complete(Reply(200, imported, headers = mapOf("etag" to "v2")))
+                importing.reply.complete(Reply(200, applied(), headers = mapOf("etag" to "v2")))
                 Net.settle()
                 val saving = asked("/api/me/profile")
                 assertEquals("PUT", saving.requestMethod)
@@ -177,6 +179,63 @@ class SetupPauseTest {
                 close(main)
             }
         }
+
+    @Test
+    fun anImportThatFailsWhileSetupIsBeingLeftKeepsSetupOnItsStepUntilItIsLeftAgain() {
+        val changed = """{"error":"your timetable changed","preview":${replaces("b")}}"""
+        for (from in Leaving.entries) for (answers in
+            listOf<(FakeConn) -> Unit>(
+                { it.reply.completeExceptionally(IOException("reset")) },
+                { it.reply.complete(Reply(409, changed)) },
+                { it.reply.complete(Reply(502, """{"error":"NUSMods did not answer"}""")) },
+            )) phone(null) {
+            val main = MainViewModel(app)
+            try {
+                val making = startSetup(main::accountMade)
+                vm.import("https://example.com")
+                answer(making, 200, MADE)
+                answer(asked(PREVIEW), 200, adds())
+                vm.finishSetup(from, main::afterSetup)
+                Net.settle()
+                assertEquals(from, state.leaving)
+                answers(asked(APPLY))
+                Net.settle()
+                assertEquals(null to false, state.run { leaving to setupDone })
+                assertTrue(Store(app).needsSetup)
+                assertTrue((state.review?.error ?: state.importError) != null)
+                vm.cancelImport()
+                vm.finishSetup(from, main::afterSetup)
+                Net.settle()
+                assertTrue(state.setupDone)
+                assertFalse(Store(app).needsSetup)
+            } finally {
+                close(main)
+            }
+        }
+    }
+
+    @Test
+    fun leavingSetupWhileALinkIsReadImportsNothing() {
+        for (leave in listOf<Phone.() -> Unit>({ vm.pauseSetup() }, { vm.finishSetup(Leaving.SKIP) {} })) phone(null) {
+            val making = startSetup()
+            vm.import("https://example.com")
+            answer(making, 200, MADE)
+            val reading = asked(PREVIEW)
+            leave()
+            Net.settle()
+            answer(reading, 200, adds())
+            assertTrue(Net.conns.none { it.path == APPLY })
+            assertNull(state.review)
+            assertFalse(state.importing)
+        }
+        phone(null) {
+            val making = startSetup()
+            vm.import("https://example.com")
+            vm.pauseSetup()
+            answer(making, 200, MADE)
+            assertTrue("not even read, once it was left", Net.conns.none { it.path == PREVIEW })
+        }
+    }
 
     @Test
     fun pausingBeforeTheProfileLoadsKeepsTheOtherWindowsAnswers() =

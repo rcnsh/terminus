@@ -163,26 +163,26 @@ extension TokenStoreTests {
         defer { leave() }
         let campus = try JSONDecoder().decode(
             Campus.self, from: Data(#"{"stops":[{"code":"COM3","name":"COM 3","lat":1.2948,"lon":103.7748}],"residences":[]}"#.utf8))
-        FakeServer.hold("/api/me/import")
+        FakeServer.hold("/api/me/import/apply")
         var importing: Task<Void, Never>?
         await setup.pickNearestStop(campus) {
-            importing = Task { await setup.importTimetable("https://example.com") }
-            await until(within: 5) { FakeServer.waiting("/api/me/import") == 1 }
+            importing = Task { await setup.importer.start("https://example.com") }
+            await until(within: 5) { FakeServer.waiting("/api/me/import/apply") == 1 }
             return CLLocation(latitude: 1.2948, longitude: 103.7748)
         }
         #expect(setup.homeStops == [] && setup.nearestNote == nil)
-        FakeServer.release("/api/me/import")
+        FakeServer.release("/api/me/import/apply")
         await importing?.value
     }
 
     @MainActor @Test func aFailedImportIsKeptApartFromWhatEveryStepSays() async throws {
         let setup = try devicesScreen()
         defer { leave() }
-        FakeServer.answer("/api/me/import", status: 400)
-        await setup.importTimetable("https://example.com")
-        #expect(setup.importError != nil)
+        FakeServer.answer("/api/me/import/apply", status: 400)
+        await setup.importer.start("https://example.com")
+        #expect(setup.importer.error != nil)
         #expect(setup.message == nil)
         setup.reset()
-        #expect(setup.importError == nil)
+        #expect(setup.importer.error == nil)
     }
 }

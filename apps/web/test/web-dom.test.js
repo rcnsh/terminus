@@ -33,7 +33,10 @@ test('JSON and an empty success still come through; an error keeps the server wo
   globalThis.fetch = reply(null, { status: 204 });
   assert.deepEqual(await api('/api/me/push', { method: 'DELETE' }), {});
   globalThis.fetch = reply('{"error":"not a valid NUSMods share link"}', { status: 400 });
-  await assert.rejects(api('/api/me/import', { method: 'POST', body: {} }), { message: 'Not a valid NUSMods share link.', status: 400 });
+  await assert.rejects(api('/api/me/import/preview', { method: 'POST', body: {} }), {
+    message: 'Not a valid NUSMods share link.',
+    status: 400,
+  });
 });
 
 test('a 200 whose body stops part way is a failure, not an empty answer', async () => {
@@ -55,7 +58,7 @@ test('a write waits longer than a read before giving up', async () => {
   AbortSignal.timeout = (ms) => (asked.push(ms), new AbortController().signal);
   globalThis.fetch = () => Promise.resolve(new Response('{}', { status: 200 }));
   try {
-    await api('/api/me/import', { method: 'POST', body: {} });
+    await api('/api/me/import/preview', { method: 'POST', body: {} });
     await api('/api/me/profile', { method: 'PUT', body: {} });
     await api('/api/me/profile');
   } finally {

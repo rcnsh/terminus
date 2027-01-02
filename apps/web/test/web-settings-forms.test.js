@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
+import { APPLY, PREVIEW, adds, group } from './_import.mjs';
 import { read, useLang, web } from './_web.mjs';
 
 page({ url: 'https://terminus.run/account/', html: '<div id="root"></div>' });
@@ -11,8 +12,8 @@ const { html, render } = await web('assets/ui.js');
 const { Settings } = await web('account/settings.js');
 const settingsPages = await web('account/settings-pages.js');
 const { Devices, Favourites, LinkField, Timetable, nusmodsLink, placeNamed, suggestedEnd } = settingsPages;
-const { dropAccount } = await web('account/active-account.js');
-const { campus, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
+const { accountNow, dropAccount } = await web('account/active-account.js');
+const { applyImport, campus, profile, startProfile, toastText } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
@@ -37,7 +38,8 @@ function answers(routes) {
     return routes[`${method} ${path}`]?.(init) ?? reply({});
   };
 }
-const imports = () => sent.filter((x) => x === 'POST /api/me/import').length;
+const imports = () => sent.filter((x) => x === `POST ${APPLY}`).length;
+const importTimetable = (link) => applyImport(accountNow(), link, 'a.b.c');
 const clipboard = (readText) => Object.defineProperty(navigator, 'clipboard', { value: readText && { readText }, configurable: true });
 
 async function draw(node) {
@@ -45,7 +47,7 @@ async function draw(node) {
   render(node, root);
   await settle(10);
 }
-async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more } = {}) {
+async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, left = [], ...more } = {}) {
   campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
   render(null, root);
   dropAccount();
@@ -53,8 +55,9 @@ async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
     'GET /api/me/devices': () => reply({ devices: [] }),
     'GET /api/me/keys': () => reply({ keys: [] }),
-    'POST /api/me/import': () =>
-      reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved, ...more }),
+    [`POST ${PREVIEW}`]: () => reply(adds(1, left)),
+    [`POST ${APPLY}`]: () =>
+      reply({ profile: { ...PROFILE, ...doc, unresolved, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved, ...more }),
   });
   startProfile({ ...PROFILE, ...doc }, '"1"');
   await draw(html`<${Timetable} me=${me} />`);
@@ -79,7 +82,7 @@ test('Paste from the keyboard keeps the focus in the field, then moves it to the
   const answer = globalThis.fetch;
   let land;
   globalThis.fetch = async (...asked) => {
-    if (asked[0] === '/api/me/import') await new Promise((done) => (land = done));
+    if (asked[0] === APPLY) await new Promise((done) => (land = done));
     return answer(...asked);
   };
   button().focus();
@@ -282,19 +285,20 @@ test('a failed change stays open to try again', async () => {
   await timetable({ trips: [LESSON], share: LINK });
   const answer = globalThis.fetch;
   globalThis.fetch = async (...asked) =>
-    asked[0] === '/api/me/import' ? reply({ error: 'not a valid NUSMods share link' }, 400) : answer(...asked);
+    asked[0] === PREVIEW ? reply({ error: 'not a valid NUSMods share link' }, 400) : answer(...asked);
   await click(change());
   await click(button());
   assert.deepEqual([status(), button().textContent], ['Not a valid NUSMods share link.', 'Import']);
 });
 
 for (const [n, words] of [
-  [2, 'Imported 1 class for Sem 2. Outside the shuttle network: 2.'],
+  [2, 'Imported 1 class for Sem 2. 2 classes outside the shuttle network. Not added to your timetable.'],
   [0, 'Imported 1 class for Sem 2.'],
 ])
   test(`an import says how many lessons are outside the shuttle network (${n})`, async () => {
     clipboard(async () => LINK);
-    await timetable({}, [], { outsideNetwork: n });
+    const left = n ? [group('outsideNetwork', n, `${n} classes outside the shuttle network`, 'Not added to your timetable')] : [];
+    await timetable({}, [], { left });
     await click(button());
     assert.equal(status(), words);
   });

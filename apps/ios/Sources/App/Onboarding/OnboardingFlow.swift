@@ -329,7 +329,7 @@ private struct SetupBack: View {
             .font(.body.weight(.semibold))
             .padding(.horizontal, 12)
             .frame(minHeight: 52)
-            .disabled(model.importing)
+            .disabled(model.importer.isSaving)
             .accessibilityIdentifier("setup.back")
     }
 }
@@ -348,7 +348,7 @@ private struct SetupBar: View {
             if later {
                 L("I'll do this later")
             } else if pending {
-                model.importing ? L("Importing…") : L("Import")
+                model.importer.isImporting ? L("Importing…") : L("Import")
             } else if last {
                 leaving ? L("Starting…") : L("Start using terminus")
             } else {
@@ -371,13 +371,13 @@ private struct SetupBar: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if leaving || (pending && model.importing) { ProgressView().tint(Color.onBrand) }
+                    if leaving || (pending && model.importer.isImporting) { ProgressView().tint(Color.onBrand) }
                     Text(label).contentTransition(.opacity)
                 }
                 .animation(Motion.ease(200), value: label)
             }
             .buttonStyle(SetupNextStyle(quiet: later))
-            .disabled(step == 1 && model.importing)
+            .disabled(step == 1 && model.importer.isImporting)
             .accessibilityIdentifier(later ? "setup.later" : "setup.next")
         }
         .frame(minHeight: 52)

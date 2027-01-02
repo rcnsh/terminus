@@ -351,14 +351,14 @@ extension TokenStoreTests {
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
         FakeServer.answer(
-            "/api/me/import", to: tokenA,
+            "/api/me/import/apply", to: tokenA,
             with: #"{"profile":{"lang":"auto","trips":[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030"}]},"term":"Sem 1"}"#)
         let settings = SetupModel(app: app)
         await settings.load()
         FakeServer.hold(path)
         let load = Task { await settings.load() }
         await until(within: 5) { FakeServer.waiting(path) == 1 }
-        await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
+        await settings.importer.start("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
         #expect(settings.importedClasses == 1)
         FakeServer.release(path)
         await load.value
@@ -371,13 +371,13 @@ extension TokenStoreTests {
         defer { quit(app) }
         app.popoverOpen = false
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
-        FakeServer.answer("/api/me/import", to: tokenA, with: #"{"profile":{"lang":"auto","trips":[]},"term":"Sem 2"}"#)
+        FakeServer.answer("/api/me/import/apply", to: tokenA, with: #"{"profile":{"lang":"auto","trips":[]},"term":"Sem 2"}"#)
         let settings = SetupModel(app: app)
         await settings.load()
         FakeServer.hold(path)
         let load = Task { await settings.load() }
         await until(within: 5) { FakeServer.waiting(path) == 1 }
-        let importing = Task { await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1") }
+        let importing = Task { await settings.importer.start("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1") }
         await until(within: 5) { FakeServer.waiting(path) == 2 }
         FakeServer.releaseNth(1, path, saying: #"{"devices":1,"needsReimport":false,"term":"Sem 2"}"#)
         await importing.value
@@ -442,7 +442,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         switch button {
         case "feedback": #expect(await settings.sendFeedback("NOTE OF A") != nil)
-        case "import": await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
+        case "import": await settings.importer.start("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
         case "code": await settings.newPairCode()
         default: await settings.remove(Device(id: "a-device", name: nil, platform: nil, lastSeen: nil, current: nil))
         }

@@ -533,12 +533,12 @@ private let save = "PUT /api/me/profile"
         let setup = start()
         setup.link = "https://nusmods.com/timetable/sem-1/share?CS1010=LEC:1"
         let done = Task { await setup.importTimetable() }
-        await FakeServer.until("importing") { setup.importing }
+        await FakeServer.until("importing") { setup.importer.isImporting }
         await FakeServer.whileHeld()
         XCTAssertEqual(asked, [anon])
         FakeServer.release(anon)
         _ = await done.value
-        XCTAssertEqual(FakeServer.asked.filter { $0.contains("/import") || $0.contains("/timetable") }.count, 1)
+        XCTAssertEqual(FakeServer.asked.filter { $0.contains("/import") }, [FakeServer.previewImport, FakeServer.applyImport])
     }
 
     func testAReplyForASetupThatIsOverSignsNobodyIn() async {

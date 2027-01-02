@@ -15,13 +15,13 @@ import {
   useStore,
 } from '../assets/ui.js';
 import { accountNow, isAccountNow } from './active-account.js';
+import { ImportReview, isBusy, newImporter } from './importing.js';
 import { api, clockIn, endHere, forgetAccountHere, holdAccount, isComposing, locale, locationError, serverNow, t, unpair } from './dom.js';
 import { CONTACT_MAX, contactIn } from './preview.js';
 import {
   campus,
   edit,
   homeWithStop,
-  importTimetable,
   lastImport,
   pendingText,
   pendingVenues,
@@ -159,7 +159,7 @@ export function nusmodsLink(text) {
 
 const canPaste = () => Boolean(navigator.clipboard?.readText);
 
-export function LinkField({ id, value, box, canImport, isImporting, onText, onLink, onImport, onSay, inSetup = false }) {
+export function LinkField({ id, value, box, canImport, isImporting, isSaving, onText, onLink, onImport, onSay, inSetup = false }) {
   const paste = async () => {
     try {
       const link = nusmodsLink(await navigator.clipboard.readText());
@@ -183,12 +183,12 @@ export function LinkField({ id, value, box, canImport, isImporting, onText, onLi
         autocomplete="off"
         placeholder="https://nusmods.com/timetable/…"
         value=${value}
-        readonly=${isImporting}
+        readonly=${isSaving}
         onInput=${(e) => onText(e.currentTarget.value)}
         onKeyDown=${(e) => e.key === 'Enter' && !isComposing(e) && canImport && !isImporting && onImport()}
         onPaste=${(e) => {
           const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
-          if (!link || isImporting) return;
+          if (!link || isSaving) return;
           e.preventDefault();
           onLink(link);
         }}
@@ -408,25 +408,6 @@ export function useTerm(me) {
   return { term, needsReimport: Boolean(needsReimport) };
 }
 
-export function importedText({ profile: { trips }, term }) {
-  if (!trips.length) return t('Timetable saved.');
-  return trips.length === 1 ? t('Imported 1 class for {0}.', term) : t('Imported {0} classes for {1}.', trips.length, term);
-}
-
-export function importNotes({ dropped, missing = [], online, outsideNetwork = 0 }) {
-  const notes = [];
-  if (dropped) notes.push(t('Some classes did not fit in your timetable.'));
-  if (missing.length)
-    notes.push(
-      missing.length === 1
-        ? t('{0} has no classes that semester.', missing[0])
-        : t('{0} have no classes that semester.', missing.join(', ')),
-    );
-  if (online) notes.push(online === 1 ? t('1 online lesson skipped.') : t('{0} online lessons skipped.', online));
-  if (outsideNetwork > 0) notes.push(t('Outside the shuttle network: {0}.', outsideNetwork));
-  return notes;
-}
-
 export function Timetable({ me, onImported = () => {} }) {
   const p = useStore(profile);
   const offer = useStore(importOffer);
@@ -435,8 +416,10 @@ export function Timetable({ me, onImported = () => {} }) {
   const [msg, setMsg] = useState(null);
   const [isNew, setIsNew] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const importing = useRef(false);
+  const [importer] = useState(newImporter);
+  const { step } = useStore(importer.state);
+  const isImporting = isBusy(step);
+  const isHere = useRef(true);
   const shown = useRef(share);
   shown.current = share;
   const shareBox = useRef(null);
@@ -444,6 +427,8 @@ export function Timetable({ me, onImported = () => {} }) {
   const pending = pendingVenues(p);
   const isSaved = Boolean(p.share || p.trips.length || p.unresolved?.length);
 
+  useLayoutEffect(importer.enter, []);
+  useEffect(() => () => void (isHere.current = false), []);
   useEffect(() => {
     if (!offer) return;
     fill(offer);
@@ -453,12 +438,18 @@ export function Timetable({ me, onImported = () => {} }) {
     requestAnimationFrame(() => shareBox.current?.scrollIntoView({ block: 'center' }));
   }, [offer]);
 
+  useEffect(() => {
+    if (msg?.isDone && document.activeElement === document.body) status.current.focus();
+  }, [msg]);
+
   const fill = (text) => {
+    importer.cancel();
     setShare(text);
     setIsNew(true);
     setMsg(null);
   };
   const toggleChange = () => {
+    importer.cancel();
     setShare(p.share ?? '');
     setIsNew(false);
     setMsg(null);
@@ -466,30 +457,21 @@ export function Timetable({ me, onImported = () => {} }) {
   };
   const take = (link) => {
     fill(link);
-    if (!isSaved) return runImport(link);
+    if (!isSaved) return finishImport(importer.start(link));
     setMsg({ text: t('Press Import to replace your timetable with this one.') });
   };
-  const runImport = async (link) => {
-    if (importing.current || !link) return;
-    importing.current = true;
-    setIsImporting(true);
+  const finishImport = async (work) => {
     setMsg(null);
     try {
-      const r = await importTimetable(link);
-      const hadFocus = shareBox.current?.parentNode.contains(document.activeElement);
-      setMsg({ text: [importedText(r), ...importNotes(r)].join(' '), isDone: true });
+      const done = await work;
+      if (done) onImported();
+      if (!done || !isHere.current) return;
+      setMsg({ text: [done.text, ...done.notes].join(' '), isDone: true });
       setIsChanging(false);
-      if (shown.current.trim() === link) setIsNew(false);
-      if (hadFocus) status.current?.focus();
-      onImported();
+      if (shown.current.trim() === done.link) setIsNew(false);
     } catch (err) {
-      setMsg({
-        text: err.status === 500 ? t('Something went wrong on our side. Your timetable was not changed.') : err.message,
-        isError: true,
-      });
-    } finally {
-      importing.current = false;
-      setIsImporting(false);
+      setMsg({ text: err.message, isError: true });
+      if (err.isAway) toast(err.message, { error: true });
     }
   };
 
@@ -513,7 +495,7 @@ export function Timetable({ me, onImported = () => {} }) {
     const [x, y] = [a.c ?? a.u, b.c ?? b.u];
     return DAY_ORDER.indexOf(x.day) - DAY_ORDER.indexOf(y.day) || (x.arriveByMin ?? x.atMin) - (y.arriveByMin ?? y.atMin);
   });
-  const isOpen = !isSaved || needsReimport || isChanging || isImporting;
+  const isOpen = !isSaved || needsReimport || isChanging || step !== 'idle';
 
   return html`
     <div class="trips">
@@ -527,7 +509,7 @@ export function Timetable({ me, onImported = () => {} }) {
       <section class="trips-group from-nusmods">
         ${
           isSaved
-            ? html`<div class="tt-head"><h3>${term || t('From NUSMods')}</h3>${!needsReimport && !isImporting && html`<button type="button" class="link-btn" onClick=${toggleChange}>${isChanging ? t('Cancel') : t('Change NUSMods link')}</button>`}</div>`
+            ? html`<div class="tt-head"><h3>${term || t('From NUSMods')}</h3>${!needsReimport && step !== 'saving' && html`<button type="button" class="link-btn" onClick=${toggleChange}>${isChanging ? t('Cancel') : t('Change NUSMods link')}</button>`}</div>`
             : html`<h3 class="eyebrow">${t('From NUSMods')}</h3>`
         }
         ${
@@ -538,14 +520,16 @@ export function Timetable({ me, onImported = () => {} }) {
           box=${shareBox}
           canImport=${share.trim() !== '' && (isNew || !canPaste())}
           isImporting=${isImporting}
+          isSaving=${step === 'saving'}
           onText=${fill}
           onLink=${take}
-          onImport=${() => runImport(share.trim())}
+          onImport=${() => finishImport(importer.start(share.trim()))}
           onSay=${(text) => setMsg({ text })}
         />`
         }
         <p class=${msg?.isError ? 'form-error' : msg?.isDone ? 'import-done' : 'hint'} role="status" tabindex="-1" ref=${status}>${msg?.text ?? ''}</p>
         ${isOpen && !msg?.isDone && html`<${HowToCopy} />`}
+        <${ImportReview} importer=${importer} onConfirm=${() => finishImport(importer.confirm())} />
       </section>
       ${!isImporting && html`<${Unplaced} list=${pending} />`}
       <${Group} id="tt-classes" title=${pending.length ? t('Scheduled') : count}>

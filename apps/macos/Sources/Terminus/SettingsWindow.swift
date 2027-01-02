@@ -87,7 +87,7 @@ struct SettingsWindow: View {
                 .environment(\.settingsScroll, proxy)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pane)
-            .safeAreaInset(edge: .bottom, spacing: 0) { SettingsFoot(state: setup.saveState) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { SettingsFoot(state: setup.saveState, importFailed: setup.importFailed) }
             .navigationTitle((pane ?? .trips).title)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -103,7 +103,8 @@ struct SettingsWindow: View {
             }
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 460, idealHeight: 540)
-        .onChange(of: pane) { old, _ in
+        .onChange(of: pane) { old, new in
+            if new == .timetable { sawTimetable() } else { setup.importer.leave() }
             setup.sendNow()
             if let old, !going { visited.append(old) }
             going = false
@@ -115,6 +116,12 @@ struct SettingsWindow: View {
         }
         .task {
             setup.onSaved = { app.saved(isUnplacedChanged: $0) }
+            setup.saysOutside = { why in
+                guard let window, !window.isKeyWindow, window.attachedSheet?.isKeyWindow != true else { return false }
+                app.importFailed = why
+                return true
+            }
+            setup.onImported = { app.importFailed = nil }
             await setup.load(new: app.takeNewAccount())
             await setup.loadDevices()
             loaded = true
@@ -132,11 +139,17 @@ struct SettingsWindow: View {
         .onAppear { Bench.saw(setup) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             guard loaded, let window, n.object as? NSWindow === window else { return }
+            if pane == .timetable { sawTimetable() }
             Task {
                 await setup.load()
                 await setup.loadDevices()
             }
         }
+    }
+
+    private func sawTimetable() {
+        setup.importSeen()
+        app.importFailed = nil
     }
 
     private func back() {
@@ -148,10 +161,11 @@ struct SettingsWindow: View {
 
 struct SettingsFoot: View {
     let state: SetupModel.SaveState?
+    var importFailed: String?
 
     var body: some View {
-        if state != nil {
-            SaveLine(state: state)
+        if state != nil || importFailed != nil {
+            VStack(alignment: .leading, spacing: 4) { SaveLine(state: state, importFailed: importFailed) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
@@ -178,7 +192,7 @@ struct SettingsPaneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let error = setup.importError, pane == .timetable {
+            if let error = setup.importer.error, pane == .timetable {
                 Text(error).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(error)
             }
             if let message = setup.message, pane != .devices {
@@ -227,7 +241,7 @@ struct SettingsPaneView: View {
                 FeedbackPane(setup: setup)
             }
         }
-        .disabled(setup.importing)
+        .disabled(setup.importer.isSaving)
     }
 
     @ViewBuilder private var general: some View {

@@ -74,6 +74,28 @@ private let lesson = Lesson(module: "HSI1000", venue: "E-Hybrid_B", day: 4, arri
         XCTAssertNil(app.note)
     }
 
+    func testAStopStillBeingSavedForOneAccountDoesNotHoldUpTheNext() async throws {
+        try await signIn(unresolved("HSI1000"))
+        await settings.chooseStop(lesson)
+        let row = try XCTUnwrap(settings.choosing)
+        FakeServer.hold(save)
+        let first = Task { await settings.placeChosen(row, to: "CLB") }
+        await FakeServer.until("the first is being saved") { FakeServer.waiting(save) == 1 }
+        app.signedIn(token: "test-token-of-b")
+        settings.reset()
+        XCTAssertFalse(settings.placing)
+        await settings.refresh()
+        let second = Task { await settings.placeChosen(row, to: "CLB") }
+        await FakeServer.until("the second is being saved") { FakeServer.waiting(save) == 2 }
+        XCTAssertTrue(settings.placing)
+        FakeServer.release(save, nth: 0)
+        await first.value
+        XCTAssertTrue(settings.placing, "the first one ending is not the second one ending")
+        FakeServer.release(save)
+        await second.value
+        XCTAssertFalse(settings.placing)
+    }
+
     func testAStopThatCouldNotBeSavedSaysSoOnNowAndKeepsThePrompt() async throws {
         try await signIn(unresolved("HSI1000"))
         await settings.chooseStop(lesson)

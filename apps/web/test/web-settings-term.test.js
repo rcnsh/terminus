@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
+import { APPLY, PREVIEW, adds } from './_import.mjs';
 import { $, CARD, DAY, drawn, fakePlace, openApp, visit } from './_app.mjs';
 
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
@@ -24,12 +25,14 @@ const back = async () => {
   document.dispatchEvent(new Event('visibilitychange'));
   await drawn();
 };
-const importHere = async () => {
+const importHere = async (app, answer) => {
   $('#share').value = `${LINK}&MA1521=LEC:1`;
   $('#share').dispatchEvent(new Event('input', { bubbles: true }));
   await drawn();
   $('.link-field button').click();
   await drawn();
+  await app.asked.find((x) => x.path === PREVIEW).answer(adds());
+  await app.asked.find((x) => x.path === APPLY).answer(answer);
 };
 const IMPORTED = { profile: { ...PROFILE, trips: [LESSON] }, term: 'Sem 2', unresolved: [] };
 
@@ -88,8 +91,7 @@ test('a kept answer about who this is changes nothing', async () => {
 
 test('an import here shows at once, and an answer asked for before it does not undo it', async () => {
   const { app, mes } = await openSettings();
-  await importHere();
-  await app.asked.find((x) => x.path === '/api/me/import').answer(IMPORTED);
+  await importHere(app, IMPORTED);
   assert.deepEqual(shows(), FRESH);
   assert.equal(mes.length, 2, 'asked again after the import');
   await mes[0](OLD);
@@ -103,8 +105,7 @@ test('an import here shows at once, and an answer asked for before it does not u
 
 test('an import here of a semester that has ended still asks, and a newer answer ends that', async () => {
   const { app, mes } = await openSettings();
-  await importHere();
-  await app.asked.find((x) => x.path === '/api/me/import').answer({ ...IMPORTED, needsReimport: true });
+  await importHere(app, { ...IMPORTED, needsReimport: true });
   assert.deepEqual(shows(), { isAsked: true, isTodo: true, term: 'Sem 2' });
   await mes[1]({ ...NEW, term: 'Sem 3' });
   assert.deepEqual(shows(), { isAsked: false, isTodo: false, term: 'Sem 3' });

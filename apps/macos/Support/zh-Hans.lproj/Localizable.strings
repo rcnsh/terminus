@@ -72,7 +72,6 @@
 "Location is off." = "定位已关闭。";
 "Use your location to see stops near you." = "使用定位查看你附近的车站。";
 "Move terminus to Applications first, then turn this on" = "请先把 terminus 移到“应用程序”，再开启这个选项";
-"NUSMods has no classes this semester for %@." = "NUSMods 上 %@ 本学期没有课。";
 "Nearby" = "附近";
 "Next" = "下一个";
 "Next bus" = "下一班巴士";
@@ -441,10 +440,8 @@
 "1 class needs a stop" = "有 1 节课需要选择车站";
 "%@ classes need a stop" = "有 %@ 节课需要选择车站";
 "You can choose stops later in Settings → Timetable." = "稍后可在“设置”→“课表”中选择车站。";
-"Some classes did not fit in your timetable." = "课表已满，部分课程未能导入。";
 "I'll do this later" = "稍后设置";
 "Timetable saved" = "课表已保存";
-"Outside the shuttle network: %@." = "不在校园巴士范围内：%@ 节。";
 "Add class" = "添加课程";
 "Change NUSMods link" = "更换 NUSMods 链接";
 "Skipped classes" = "已跳过的课程";

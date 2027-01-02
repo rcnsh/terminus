@@ -24,41 +24,6 @@ struct Device: Decodable, Identifiable, Hashable, Sendable {
     let current: Bool?
 }
 
-struct ImportResult: @unchecked Sendable {
-    let profile: [String: Any]
-    let classes: Int
-    let dropped: Int
-    let outsideNetwork: Int
-    let missing: [String]
-    let term: String
-    let needsReimport: Bool
-
-    init(_ o: [String: Any]) {
-        var doc = o["profile"] as? [String: Any] ?? [:]
-        if doc["unresolved"] == nil { doc["unresolved"] = o["unresolved"] }
-        profile = doc
-        classes = (doc["trips"] as? [Any])?.count ?? 0
-        outsideNetwork = o["outsideNetwork"] as? Int ?? 0
-        dropped = o["dropped"] as? Int ?? 0
-        missing = o["missing"] as? [String] ?? []
-        term = o["term"] as? String ?? ""
-        needsReimport = o["needsReimport"] as? Bool ?? false
-    }
-
-    var summary: String {
-        if classes == 0 { return L("Timetable saved") }
-        return classes == 1 ? L("Imported 1 class for %@.", term) : L("Imported %@ classes for %@.", "\(classes)", term)
-    }
-
-    var notices: [String] {
-        var lines: [String] = []
-        if !missing.isEmpty { lines.append(L("NUSMods has no classes this semester for %@.", missing.joined(separator: ", "))) }
-        if dropped > 0 { lines.append(L("Some classes did not fit in your timetable.")) }
-        if outsideNetwork > 0 { lines.append(L("Outside the shuttle network: %@.", "\(outsideNetwork)")) }
-        return lines
-    }
-}
-
 enum Target: Hashable, Sendable {
     case plan
     case place(key: String)

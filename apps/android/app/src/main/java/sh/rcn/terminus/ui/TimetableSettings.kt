@@ -52,21 +52,23 @@ internal fun FoldChevron(open: Boolean) {
 
 @Composable
 internal fun NusmodsImport(profile: ProfileDoc, state: AccountState, account: AccountViewModel) {
-    var link by rememberSaveable(state.sharedLink) { mutableStateOf(state.sharedLink ?: profile.share.orEmpty()) }
-    var changing by rememberSaveable { mutableStateOf(false) }
-    var sent by remember { mutableStateOf(false) }
+    var shared by rememberSaveable { mutableStateOf(state.sharedLink) }
+    var link by rememberSaveable { mutableStateOf(state.linkShown) }
+    if (shared != state.sharedLink) {
+        shared = state.sharedLink
+        link = state.linkShown
+    }
+    var changing by rememberSaveable { mutableStateOf(state.importLink != null) }
+    val result = state.imported
+    var seen by remember { mutableStateOf(result) }
     var landed by remember { mutableStateOf(false) }
-    LaunchedEffect(state.importing) {
-        if (state.importing) {
-            sent = true
-            landed = false
-        } else if (sent) {
-            sent = false
-            if (state.imported != null) {
-                landed = true
-                changing = false
-                link = profile.share.orEmpty()
-            }
+    LaunchedEffect(result) {
+        if (result === seen) return@LaunchedEffect
+        seen = result
+        landed = result != null
+        if (landed) {
+            changing = false
+            link = profile.share.orEmpty()
         }
     }
     val saved = state.hasImport
@@ -79,10 +81,11 @@ internal fun NusmodsImport(profile: ProfileDoc, state: AccountState, account: Ac
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
-                if (!state.importing && !state.needsReimport)
+                if (!state.savingImport && !state.needsReimport)
                     TextButton(
                         onClick = {
                             if (open) {
+                                account.cancelImport()
                                 changing = false
                                 link = profile.share.orEmpty()
                                 account.clearImportError()
@@ -99,6 +102,7 @@ internal fun NusmodsImport(profile: ProfileDoc, state: AccountState, account: Ac
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LinkField(state, link, Modifier.weight(1f)) {
+                                account.cancelImport()
                                 link = it
                                 changing = true
                                 account.clearImportError()

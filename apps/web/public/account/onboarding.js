@@ -17,7 +17,6 @@ import { dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
   homeWithStop,
-  importTimetable,
   pendingText,
   pendingVenues,
   limit,
@@ -32,6 +31,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
+import { ImportReview, isBusy, newImporter } from './importing.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -62,6 +62,7 @@ window.addEventListener('popstate', () => isOver && dropSteps());
 window.addEventListener('pageshow', (e) => e.persisted && isOver && setupDepth() && location.reload());
 
 const shown = (err) => Object.assign(err, { shown: true });
+const notImported = (text, isSaid) => Object.assign(new Error(text), { shown: isSaid || !text });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
 
 const lookOf = (button) => {
@@ -169,6 +170,7 @@ export function Onboarding({
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
+  const pressed = useRef(null);
   const pendingHome = useRef(null);
   const page = useRef(null);
   const section = useRef(null);
@@ -179,7 +181,6 @@ export function Onboarding({
   const said = useRef(null);
   const [plans] = useState(() => (draft ? (draft.plan ??= store(planSaved())) : store(planSaved())));
   const plan = useStore(plans);
-  const importing = useRef(false);
   const { n } = step;
   const shownStep = useRef(n);
   shownStep.current = n;
@@ -199,9 +200,13 @@ export function Onboarding({
   const finish = async (button) => {
     if (ending.current) return;
     ending.current = true;
+    pressed.current = document.activeElement;
+    plan.importer.cancel();
     startTiming('onboarding_first_card');
     setStartedBy(button);
     try {
+      const saved = await plan.importer.settled();
+      if (saved && !saved.isSaved) throw notImported(saved.error, stepInHistory() === shownStep.current);
       await waitForAccount();
     } catch (err) {
       dropTiming('onboarding_first_card');
@@ -295,7 +300,6 @@ export function Onboarding({
     said,
     plan,
     changePlan: (change) => plans.set((was) => ({ ...was, ...change })),
-    importing,
     isStarting: startedBy === 'last',
     saysStarting: isSlow && startedBy === 'last',
     trouble:
@@ -333,6 +337,11 @@ export function Onboarding({
   useEffect(() => {
     page.current?.querySelector('h1')?.focus({ preventScroll: true });
   }, [n]);
+
+  useLayoutEffect(() => {
+    if (startedBy || plan.importer.state.get().preview || document.activeElement !== document.body) return;
+    pressed.current?.focus({ preventScroll: true });
+  }, [startedBy]);
 
   useLayoutEffect(() => {
     if (!startedBy) return setSlow(false);
@@ -384,7 +393,7 @@ function Heading({ text, sub }) {
   return html`<h1 tabindex="-1">${text}</h1>${sub && html`<p class="ob-sub">${sub}</p>`}`;
 }
 
-function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport, isImporting = false }) {
+function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport, isImporting = false, button = null }) {
   const [busy, setBusy] = useState(false);
   const label = useRef(null);
   useLayoutEffect(() => {
@@ -397,6 +406,7 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport,
       ${nav.back && html`<button type="button" class="link-btn ob-back" onClick=${nav.back}>${t('Back')}</button>`}
       <button
         type="button"
+        ref=${button}
         class=${`btn ob-next ${isLater ? 'ghost' : 'accent'}${nav.isStarting ? ' is-starting' : ''}`}
         disabled=${busy || isImporting}
         onClick=${async (e) => {
@@ -417,77 +427,89 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext, onImport,
 
 function planSaved() {
   const { share } = profile.get() ?? {};
-  return { share: share ?? '', imported: share || null, notes: [], isImporting: false };
+  return { share: share ?? '', imported: share || null, notes: [], importer: newImporter() };
 }
 
 function TimetableStep({ nav }) {
   const { trips = [], manual = [] } = useStore(profile);
-  const { plan, changePlan, importing } = nav;
-  const { HowToCopy, LinkField, importNotes, importedText } = nav.pages;
-  const { share, imported, isImporting } = plan;
-  const [msg, setMsg] = useState(null);
+  const { plan, changePlan } = nav;
+  const { HowToCopy, LinkField } = nav.pages;
+  const { share, imported, importer, failed = '' } = plan;
+  const { step, preview } = useStore(importer.state);
+  const isImporting = isBusy(step);
+  const [hint, setHint] = useState('');
   const box = useRef(null);
-  const isHere = useRef(true);
-  useEffect(() => () => void (isHere.current = false), []);
+  const button = useRef(null);
+  const wasAsked = useRef(false);
+  useLayoutEffect(importer.enter, []);
+  useEffect(() => {
+    if (wasAsked.current && !preview && document.activeElement === document.body) button.current.focus();
+    wasAsked.current = Boolean(preview);
+  }, [preview]);
   const typed = share.trim();
   const isReady = imported !== null && typed === imported;
 
-  const change = (text) => {
-    changePlan({ share: text });
-    setMsg(null);
+  const say = (text, isError = false) => {
+    setHint(isError ? '' : text);
+    changePlan({ failed: isError ? text : '' });
   };
-  const runImport = async (link) => {
-    if (importing.current || isImporting || !link || link === imported) return;
-    if (box.current === document.activeElement) box.current.parentNode.focus();
-    importing.current = true;
-    changePlan({ isImporting: true });
-    setMsg(null);
+  const change = (text) => {
+    importer.cancel();
+    changePlan({ share: text });
+    say('');
+  };
+  const finishImport = async (work) => {
+    say('');
     try {
-      await nav.waitForAccount();
-      const r = await importTimetable(link);
-      const notes = importNotes(r);
-      const left = pendingVenues(r.profile).length;
-      const text = [importedText(r), ...notes, left ? pendingText(left) : ''].join(' ').trim();
+      const done = await work;
+      if (!done) return;
+      const { link, notes, profile: doc } = done;
+      const left = pendingVenues(doc).length;
+      const text = [done.text, ...notes, left ? pendingText(left) : ''].join(' ').trim();
       changePlan({ share: link, imported: link, notes });
       if (!nav.isShown()) return toast(text);
       announce(text);
     } catch (err) {
       if (err.shown) return;
-      if (isHere.current) setMsg({ text: err.message, isError: true });
-      else toast(err.message, { error: true });
-    } finally {
-      importing.current = false;
-      changePlan({ isImporting: false });
+      say(err.message, true);
+      if (err.isAway) toast(err.message, { error: true });
     }
+  };
+  const runImport = (link) => {
+    if (!link || link === imported) return;
+    if (box.current === document.activeElement) box.current.parentNode.focus();
+    finishImport(importer.start(link, nav.waitForAccount));
   };
   const take = (link) => {
     change(link);
     runImport(link);
   };
-  const pending = typed && !isReady && !msg?.isError;
+  const pending = typed && !isReady && !failed;
   const next = isImporting ? t('Importing…') : pending ? t('Import') : isReady ? t('Continue') : t("I'll do this later");
   return html`
     <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
     <${LinkField}
       id="ob-share"
-      inSetup=${!msg?.isError}
+      inSetup=${!failed}
       value=${share}
       box=${box}
       canImport=${typed !== '' && !isReady}
       isImporting=${isImporting}
+      isSaving=${step === 'saving'}
       onText=${change}
       onLink=${take}
       onImport=${() => runImport(typed)}
-      onSay=${(text) => setMsg({ text })}
+      onSay=${say}
     />
-    <p class=${msg?.isError ? 'form-error' : 'hint'} role="status">${msg?.text ?? ''}</p>
+    <p class=${failed ? 'form-error' : 'hint'} role="status">${failed || hint}</p>
     ${
       isReady
         ? html`<${Saved} plan=${plan} />
     <${Week} classes=${[...trips, ...manual]} pages=${nav.pages} />`
         : html`<${HowToCopy} />`
     }
-    <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} onImport=${pending && (() => runImport(typed))} />
+    <${ImportReview} importer=${importer} onConfirm=${() => finishImport(importer.confirm())} />
+    <${Actions} nav=${nav} next=${next} isLater=${!isReady && !pending} isImporting=${isImporting} button=${button} onImport=${pending && (() => runImport(typed))} />
   `;
 }
 

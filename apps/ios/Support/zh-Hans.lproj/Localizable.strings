@@ -63,7 +63,6 @@
 "Not going" = "不去了";
 "Not running yet" = "尚未开始运行";
 "Now" = "现在";
-"NUSMods has no classes this semester for %@." = "NUSMods 上 %@ 本学期没有课。";
 "Off at %@ %@" = "%2$@ 在 %1$@ 下车";
 "Off at %@ at %@" = "%2$@ 在 %1$@ 下车";
 "Off in %@" = "%@后下车";
@@ -105,8 +104,6 @@
 "Your residence and bus stops are saved." = "会保存你的宿舍和车站。";
 "~%@" = "约 %@";
 "~%@ min" = "约 %@ 分钟";
-"Some classes did not fit in your timetable." = "课表已满，部分课程未能导入。";
 "Timetable saved" = "课表已保存";
-"Outside the shuttle network: %@." = "不在校园巴士范围内：%@ 节。";
 "Add class" = "添加课程";
 "Change NUSMods link" = "更换 NUSMods 链接";

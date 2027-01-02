@@ -466,14 +466,6 @@ test('NUSMods failing when applying saves nothing, even with a good copy at the 
   assert.deepEqual(w.stored(), before);
 });
 
-test('the one-shot import still reads the copy at the edge', async () => {
-  const w = await world({ edge: edgeCached });
-  await w.preview(OLD);
-  w.fetches = 0;
-  assert.equal((await w.call('/api/me/import', { share: LINK(OLD) })).status, 200);
-  assert.equal(w.fetches, 0);
-});
-
 test('workerd accepts how applying asks NUSMods, under the deployed compatibility settings', async (t) => {
   let asked;
   installGlobals(async (_, { signal: _signal, ...init }) => {
@@ -656,7 +648,6 @@ test('a class with teaching weeks the profile cannot hold is reported, and takes
   );
   assert.deepEqual([done.unresolved, done.profile], [read.unresolved, read]);
   assert.equal((await w.apply(query, p.review)).alreadyApplied, true);
-  assert.equal((await w.call('/api/me/import', { share: LINK(query) })).dropped, 2);
 });
 
 test('a mapped room with such weeks is reported, and settings can be saved after the import', async () => {
@@ -698,7 +689,7 @@ test('a link whose only classes cannot be saved is refused, and keeps the saved 
   w.modules.PC1101 = mod([seminar('Thursday', 'E-Hybrid_B', ODD)]);
   const before = w.stored();
   const say = (names) => `Nothing imported: the teaching weeks NUSMods gives for ${names} cannot be read. Your timetable was not changed.`;
-  for (const res of [await w.preview(query), await w.apply(query, review), await w.call('/api/me/import', { share: LINK(query) })])
+  for (const res of [await w.preview(query), await w.apply(query, review)])
     assert.deepEqual([res.status, res.error, res.missing], [422, say('EE2026 and PC1101'), ['XX9999']]);
   assert.deepEqual(w.stored(), before);
   const zh = await w.preview('PC1101=SEM:1', { headers: { 'accept-language': 'zh-CN' } });

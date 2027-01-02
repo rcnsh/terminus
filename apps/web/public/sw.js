@@ -49,6 +49,7 @@ const SHELL_FILES = [
   '/account/search-box.js',
   '/account/settings.js',
   '/account/settings-pages.js',
+  '/account/importing.js',
   '/account/account.css',
   '/assets/site.css',
   '/assets/errors.js',

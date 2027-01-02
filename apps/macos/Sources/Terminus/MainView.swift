@@ -37,15 +37,8 @@ struct Main: View {
                 }
             }
 
-            if let notSaved = model.notSaved {
-                Banner(icon: "exclamationmark.triangle.fill", tint: Color.bad, text: notSaved) {
-                    Button(L("Settings")) {
-                        openWindow(id: "settings")
-                        NSApp.activate()
-                    }
-                }
-                .announced(notSaved)
-            }
+            if let notSaved = model.notSaved { seeSettings(notSaved) }
+            if let importFailed = model.importFailed { seeSettings(importFailed) }
 
             if let placeFailed = model.placeFailed {
                 Banner(icon: "exclamationmark.triangle.fill", tint: Color.bad, text: placeFailed) { EmptyView() }
@@ -132,6 +125,16 @@ struct Main: View {
             Search(model: model)
         }
         .environment(model)
+    }
+
+    private func seeSettings(_ why: String) -> some View {
+        Banner(icon: "exclamationmark.triangle.fill", tint: Color.bad, text: why) {
+            Button(L("Settings")) {
+                openWindow(id: "settings")
+                NSApp.activate()
+            }
+        }
+        .announced(why)
     }
 }
 

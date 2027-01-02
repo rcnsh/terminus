@@ -282,6 +282,13 @@ class WiringTest {
     }
 
     @Test
+    fun theTimetablePageOpensWithTheLinkItsImportIsAbout() {
+        val form = source("ui/TimetableSettings").substringAfter("\ninternal fun NusmodsImport(").substringBefore("\n}\n")
+        assertTrue("var link by rememberSaveable { mutableStateOf(state.linkShown) }\n" in form)
+        assertTrue("var changing by rememberSaveable { mutableStateOf(state.importLink != null) }\n" in form)
+    }
+
+    @Test
     fun aLinePageScrollsToItsMessageOrYourStop() {
         val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
         assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)

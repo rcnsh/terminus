@@ -202,8 +202,6 @@
     <string name="home_walk">Walk from home to your stop</string>
     <string name="home_walk_hint">Used when your location isn\'t available, and as the shortest walk to your stop when you\'re in your residence.</string>
     <string name="import_action">Import</string>
-    <string name="import_timetable_text">This replaces your previously imported classes. Classes you added manually are kept.</string>
-    <string name="import_timetable_title">Import this timetable?</string>
     <string name="imported_n">Imported %1$d classes for %2$s.</string>
     <string name="imported_one">Imported 1 class for %1$s.</string>
     <string name="importing">Importing…</string>
@@ -268,7 +266,6 @@
     <string name="now">now</string>
     <string name="nusmods_hint">In NUSMods: Timetable, then Share/Sync. Tap Share and choose terminus, or copy the link and paste it here.</string>
     <string name="nusmods_link">NUSMods share link</string>
-    <string name="nusmods_missing">NUSMods has no classes this semester for %1$s.</string>
     <string name="off_at_time">Off at %1$s %2$s</string>
     <string name="off_campus">Off campus, or I\'ll pick a stop</string>
     <string name="finding_you">Finding where you are…</string>
@@ -493,10 +490,8 @@
     <string name="export_not_saved">Your data couldn\'t be saved there.</string>
     <string name="unplaced_one">1 class needs a stop</string>
     <string name="unplaced_n">%1$d classes need a stop</string>
-    <string name="timetable_full">Some classes did not fit in your timetable.</string>
     <string name="venues_later">You can choose stops later in Settings → Timetable.</string>
     <string name="timetable_saved">Timetable saved</string>
-    <string name="outside_network">Outside the shuttle network: %1$d</string>
     <string name="change_nusmods_link">Change NUSMods link</string>
     <string name="scheduled">Scheduled</string>
     <string name="off_campus_venue">Off campus</string>

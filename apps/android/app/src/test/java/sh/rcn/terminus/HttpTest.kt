@@ -267,7 +267,8 @@ class HttpTest {
                 "/api/auth/app/code",
                 "/api/auth/app/poll",
                 "/api/auth/app/merge",
-                "/api/me/import",
+                "/api/me/import/preview",
+                "/api/me/import/apply",
                 "/api/me/feedback",
                 "/api/me/something-new",
             )
