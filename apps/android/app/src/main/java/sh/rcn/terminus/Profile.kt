@@ -445,6 +445,11 @@ class Tagged(val json: JSONObject, val version: String?)
 
 typealias ProfileChange = (ProfileDoc) -> Unit
 
+internal fun ProfileDoc.isLeftAsItIs(change: ProfileChange): Boolean {
+    val next = copy().also(change)
+    return !next.missed && !next.placesFull && sameJson(next.json, json)
+}
+
 class SavedProfile(val doc: ProfileDoc, val version: String?, val missed: Boolean, val placesFull: Boolean = false)
 
 private suspend fun loadOrNull(load: suspend () -> Tagged): Tagged? =

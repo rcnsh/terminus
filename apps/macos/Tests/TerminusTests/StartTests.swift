@@ -106,6 +106,35 @@ extension TokenStoreTests {
         await queuedRefreshesStart()
     }
 
+    @MainActor @Test func setupLeavesAnotherDevicesHomeUntilTheRiderChoosesAnother() async throws {
+        let app = await launched(holding: [])
+        defer { quit(app) }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../fixtures/setup/campus-en.json")
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(contentsOf: fixture))
+        let residence = try #require(campus.residences.first { $0.code == "PGP" })
+        for choose in [{ $0.setFirstHomeStop("KR-MRT") }, { $0.setResidence(residence) }] as [@MainActor (SetupModel) -> Void] {
+            let account = ProfileAccount(["seen": ["onboarding"]])
+            let setup = SetupModel(
+                profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+            choose(setup)
+            await until { account.puts.count == 1 && !setup.saving }
+            account.changeElsewhere("home", ["stops": ["COM3"], "residence": NSNull()])
+            setup.sendNow()
+            choose(setup)
+            await setup.flush()
+            #expect(account.puts.count == 1)
+            setup.setHomeWalk(9)
+            await setup.flush()
+            await until { !setup.saving }
+            #expect(ProfileDoc(account.profile).homeStops == ["COM3"] && ProfileDoc(account.profile).homeWalkMin == 9)
+            setup.setFirstHomeStop("UTOWN")
+            await until { !setup.saving }
+            #expect(ProfileDoc(account.profile).homeStops == ["UTOWN"])
+        }
+        await queuedRefreshesStart()
+    }
+
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {
         let app = signedOut()
         defer { quit(app) }

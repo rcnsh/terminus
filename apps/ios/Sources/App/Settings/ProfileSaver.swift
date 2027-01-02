@@ -204,6 +204,7 @@ final class ProfileSaver {
         guard let shown = doc, awaitsAccount || token() != nil else { return }
         let next = shown.after([change])
         guard next.refused.isEmpty else { return tell(.turnedAway(next.refused)) }
+        guard !(next.json as NSDictionary).isEqual(to: shown.json) else { return sendNow() }
         if !saving {
             confirmed = doc
             changesFor = awaitsAccount ? nil : token()

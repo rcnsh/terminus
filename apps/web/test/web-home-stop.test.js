@@ -338,6 +338,17 @@ test('setup shows residences in one column, with the rest folded away, only wher
   }
 });
 
+test('picking the stop that is already chosen in Settings saves nothing', async () => {
+  const s = await open({ stops: ['KR-MRT', 'BIZ2'], residence: null });
+  await s.openSearch();
+  await s.click(s.rows().find((el) => el.getAttribute('aria-selected') === 'true'));
+  assert.deepEqual(s.puts, []);
+  await s.openSearch();
+  await s.type('museum');
+  await s.click(s.rows()[0]);
+  assert.deepEqual(s.puts[0].home.stops, ['MUSEUM', 'BIZ2']);
+});
+
 test('the number of stops found is announced', async () => {
   const s = await open();
   await s.openSearch();

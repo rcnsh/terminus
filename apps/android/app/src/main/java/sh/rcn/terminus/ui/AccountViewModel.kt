@@ -64,6 +64,7 @@ import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
+import sh.rcn.terminus.isLeftAsItIs
 import sh.rcn.terminus.readAccount
 
 data class Choosing(val row: Unplaced, val saving: Boolean = false, val error: String? = null)
@@ -516,6 +517,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun edit(inARun: Boolean = false, tell: Boolean = true, change: ProfileChange) {
         val current = _state.value.profile ?: return
+        if (current.isLeftAsItIs(change)) {
+            saver.press()
+            return trackSetupEdits()
+        }
         if (store.token != null && !_state.value.importing) Waits.begin(Wait.ProfileSave)
         if (tell && !store.needsSetup && store.token != null) notes.changed()
         saver.edit(current, inARun, change)

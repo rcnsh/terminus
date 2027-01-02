@@ -194,7 +194,17 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
+function changesNothing(change) {
+  const next = structuredClone(profile.get());
+  change(next);
+  return spelled(next) === spelled(profile.get());
+}
+
 export function edit(change, { run = false, quiet = false, saved = null } = {}) {
+  if (!saved && changesNothing(change)) {
+    sendWaiting();
+    return sendKept();
+  }
   startTiming('profile_save');
   if (quiet) own.add(change);
   if (saved) onSaved.set(change, saved);
@@ -325,6 +335,7 @@ export async function settleProfile() {
 }
 
 export function saveSoon(change) {
+  if (changesNothing(change)) return sendKept();
   awaited.add(change);
   keeping.add(change);
   record(change);

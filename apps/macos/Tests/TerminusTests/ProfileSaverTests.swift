@@ -692,6 +692,49 @@ private func favourites(_ n: Int) -> [[String: Any]] {
 
     private func homes(_ rider: Rider) -> [[String]] { rider.account.puts.map { ProfileDoc($0.body).homeStops } }
 
+    private static let another: [String: Any] = ["stops": ["COM3"], "residence": NSNull()]
+    private static let choices: [(ProfileDoc.Change, [String])] = [
+        ({ $0.setHomeStops(["KR-MRT"]) }, ["KR-MRT"]),
+        ({ $0.json["home"] = ["stops": ["PGPR", "PGP"], "residence": "PGP"] }, ["PGPR", "PGP"]),
+    ]
+
+    @Test(arguments: [0, 1]) func onceAHomeIsSavedAPressOrTheSameChoiceLeavesAnotherDevicesNewerOne(_ i: Int) async {
+        let (choose, _) = Self.choices[i]
+        let rider = Rider(ProfileAccount())
+        rider.saver.keeps = { .whatMayWorkLater }
+        await rider.saved(choose)
+        rider.account.changeElsewhere("home", Self.another)
+        rider.account.changeElsewhere("homeWalkMin", 11)
+        rider.saver.sendNow()
+        await rider.saver.flush()
+        await rider.saved(choose)
+        #expect(rider.account.puts.count == 1 && rider.kept.homeStops == ["COM3"] && !rider.saver.saving)
+        await rider.saved { $0.walkPace = "fast" }
+        #expect(rider.kept.homeStops == ["COM3"] && rider.kept.homeWalkMin == 11 && rider.kept.walkPace == "fast")
+    }
+
+    @Test(arguments: [0, 1]) func aNewWalkAndANewHomeDoNotCarryEachOther(_ i: Int) async {
+        let (choose, stops) = Self.choices[i]
+        let walk = Rider(ProfileAccount())
+        await walk.saved(choose)
+        walk.account.changeElsewhere("home", Self.another)
+        await walk.saved { $0.homeWalkMin = 9 }
+        #expect(walk.kept.homeStops == ["COM3"] && walk.kept.homeWalkMin == 9)
+        let home = Rider(ProfileAccount())
+        await home.saved { $0.homeWalkMin = 9 }
+        home.account.changeElsewhere("homeWalkMin", 11)
+        await home.saved(choose)
+        #expect(home.kept.homeStops == stops && home.kept.homeWalkMin == 11)
+    }
+
+    @Test(arguments: [0, 1]) func aHomeThatFailedToSaveOrOnePickedAfterItWinsOverAnotherDevices(_ i: Int) async {
+        let (choose, stops) = Self.choices[i]
+        let rider = await choosing(breaking: [1]) { _ in }
+        rider.account.changeElsewhere("home", Self.another)
+        await rider.saved(choose)
+        #expect(rider.kept.homeStops == stops && rider.account.puts.count == 3 && !rider.saver.saving)
+    }
+
     @Test func aPressBeforeTheSaveFailsSendsItOnceMoreAndSaysNothing() async {
         let rider = await choosing(breaking: [1]) { $0.saver.sendNow() }
         #expect(homes(rider) == [["KR-MRT"], ["KR-MRT"]])

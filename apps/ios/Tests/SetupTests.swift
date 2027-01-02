@@ -4,6 +4,7 @@ import XCTest
 
 private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
+private let read = "GET /api/me/profile"
 private let link = "https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1"
 
 @MainActor final class SetupTests: XCTestCase {
@@ -132,6 +133,43 @@ private let link = "https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1"
             await FakeServer.quiet(for: 0.6)
             XCTAssertEqual(FakeServer.asked(save).count, 2)
             XCTAssertEqual(setup.homeStops, ["PGP"])
+            app.clearLocal()
+        }
+    }
+
+    func testOnceAHomeIsSavedContinueBackAndPickingItAgainLeaveAnotherDevicesNewerOne() async throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: false)).data)
+        let residence = try XCTUnwrap(campus.residences.first { $0.code == "PGP" })
+        for choose in [{ $0.setFirstHomeStop("KR-MRT") }, { $0.setResidence(residence) }] as [(OnboardingModel) -> Void] {
+            let setup = start()
+            await FakeServer.quiet(for: 0.6)
+            FakeServer.forget()
+            FakeServer.hold(save)
+            choose(setup)
+            await FakeServer.until("the home is out") { FakeServer.waiting(save) == 1 }
+            let body = try XCTUnwrap(FakeServer.asked(save).first?.body)
+            FakeServer.reply(save, .init(body: body, headers: ["etag": "\"1\""]))
+            FakeServer.release(save, nth: 0)
+            await FakeServer.quiet(for: 0.6)
+            setup.next()
+            setup.back()
+            choose(setup)
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(FakeServer.asked(save).count, 1)
+            FakeServer.reply(
+                read, .init(body: #"{"home":{"stops":["COM3"],"residence":null},"homeWalkMin":11}"#, headers: ["etag": "\"9\""]))
+            FakeServer.reply(save, .init(status: 412))
+            setup.setHomeWalk(9)
+            setup.next()
+            await FakeServer.until("the walk is out") { FakeServer.waiting(save) == 1 }
+            FakeServer.release(save, nth: 0)
+            await FakeServer.until("it goes again on the newer profile") { FakeServer.asked(save).count == 3 }
+            XCTAssertEqual((sent(2)["home"] as? [String: Any])?["stops"] as? [String], ["COM3"])
+            XCTAssertEqual(sent(2)["homeWalkMin"] as? Int, 9)
+            FakeServer.reply(save, .init(body: try XCTUnwrap(FakeServer.asked(save).last?.body)))
+            FakeServer.release(save)
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(setup.homeStops, ["COM3"])
             app.clearLocal()
         }
     }

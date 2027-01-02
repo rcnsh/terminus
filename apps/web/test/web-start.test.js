@@ -429,8 +429,8 @@ const toLastStep = async (s) => {
 };
 
 for (const [name, reach, button, saves] of [
-  ['Skip setup', toTimetable, (s) => s.skipLink(), [[], ['onboarding']]],
-  ['the last button', toLastStep, lastButton, [[], ['onboarding']]],
+  ['Skip setup', toTimetable, (s) => s.skipLink(), [['onboarding']]],
+  ['the last button', toLastStep, lastButton, [['onboarding']]],
 ])
   test(`${name}, with the account held 20 s: setup stops at once, it says so 150 ms later, and the reply ends it once`, async () => {
     const s = await openAccount();
@@ -1642,11 +1642,8 @@ test('a home the server refuses is said once and is not sent again', async () =>
     await s.pickHome();
     if (pressed === 'before') await s.next();
     await s.puts()[0].answer({ error: 'bad home' }, 400);
-    if (pressed === 'before') {
-      await s.puts()[1].answer({ error: 'bad home' }, 400);
-      await s.click(s.$('.ob-next'));
-      assert.equal(s.puts().length, 2, 'Continue sent the home it was on, and nothing waits');
-    }
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 1, 'nothing waits');
     assert.match(s.$('.toast.show').textContent, /Not saved. Bad home./);
   }
 });
@@ -1666,6 +1663,99 @@ test('a home that waits goes with the last save, which is said on Now when it fa
     else await notSaved(s, last);
     await pass(1_000);
     assert.deepEqual([s.puts().length, s.left(), s.say()], [2, '/app/', works ? null : 'Not saved. Broken.']);
+  }
+});
+
+const homeStep = async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  return s;
+};
+const pickStop = async (s, name) => {
+  if (!s.$('.home-stop-field')) await s.click([...document.querySelectorAll('.ob-tile')].at(-1));
+  await s.click(s.$('.home-stop-field'));
+  await s.click(
+    [...document.querySelectorAll('.home-stops [role="option"]')].find((el) => el.querySelector('strong').textContent === name),
+  );
+};
+const typeWalk = async (value) => {
+  walkBox().value = value;
+  walkBox().dispatchEvent(new Event('input', { bubbles: true }));
+  await drawn();
+};
+const PICKS = {
+  'a stop': (s) => pickStop(s, 'Museum'),
+  'a residence': (s) => s.pickHome(),
+};
+const ELSEWHERE = { stops: ['COM3'], residence: null };
+const otherDeviceSaid = async (s, put, doc) => {
+  await put.answer({ error: 'changed elsewhere' }, 412);
+  await s
+    .reads()
+    .at(-1)
+    .answer({ ...put.body, ...doc }, 200, { etag: '"9"' });
+  return s.puts().at(-1);
+};
+const homeAndWalk = (put) => [put.ifMatch, put.body.home?.stops ?? null, put.body.homeWalkMin];
+
+for (const [what, pick] of Object.entries(PICKS)) {
+  test(`once ${what} is saved, Continue, Back and picking it again send nothing, so another device's newer home stays`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    await saved(s.puts()[0]);
+    await pick(s);
+    for (let i = 0; i < 2; i++) {
+      await s.next();
+      assert.equal(s.heading(), 'Your timetable');
+      await s.click(s.$('.ob-back'));
+    }
+    assert.equal(s.puts().length, 1);
+    await s.click(s.skipLink());
+    const last = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+    assert.deepEqual([homeAndWalk(last), last.body.seen], [['"9"', ['COM3'], 11], ['onboarding']]);
+  });
+
+  test(`a new walk, after ${what} is saved, does not carry the home`, async () => {
+    for (const leave of [(s) => s.next(), (s) => s.click(s.$('.ob-back')), (s) => s.click(s.skipLink())]) {
+      const s = await homeStep();
+      await pick(s);
+      await saved(s.puts()[0]);
+      await typeWalk('9');
+      await leave(s);
+      const put = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+      assert.deepEqual(homeAndWalk(put), ['"9"', ['COM3'], 9]);
+    }
+  });
+
+  test(`${what} that failed to save is the rider's newer choice, and wins over another device's`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    const chosen = s.puts()[0].body.home.stops;
+    await notSaved(s, s.puts()[0]);
+    await s.next();
+    assert.equal(s.puts().length, 2);
+    const put = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+    assert.deepEqual(homeAndWalk(put).slice(0, 2), ['"9"', chosen]);
+    await saved(put, 10);
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 3);
+  });
+}
+
+test('a new stop does not carry the walk, and takes one typed before it', async () => {
+  for (const typed of [null, '9']) {
+    const s = await homeStep();
+    await pickStop(s, 'Museum');
+    await saved(s.puts()[0]);
+    if (typed) await typeWalk(typed);
+    await pickStop(s, 'COM 3');
+    const put = await otherDeviceSaid(s, s.puts()[1], { home: { stops: ['UTOWN'], residence: null }, homeWalkMin: 11 });
+    assert.deepEqual(homeAndWalk(put), ['"9"', ['COM3'], typed ? 9 : 11]);
+    await saved(put, 10);
+    await s.next();
+    assert.equal(s.puts().length, 3);
   }
 });
 

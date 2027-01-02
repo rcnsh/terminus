@@ -319,7 +319,7 @@ test('setup: Continue on the residence the profile names keeps the order its sto
   const s = await setup(saved);
   assert.deepEqual(s.chosen(), ['Kent Ridge Hall']);
   await s.next();
-  assert.deepEqual(s.puts.at(-1).body.home, saved, 'left as it was, BIZ2 stays the first stop');
+  assert.deepEqual(s.puts, [], 'left as it was, BIZ2 stays the first stop');
   const again = await setup(saved);
   await again.click(again.tile('Kent Ridge Hall'));
   await again.next();
@@ -348,7 +348,7 @@ test('setup: leaving a residence takes all its stops, and a second stop set by h
     if (picked !== null) await s.choose(s.$('#ob-stop'), picked);
     await s.next();
     await s.answered();
-    assert.deepEqual(s.puts.at(-1).body.home, saved, `${from.stops} then ${picked}`);
+    assert.deepEqual(s.puts.length ? s.puts.at(-1).body.home : from, saved, `${from.stops} then ${picked}`);
   }
 });
 
@@ -394,7 +394,7 @@ test('setup: Continue leaves a saved home as it was when the campus list arrived
   s.P.campus.set(CAMPUS);
   await drawn();
   await s.click(s.$('.ob-actions .ob-next'));
-  assert.deepEqual(s.puts.at(-1).body.home, homeOf('SHEARES'));
+  assert.deepEqual(s.puts, []);
 });
 
 test('the favourites form goes at the limit and comes back once one is removed', async () => {

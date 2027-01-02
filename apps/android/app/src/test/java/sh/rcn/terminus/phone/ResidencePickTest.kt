@@ -88,6 +88,24 @@ class ResidencePickTest {
             others()
         }
 
+        fun saves(doc: JSONObject) {
+            answer(asked("PUT").single(), 200, doc.toString(), mapOf("etag" to "\"${version++}\""))
+            others()
+        }
+
+        fun isSaving(): Boolean {
+            Net.settle()
+            others()
+            return asked("PUT").isNotEmpty()
+        }
+
+        fun refused(status: Int, newer: JSONObject) {
+            Net.settle()
+            others()
+            answer(asked("PUT").single(), status, """{"error":"changed elsewhere"}""")
+            answer(asked("GET").single(), 200, newer.toString(), mapOf("etag" to "\"${version++}\""))
+        }
+
         fun savesAll(home: String) {
             Net.settle()
             others()
@@ -148,6 +166,32 @@ class ResidencePickTest {
         assertEquals("""["COM3"]""", sent.getJSONArray("stops").toString())
         saves(home(listOf("COM3"), null))
         assertNull(shown)
+    }
+
+    @Test
+    fun onceAHomeIsSavedAPressOrTheSameChoiceLeavesAnotherDevicesAndANewWalkDoesNotCarryIt() {
+        val pgp = residence("PGP")
+        for ((stops, code) in listOf(listOf("KR-MRT") to null, pgp.stops to "PGP")) phone {
+            val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+            val choose = { if (code == null) pick.stop(campus, "KR-MRT") else pick.residence(pgp) }
+            reads("null")
+            choose()
+            assertEquals(JSONArray(stops).toString(), saving().getJSONObject("home").getJSONArray("stops").toString())
+            saves(saving())
+            vm.saveNow()
+            choose()
+            assertFalse("nothing is changed", isSaving())
+            vm.edit { it.homeWalkMin = 9 }
+            refused(412, JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 11))
+            val sent = saving()
+            assertEquals("the walk alone is changed", home(listOf("COM3"), null), sent.getJSONObject("home").toString())
+            assertEquals(9, sent.getInt("homeWalkMin"))
+            saves(sent)
+            pick.stop(campus, "UTOWN")
+            refused(412, JSONObject().put("home", JSONObject(home(listOf("KR-MRT"), null))).put("homeWalkMin", 11))
+            assertEquals("the home alone is changed", 11, saving().getInt("homeWalkMin"))
+            assertEquals("UTOWN", saving().getJSONObject("home").getJSONArray("stops").getString(0))
+        }
     }
 
     private fun at(stop: String, accuracy: Float = 10f): Location {
