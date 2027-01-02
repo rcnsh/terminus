@@ -25,12 +25,16 @@ internal class TextRoom(val dp: (sp: Float) -> Float, val wide: (text: String, s
     fun <T> fit(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> =
         firstThatHolds(forms, readable(smallest), holds) ?: (forms.last() to largest { holds(forms.last(), it) })
 
+    fun <T> fitWhole(forms: List<T>, holds: (T, Float) -> Boolean): Pair<T, Float>? = firstThatHolds(forms, readable(KEEP_WORDS), holds)
+
     fun <T> fitNoted(forms: List<T>, smallest: Float = KEEP_WORDS, holds: (T, Float) -> Boolean): Pair<T, Float> {
         val barest = forms.takeLast(2).maxOf { form -> largest { holds(form, it) } }
         return firstThatHolds(forms, minOf(readable(smallest), barest), holds) ?: (forms.last() to barest)
     }
 
-    private fun readable(smallest: Float): Float {
+    fun scales(least: Float): List<Float> = SCALES.filter { it >= least }
+
+    fun readable(smallest: Float): Float {
         val floor = minOf(SMALLEST_DP, dp(SMALL_SP) * KEEP_SMALL)
         return SCALES.last { it >= smallest && dp(SMALL_SP * it) >= floor }
     }
@@ -85,10 +89,29 @@ internal data class Line(
 
 private fun TextRoom.tall(lines: List<Line>): Float = lines.map { tall(it.sp) * it.rows }.sum()
 
+internal fun TextRoom.holdsWrapped(line: Line, width: Float): Boolean {
+    val words = line.text.split(' ')
+    if (words.size == 1) return line.text.first().code >= FIRST_WIDE && holds(line, width)
+    var rows = 1
+    var row = ""
+    for (word in words) {
+        val longer = if (row.isEmpty()) word else "$row $word"
+        if (holds(longer, line.sp, width, line.bold)) {
+            row = longer
+            continue
+        }
+        if (row.isEmpty() || !holds(word, line.sp, width, line.bold)) return false
+        rows++
+        row = word
+    }
+    return rows <= line.rows
+}
+
 private fun TextRoom.holds(line: Line, width: Float): Boolean =
     line.canCut || holds(line.text, line.sp, width * if (line.rows > 1) line.rows * WRAPPED else 1f, line.bold)
 
 private const val WRAPPED = 0.85f
+private const val FIRST_WIDE = 0x2E80
 
 private const val TIME_SP = 20f
 private const val NEXT_SP = 12f
@@ -104,7 +127,7 @@ internal fun TextRoom.timeRowHolds(ctx: Context, b: StopBus, k: Float, width: Fl
     return holds(timeText(ctx, b), TIME_SP * k, width - badge - BADGE_GAP_DP, bold = true)
 }
 
-private fun TextRoom.holdsRow(row: List<Line>, k: Float, width: Float): Boolean =
+internal fun TextRoom.holdsRow(row: List<Line>, k: Float, width: Float): Boolean =
     row.any { it.canCut } || row.map { wide(it.text, it.sp * k, it.bold) }.sum() + 1f <= width
 
 private fun noted(words: String?, note: Line): List<Line> = listOfNotNull(words?.let { Line("$it · ", SMALL_SP) }, note.copy(sp = SMALL_SP))

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import sh.rcn.terminus.widget.UPDATING
 
 internal fun terminusPrefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences("terminus", Context.MODE_PRIVATE)
 
@@ -227,6 +228,7 @@ internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -
         if (menu) putBoolean(Servers.KEY_MENU, true)
         if (!crashReports) putBoolean(CrashReports.KEY_ENABLED, false)
         if (opened) putBoolean(FirstLaunch.KEY, true)
+        putBoolean(Store.KEY_NEARBY_MOVED, true)
         then()
     }
 }
@@ -428,6 +430,7 @@ class Store(context: Context) {
             prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
                 if (pending != null) putString(pending, leaving)
                 (ANSWER_KEYS + KEY_PUSH + KEY_STEP).forEach { remove(it) }
+                putBoolean(KEY_NEARBY_MOVED, true)
                 putBoolean(KEY_NEEDS_SETUP, unfinished)
                 putBoolean(KEY_SETUP_UNKNOWN, unknown)
                 putBoolean(KEY_PAUSED, paused)
@@ -514,6 +517,21 @@ class Store(context: Context) {
             true
         }
 
+    val hasMovedNearby: Boolean
+        get() = prefs.getBoolean(KEY_NEARBY_MOVED, false)
+
+    fun moveNearby(board: String?, fetchedAtMs: Long, error: String?, sentWith: String) =
+        synchronized(Store) {
+            if (token != sentWith || hasMovedNearby) return@synchronized
+            prefs.edit {
+                putBoolean(KEY_NEARBY_MOVED, true)
+                if (board != null && fetchedAtMs > nearbyFetchedAt) {
+                    putString(KEY_NEARBY, board).putLong(KEY_NEARBY_AT, fetchedAtMs)
+                    putString(KEY_NEARBY_ERROR, nearbyError?.takeIf { it != UPDATING } ?: error)
+                }
+            }
+        }
+
     val nearbyJson: String?
         get() = prefs.getString(KEY_NEARBY, null)
 
@@ -558,8 +576,18 @@ class Store(context: Context) {
         synchronized(Store) { prefs.getString(KEY_ANSWER, null)?.let { it to prefs.getLong(KEY_FETCHED, 0) } }
 
     var lastError: String?
-        get() = prefs.getString(KEY_ERROR, null)
+        get() = prefs.getString(KEY_ERROR, null)?.takeIf { it != UPDATING }
         set(value) = prefs.edit { putString(KEY_ERROR, value) }
+
+    var tapAskedAt: Long?
+        get() = prefs.getLong(KEY_TAP_ASKED, 0).takeIf { it > 0 }
+        set(value) = prefs.edit { putLong(KEY_TAP_ASKED, value ?: 0) }
+
+    var tapLimits: Set<Long>
+        get() = prefs.getStringSet(KEY_TAP_LIMITS, null).orEmpty().mapNotNull(String::toLongOrNull).toSet()
+        set(value) = prefs.edit { putStringSet(KEY_TAP_LIMITS, value.map(Long::toString).toSet()) }
+
+    fun endTap(askedAt: Long) = synchronized(Store) { if (tapAskedAt == askedAt) tapAskedAt = null }
 
     var lastUpdateCheck: Long
         get() = prefs.getLong(KEY_UPDATE_CHECK, 0)
@@ -775,10 +803,13 @@ class Store(context: Context) {
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
+        internal const val KEY_NEARBY_MOVED = "nearby-moved"
         private const val KEY_ANSWER = "answer"
         private const val KEY_FETCHED = "fetched"
         private const val KEY_ERROR = "error"
         private const val KEY_FAILED = "refresh-failed"
+        private const val KEY_TAP_ASKED = "tap-asked"
+        private const val KEY_TAP_LIMITS = "tap-limits"
         private const val KEY_LEAVE_ALERTS = "leave-alerts"
         private const val KEY_LIVE = "live-updates"
         private const val KEY_DEST_USE = "destination-uses"
@@ -821,6 +852,8 @@ class Store(context: Context) {
                 KEY_ASKED,
                 KEY_ERROR,
                 KEY_FAILED,
+                KEY_TAP_ASKED,
+                KEY_TAP_LIMITS,
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_ASKED,

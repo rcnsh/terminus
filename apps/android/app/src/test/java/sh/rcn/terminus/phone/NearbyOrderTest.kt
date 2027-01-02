@@ -1,5 +1,7 @@
 package sh.rcn.terminus.phone
 
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.state.updateAppWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,8 +12,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyShared
 import sh.rcn.terminus.widget.UPDATING
+import sh.rcn.terminus.widget.WidgetModes
+
+internal fun widgetId(id: Int): GlanceId =
+    Class.forName("androidx.glance.appwidget.AppWidgetId")
+        .getDeclaredConstructor(Int::class.javaPrimitiveType)
+        .apply { isAccessible = true }
+        .newInstance(id) as GlanceId
 
 class NearbyOrderTest {
     private enum class End {
@@ -49,9 +59,21 @@ class NearbyOrderTest {
     private val store = Store(p.app)
     private var accounts = 0
 
+    private val combined = widgetId(77)
+
+    private suspend fun refreshes(tapped: Boolean, isCombined: Boolean) =
+        when {
+            !isCombined -> NearbyShared.refresh(p.app, fresh = false, tapped = tapped)
+            tapped -> WidgetModes.show(p.app, combined, Mode.Nearby, fresh = false)
+            else -> {
+                updateAppWidgetState(p.app, combined) { it[WidgetModes.MODE] = Mode.Nearby.id }
+                WidgetModes.refresh(p.app, listOf(combined), Mode.Nearby)
+            }
+        }
+
     private fun shown() = NearbyReply.kept(store.nearbyJson)?.stops?.single()?.code to NearbyShared.says(store)
 
-    private fun wrong(tries: List<Try>, order: List<Int>): String? {
+    private fun wrong(tries: List<Try>, order: List<Int>, isCombined: Boolean): String? {
         store.pairWith("account ${accounts++}")
         val jobs = mutableMapOf<Int, Job>()
         val asks = mutableMapOf<Int, FakeConn>()
@@ -61,7 +83,7 @@ class NearbyOrderTest {
             val ask = asks[i]
             when {
                 i == SWITCH -> store.pairWith("account ${accounts++}")
-                ask == null -> jobs[i] = service.launch { NearbyShared.refresh(p.app, fresh = false, tapped = tries[i].tapped) }
+                ask == null -> jobs[i] = service.launch { refreshes(tries[i].tapped, isCombined) }
                 tries[i].end == End.Works ->
                     ask.reply.complete(Reply(200, """{"stops":[{"stop":{"code":"S$i","name":"S$i"},"board":[]}]}"""))
                 tries[i].end == End.Fails -> ask.reply.complete(Reply(500, """{"error":"Failed $i"}"""))
@@ -76,15 +98,15 @@ class NearbyOrderTest {
         return wrong
     }
 
-    private fun everyOrder(name: String, all: List<Pair<List<Try>, List<Int>>>) {
-        val wrong = all.mapNotNull { (tries, order) -> wrong(tries, order) }
+    private fun everyOrder(name: String, all: List<Pair<List<Try>, List<Int>>>, isCombined: Boolean) {
+        val wrong = all.mapNotNull { (tries, order) -> wrong(tries, order, isCombined) }
         println("ORDERS $name: ${wrong.size} of ${all.size} wrong")
         assertEquals("${wrong.size} of ${all.size} orders", "", wrong.take(20).joinToString("\n"))
     }
 
-    private fun run(name: String, n: Int, orders: List<List<Int>>) =
+    private fun run(name: String, n: Int, orders: List<List<Int>>, isCombined: Boolean = false) =
         try {
-            everyOrder(name, tries(n).flatMap { t -> orders.map { t to it } })
+            everyOrder(name, tries(n).flatMap { t -> orders.map { t to it } }, isCombined)
         } finally {
             service.cancel()
             close(p.vm)
@@ -97,6 +119,10 @@ class NearbyOrderTest {
     @Test
     fun twoRefreshesInEveryOrderWithAnotherAccountSigningIn() =
         run("two, another account", 2, orders(2).flatMap { o -> (0..o.size).map { o.take(it) + SWITCH + o.drop(it) } })
+
+    @Test fun theCombinedWidgetInEveryOrderOfTwo() = run("combined, two", 2, orders(2), isCombined = true)
+
+    @Test fun theCombinedWidgetInEveryOrderOfThree() = run("combined, three", 3, orders(3), isCombined = true)
 
     private companion object {
         const val SWITCH = -1

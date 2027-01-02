@@ -92,7 +92,7 @@ class FailedRefreshTest {
         p.widget.launch { Refresher.refreshTapped(p.app) }
         Net.settle()
         assertTrue("the recent answer is reused", p.cards().isEmpty())
-        assertNull("and it stops saying it is updating", store.lastError)
+        assertEquals("it stops saying it is updating and says again that it failed", "Offline", Refresher.says(store))
         assertTrue("nothing has confirmed it", kept().refreshFailed)
         background().says("confirmed")
         assertFalse(kept().refreshFailed)
@@ -103,7 +103,8 @@ class FailedRefreshTest {
     fun aRetryUnderWayDoesNotConfirmAnything() {
         background().gets(Reply(0, "", lost = true))
         val before = Store.answerChanges.value
-        store.lastError = UPDATING
+        store.tapAskedAt = System.currentTimeMillis()
+        assertEquals(UPDATING, Refresher.says(store))
         assertTrue(kept().refreshFailed)
         assertEquals(before, Store.answerChanges.value)
     }
