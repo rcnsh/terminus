@@ -172,7 +172,7 @@ class NearbyBoardTest {
     }
 
     @Test
-    fun onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBusesWithoutAskingForThem() {
+    fun onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBusesByTheAlarmThatCannotAsk() {
         for (skew in listOf(0L, 90_000L, -90_000L)) {
             fun row(svc: String, closes: Long, starts: Long) =
                 BoardRow(svc, 60, "live", offHours = listOf(OffHours(fetched + skew + closes, fetched + skew + starts)))
@@ -182,11 +182,11 @@ class NearbyBoardTest {
             assertEquals(emptyList<Pair<String, Boolean>>(), shown(open, 299_999))
             assertEquals(listOf("K" to true, "D1" to true), shown(open, 300_000))
             assertEquals(listOf("D1" to true), shown(open, 29_000_000))
-            val turns = { stop: NearbyStop, ms: Long -> NearbyBoard.startsTurnAt(listOf(stop), fetched, fetched + ms, skew) }
+            val turns = { stop: NearbyStop, ms: Long -> NearbyBoard.silentRedrawAt(listOf(stop), fetched, fetched + ms, true, skew) }
             assertEquals(fetched + 300_000, turns(open, 200_000))
-            assertEquals("the first buses go at their times", fetched + 29_000_000, turns(open, 28_999_999))
-            assertEquals(fetched + 30_000_000, turns(open, 29_000_000))
-            assertNull(turns(open, 30_000_000))
+            assertEquals("the first buses go a minute after their times", fetched + 29_060_000, turns(open, 28_999_999))
+            assertEquals(fetched + 30_060_000, turns(open, 29_060_000))
+            assertNull(turns(open, 30_060_000))
             for (ms in listOf(200_000L, 300_000L, 28_999_999L)) assertNull(
                 "not by the alarm that may fetch",
                 NearbyBoard.drawnRedrawAt(listOf(open), fetched, fetched + ms, true, skew),
@@ -211,15 +211,16 @@ class NearbyBoardTest {
             for (skew in listOf(0L, 90_000L, -90_000L)) {
                 clockIs(skew)
                 val fetched = kept - skew
-                val turns = NearbyBoard.startsTurnAt(stops, fetched, fetched, skew)!!
+                val turns = NearbyBoard.silentRedrawAt(stops, fetched, fetched, true, skew)!!
                 assertEquals(midnight - skew, turns)
                 val label = { now: Long -> firstLabels(NearbyBoard.buses(stops[0], fetched, now, skew).single(), now)[0] }
                 assertEquals("Starts tomorrow", label(turns - 1))
                 assertEquals("Starts today", label(turns))
+                assertNull("the alarm that may fetch is next", NearbyBoard.silentRedrawAt(stops, fetched, turns, true, skew))
                 assertEquals(
-                    "the first bus is next",
-                    at("2026-10-07T23:15:00Z") - skew,
-                    NearbyBoard.startsTurnAt(stops, fetched, turns, skew),
+                    "and it still goes off when the first bus has gone",
+                    at("2026-10-07T23:16:00Z") - skew,
+                    NearbyBoard.boardRedrawAt(stops, fetched, fetched + WidgetModes.NEARBY_OLD_MS, true, skew),
                 )
                 val old = fetched + WidgetModes.NEARBY_OLD_MS
                 assertEquals(
@@ -232,7 +233,21 @@ class NearbyBoardTest {
         } finally {
             clockIs(0)
         }
-        assertNull("no start is shown", NearbyBoard.startsTurnAt(listOf(utown), fetched, fetched))
+        assertNull("no start is shown", NearbyBoard.silentRedrawAt(listOf(utown), fetched, fetched, true))
+    }
+
+    @Test
+    fun theStartOfAServiceStoppedWhenItWasReadStaysWithTheAlarmThatMayFetch() {
+        val starts = fetched + 30_000_000
+        val stopped = BoardRow("R1", null, "ended", running = false, stopped = "ended", resumesAtMs = starts)
+        val open = BoardRow("D1", 60, "live", offHours = listOf(OffHours(fetched + 300_000, starts + 600_000)))
+        val stops = listOf(stop("UTOWN", rows = listOf(open, stopped)))
+        val after = fetched + 200_000
+        assertEquals("no start is drawn while D1 runs", emptyList<StopBus>(), NearbyBoard.buses(stops[0], fetched, after))
+        assertEquals(starts + NearbyBoard.GONE_MS, NearbyBoard.drawnRedrawAt(stops, fetched, after, true))
+        assertEquals("closing", fetched + 300_000, NearbyBoard.silentRedrawAt(stops, fetched, after, true))
+        assertNull(NearbyBoard.silentRedrawAt(stops, fetched, starts - 1_000, true))
+        assertEquals("D1's start was not read", starts + 660_000, NearbyBoard.silentRedrawAt(stops, fetched, starts + 60_000, true))
     }
 
     @Test

@@ -2,6 +2,8 @@ package sh.rcn.terminus.phone
 
 import android.content.Intent
 import android.location.Location
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import java.io.File
 import java.time.Instant
@@ -20,6 +22,13 @@ import sh.rcn.terminus.widget.PlacesWidget
 import sh.rcn.terminus.widget.RefreshReceiver
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.WidgetModes
+
+private const val DAY_S = 86_400L
+
+private fun seconds(clock: String): Long = clock.split(":").let { (h, m) -> h.toLong() * 3_600 + m.toLong() * 60 }
+
+private val LOOK_S = DAY_S + seconds("08:20")
+private val END_S = DAY_S + seconds("15:00")
 
 class OldTripAlarmTest {
     private val place = File("../../../fixtures/answers/place.json").readText()
@@ -63,9 +72,6 @@ class OldTripAlarmTest {
         boards: Map<String, Long>,
         hasNearby: Boolean,
         exact: Boolean,
-        spanMs: Long = 1_805_000,
-        isOffline: (Long) -> Boolean = { false },
-        isAnswered: Boolean = false,
         nearby: () -> String = { this.nearby },
     ): Seen {
         val app = App()
@@ -94,7 +100,6 @@ class OldTripAlarmTest {
         fun elapsed() = skipped + System.currentTimeMillis() - began
         val alarms = Alarms(exact) { skipped - began }
         val setter = WidgetModes.setter
-        val online = Refresher.online
         WidgetModes.setter = { alarms }
         HomeScreen(app, *widgets.toTypedArray()).use {
             Net.onAsk = { sent ->
@@ -102,7 +107,6 @@ class OldTripAlarmTest {
                 val stop = boards.keys.firstOrNull { it in sent.url.toString() }
                 sent.reply.complete(
                     when {
-                        isAnswered && stop == null -> Reply(200, earlier(board, skipped))
                         skipped > 0 -> Reply(500, "{}")
                         stop == null -> Reply(200, board)
                         else -> Reply(200, trip(boards.getValue(stop)))
@@ -130,10 +134,9 @@ class OldTripAlarmTest {
             }
 
             while (true) {
-                val (due, next) = alarms.next()?.takeIf { it.second <= spanMs } ?: break
+                val (due, next) = alarms.next()?.takeIf { it.second <= 1_805_000 } ?: break
                 alarms.at -= due
                 pass(maxOf(0, next - elapsed()))
-                Refresher.online = { !isOffline(next) }
                 val before = asked
                 val isRedraw = due == "bus gone"
                 RefreshReceiver().onReceive(app, Sent(if (isRedraw) Refresher.ACTION_REDRAW else Refresher.ACTION_REDRAW_CHOSEN))
@@ -147,7 +150,6 @@ class OldTripAlarmTest {
             }
         }
         WidgetModes.setter = setter
-        Refresher.online = online
         NearbyShared.locate = locate
         Net.onAsk = {}
         return Seen(asked, redraws, shownAt, nearbyAt)
@@ -200,53 +202,141 @@ class OldTripAlarmTest {
         }
     }
 
-    private fun evening(name: String, minutesOn: Long, without: Set<String>): String {
-        val json = JSONObject(File("../../../fixtures/answers/$name.json").readText())
-        val stops = json.getJSONArray("stops")
-        for (i in 0 until stops.length()) {
-            val board = stops.getJSONObject(i).getJSONArray("board")
-            for (j in 0 until board.length()) for (key in without) board.getJSONObject(j).remove(key)
-        }
-        val on = System.currentTimeMillis() - Instant.parse(json.getString("asOf")).toEpochMilli() - minutesOn * 60_000
-        return moment.replace(json.toString()) { at(Instant.parse(it.value).toEpochMilli() + on) }
+    private class Service(val svc: String, opens: String, closes: String, val phase: Int) {
+        val opensS = seconds(opens)
+        val closesS = seconds(closes)
     }
 
-    @Test
-    fun fromEveningToTheNextNoonAWidgetAsksNoMoreForKnowingTheHours() {
-        val hour = 3_600_000L
-        val reads =
-            mapOf(
-                "20:00" to ("nearby-evening" to 0L),
-                "22:20" to ("nearby-evening" to 140L),
-                "12:00" to ("nearby-evening" to -480L),
-                "23:50, all stopped" to ("nearby-night" to 0L),
-            )
-        val lines: Map<String, (Long) -> Boolean> =
-            mapOf("online" to { _ -> false }, "offline" to { _ -> true }, "back after two hours" to { ms -> ms < 2 * hour })
-        for ((read, board) in reads) for ((line, isOffline) in lines) for (exact in listOf(true, false)) {
-            val expected = if (line != "online") 0 else if (board.first == "nearby-night") 1 else if (exact) 7 else 45
-            val asked =
-                listOf(emptySet(), setOf("offHours"), setOf("offHours", "resumesAt")).map { without ->
-                    failuresFor(emptyMap(), hasNearby = true, exact, spanMs = 20 * hour, isOffline) {
-                            evening(board.first, board.second, without)
-                        }
-                        .asked
-                }
-            assertEquals("$read, $line, exact $exact", List(3) { expected }, asked)
-        }
+    private val timetable =
+        mapOf(
+            "UTOWN" to listOf(Service("D1", "07:15", "23:00", 3), Service("D2", "07:15", "23:00", 7), Service("R1", "07:40", "19:30", 5)),
+            "MUSEUM" to listOf(Service("K", "07:04", "23:04", 1), Service("A2", "07:15", "23:00", 9)),
+        )
+
+    private fun row(s: Service, nowS: Long, iso: (Long) -> String): JSONObject {
+        val midnight = nowS / DAY_S * DAY_S
+        val (opens, closes) = midnight + s.opensS to midnight + s.closesS
+        val due =
+            if (nowS !in opens until closes) emptyList()
+            else generateSequence(opens + s.phase * 60) { it + 720 }.takeWhile { it <= closes }.filter { it >= nowS }.take(2).toList()
+        val closesAt = maxOf(closes, (due.lastOrNull() ?: 0) + 60)
+        val isOpen = nowS in opens until closesAt
+        val off = if (nowS < opens) closes - DAY_S to opens else closesAt to opens + DAY_S
+        val next = off.first + DAY_S to off.second + DAY_S
+        val later = JSONArray(due.drop(1).map { JSONObject().put("etaS", it - nowS).put("quality", "live") })
+        val hours = JSONArray(listOf(off, next).map { (from, until) -> JSONObject().put("from", iso(from)).put("until", iso(until)) })
+        return JSONObject()
+            .put("svc", s.svc)
+            .put("etaS", due.firstOrNull()?.let { it - nowS } ?: JSONObject.NULL)
+            .put("quality", if (isOpen) "live" else "ended")
+            .put("later", later)
+            .put("running", isOpen)
+            .put("stopped", if (isOpen) JSONObject.NULL else "ended")
+            .put("resumesAt", if (isOpen) JSONObject.NULL else iso(off.second))
+            .put("offHours", hours)
     }
 
-    @Test
-    fun aWidgetThatIsAnsweredAsksNoMoreForKnowingTheHours() {
-        for (exact in listOf(true, false)) {
-            val asked = { without: Set<String> ->
-                failuresFor(emptyMap(), hasNearby = true, exact, spanMs = 3_600_000, isAnswered = true) {
-                        evening("nearby-evening", 140, without)
-                    }
-                    .asked
+    private fun served(nowS: Long): String {
+        val began = System.currentTimeMillis()
+        val stops = timetable.map { (code, services) ->
+            val board = JSONArray(services.map { s -> row(s, nowS) { at(began + (it - nowS) * 1_000) } })
+            JSONObject().put("stop", JSONObject().put("code", code).put("name", code)).put("board", board)
+        }
+        return JSONObject().put("stops", JSONArray(stops)).toString()
+    }
+
+    private class PlacedButNotWritten(private val id: GlanceId) : AbstractList<GlanceId>() {
+        override val size = 1
+
+        override fun get(index: Int) = id
+
+        override fun iterator() = emptyList<GlanceId>().iterator()
+    }
+
+    private class Line(val isOffline: (Long) -> Boolean = { false }, val fails: (Int) -> Boolean = { false })
+
+    private fun day(read: Long, line: Line, exact: Boolean): Pair<Int, List<String>> {
+        val app = App()
+        Net.install()
+        Net.conns.forEach { it.disconnect() }
+        Net.settle()
+        forgetStatics()
+        Net.onAsk = {}
+        app.prefs.values["crash-reports"] = false
+        Store(app).startWith("A")
+        Store(app).needsSetup = false
+        val id = widgetId(98)
+        val (locate, setter, online) = Triple(NearbyShared.locate, WidgetModes.setter, Refresher.online)
+        NearbyShared.locate = { _, _ -> object : Location("test") {} }
+        var asked = 0
+        var nowS = read
+        var began = System.currentTimeMillis()
+        val alarms = Alarms(exact) { (nowS - read) * 1_000 - began }
+        WidgetModes.setter = { alarms }
+        var said = emptyList<String>()
+        HomeScreen(app, NearbyWidget() to id).use {
+            GlanceAppWidgetManager.onHomeScreen = mapOf(NearbyWidget::class.java to PlacedButNotWritten(id))
+            Net.onAsk = { sent ->
+                sent.reply.complete(if (asked++ > 0 && line.fails(asked - 1)) Reply(500, "{}") else Reply(200, served(nowS)))
             }
-            assertEquals("exact $exact", asked(setOf("offHours")), asked(emptySet()))
+            runBlocking { NearbyShared.refresh(app, fresh = false, tapped = false) }
+            Net.settle()
+            while (true) {
+                val (due, next) = alarms.next() ?: break
+                val dueS = read + maxOf(next / 1_000, nowS - read)
+                val at = System.currentTimeMillis()
+                if (nowS <= LOOK_S && dueS > LOOK_S) said = runBlocking { draw(id) }.words
+                if (dueS > END_S) break
+                alarms.at -= due
+                val ms = (dueS - nowS) * 1_000 - (at - began)
+                (app.prefs.values["nearby"] as? String)?.let { json ->
+                    app.prefs.values["nearby"] = moment.replace(json) { at(Instant.parse(it.value).toEpochMilli() - ms) }
+                }
+                (app.prefs.values["nearby-fetched"] as? Long)?.let { app.prefs.values["nearby-fetched"] = it - ms }
+                nowS = dueS
+                began = at
+                Refresher.online = { !line.isOffline(nowS - read) }
+                val before = asked
+                RefreshReceiver().onReceive(app, Sent(if (due == "bus gone") Refresher.ACTION_REDRAW else Refresher.ACTION_REDRAW_CHOSEN))
+                Net.settle()
+                if (due == "bus gone") assertEquals("a silent redraw asks for nothing", before, asked)
+            }
+            if (nowS <= LOOK_S) said = runBlocking { draw(id) }.words
         }
+        WidgetModes.setter = setter
+        NearbyShared.locate = locate
+        Refresher.online = online
+        Net.onAsk = {}
+        return asked - 1 to said
+    }
+
+    @Test
+    fun aNearbyWidgetAsksAsOftenAsItDidBeforeItKnewTheHours() {
+        val lines =
+            mapOf(
+                "online" to Line(),
+                "offline for 10 min" to Line(isOffline = { it < 600 }),
+                "one failed refresh" to Line(fails = { it == 1 }),
+                "failing" to Line(fails = { true }),
+                "offline" to Line(isOffline = { true }),
+            )
+        val asksOnMain =
+            mapOf(
+                "12:00" to listOf(634 to 634, 630 to 630, 634 to 635, 11 to 53, 0 to 0),
+                "20:00" to listOf(434 to 434, 430 to 430, 434 to 435, 10 to 64, 0 to 0),
+                "22:20" to listOf(375 to 375, 372 to 372, 375 to 376, 9 to 58, 0 to 0),
+                "23:50" to listOf(341 to 341, 198 to 294, 199 to 295, 4 to 31, 0 to 0),
+                "26:00" to listOf(298 to 298, 198 to 265, 199 to 266, 4 to 31, 0 to 0),
+            )
+        val wrong = mutableListOf<String>()
+        for ((read, asks) in asksOnMain) for ((line, expected) in lines.entries.zip(asks)) for (exact in listOf(true, false)) {
+            val (asked, said) = day(seconds(read), line.value, exact)
+            val main = if (exact) expected.first else expected.second
+            val isLive = "R1" in said && said.none { "Tap ↻" in it }
+            if (asked != main || isLive != line.key !in listOf("failing", "offline"))
+                wrong += "$read ${line.key} exact=$exact: $asked for $main, at 08:20 $said"
+        }
+        assertEquals("", wrong.joinToString("\n"))
     }
 
     @Test

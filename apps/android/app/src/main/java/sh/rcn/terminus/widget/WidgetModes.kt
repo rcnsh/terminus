@@ -420,12 +420,12 @@ object WidgetModes {
         val isNearbyShown = showsNearby(ctx, chosen)
         val shared = if (isNearbyShown) NearbyShared.redrawAt(ctx, now) else null
         val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
-        val startsTurnAt = if (isNearbyShown) NearbyShared.startsTurnAt(ctx, now) else null
+        val silentAt = if (isNearbyShown) NearbyShared.silentRedrawAt(ctx, now) else null
         val busGoneAt =
             chosen
                 .mapNotNull { c -> c.answer?.let { Refresher.oldBusGoneAt(it, ServerClock.fromDevice(now)) } }
                 .map(ServerClock::toDevice)
-                .plus(listOfNotNull(startsTurnAt))
+                .plus(listOfNotNull(silentAt))
                 .minOrNull()
         fun set(at: Long?) = at?.let { stepTo(it + 1_000, now, exact) }
         return Alarms(set(at), backstopAt(at, exact), set(busGoneAt))
