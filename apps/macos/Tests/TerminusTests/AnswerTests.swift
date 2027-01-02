@@ -293,6 +293,29 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
         NearbyBoard.spoken(older) == "Bus D2, via KR\u{a0}MRT, 4 minutes, live, then 14 minutes, then about 26 minutes")
 }
 
+@Test func withNoNewerAnswerAServiceThatHasClosedIsListedWithItsNextStart() throws {
+    struct R: Decodable { let stops: [NearbyStop] }
+    let data = try Data(contentsOf: dir.appendingPathComponent("nearby-evening.json"))
+    let stop = try JSONDecoder().decode(R.self, from: data).stops[0]
+    let starts = try #require(stop.starts)
+    let got = try #require(parseISODate("2026-08-27T12:00:00Z"))
+    func said(_ time: String) -> (running: [String], stopped: [String]) {
+        let now = parseISODate(time)!
+        let (running, stopped) = stop.aged(got: got, now: now, old: 60).board.split(at: now)
+        return (
+            running.map { "\($0.svc) \($0.quality)" }.sorted(),
+            stopped.map { "\($0.svc) \(starts.at(now)?.day(of: $0)?.label ?? "-")" }
+        )
+    }
+    let rest = ["R1", "P", "R2"]
+    #expect(said("2026-08-27T14:59:59Z").stopped == rest.map { "\($0) Tomorrow" })
+    for (time, day) in [("2026-08-27T15:00:00Z", "Tomorrow"), ("2026-08-27T16:00:00Z", "Today")] {
+        #expect(said(time) == ([], (["D2", "D1"] + rest).map { "\($0) \(day)" }), "\(time)")
+    }
+    #expect(said("2026-08-27T23:20:00Z") == (["D1 unknown", "D2 unknown"], rest.map { "\($0) Today" }))
+    #expect(said("2026-08-28T15:10:00Z") == ([], ["D2 Tomorrow", "D1 Tomorrow"] + rest.map { "\($0) Monday" }), "the next closing too")
+}
+
 @Test func stoppedServicesAreListedByDayUntilEachStarts() throws {
     struct R: Decodable { let stops: [NearbyStop] }
     let stop = try JSONDecoder().decode(R.self, from: Data(contentsOf: dir.appendingPathComponent("nearby-night.json"))).stops[0]

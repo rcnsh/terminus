@@ -8,6 +8,7 @@ import org.junit.Test
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.LaterBus
 import sh.rcn.terminus.NearbyStop
+import sh.rcn.terminus.OffHours
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.parseInstant
@@ -168,6 +169,26 @@ class NearbyBoardTest {
         assertTrue(buses.all { it.first && !it.live })
         assertEquals(fetched + 19_000_000 - 2_000, buses[0].atMs)
         assertEquals("TCOMS", buses[1].next)
+    }
+
+    @Test
+    fun onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBusesWithoutAskingForThem() {
+        for (skew in listOf(0L, 90_000L, -90_000L)) {
+            fun row(svc: String, closes: Long, starts: Long) =
+                BoardRow(svc, 60, "live", offHours = listOf(OffHours(fetched + skew + closes, fetched + skew + starts)))
+            val rows = listOf(row("D1", 300_000, 30_000_000), row("K", 200_000, 29_000_000))
+            val open = stop("UTOWN", rows = rows)
+            val shown = { stop: NearbyStop, ms: Long -> NearbyBoard.buses(stop, fetched, fetched + ms, skew).map { it.svc to it.first } }
+            assertEquals(emptyList<Pair<String, Boolean>>(), shown(open, 299_999))
+            assertEquals(listOf("K" to true, "D1" to true), shown(open, 300_000))
+            assertEquals(listOf("D1" to true), shown(open, 29_000_000))
+            val last = fetched + 200_000
+            assertEquals(fetched + 300_000, NearbyBoard.drawnRedrawAt(listOf(open), fetched, last, true, skew))
+            assertEquals("the first bus has gone", fetched + 120_000, NearbyBoard.boardRefetchAt(listOf(open), fetched, skew))
+            val unknown = stop("UTOWN", rows = rows + BoardRow("151", null, "unknown"))
+            assertEquals(emptyList<Pair<String, Boolean>>(), shown(unknown, 300_000))
+            assertNull(NearbyBoard.drawnRedrawAt(listOf(unknown), fetched, last, true, skew))
+        }
     }
 
     @Test

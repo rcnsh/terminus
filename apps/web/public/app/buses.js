@@ -365,12 +365,18 @@ export function agedLine(data, got, now) {
   const row = aged(data.stop?.row, got, now);
   const isLost = data.quality !== 'ended' && now - Math.min(got, Date.parse(data.asOf) || got) > PLACES_LOST_MS;
   const line = { ...data, ...(data.stop && { stop: { ...data.stop, row } }), ...(isLost && { buses: [], available: false }) };
-  if (data.running === false && hasPassed(data.resumesAt, now))
-    return { ...line, running: true, stopped: null, resumesAt: null, quality: null, available: false };
-  const hasClosed = data.running !== false && hasPassed(data.endsAt, now) && !line.buses.length;
+  const hours = data.offHours ?? [];
+  const i = line.buses.length ? -1 : hours.findLastIndex(({ from }) => hasPassed(from, now));
+  const hasClosed = i > (data.running === false ? 0 : -1);
+  const resumesAt = hasClosed ? hours[i].until : data.resumesAt;
+  if (hasPassed(resumesAt, now)) {
+    const endsAt = hours[i + 1]?.from ?? null;
+    return { ...line, running: true, stopped: null, resumesAt: null, quality: null, available: false, endsAt };
+  }
   if (!hasClosed && !isMeasured(data)) return stoppedOn(line, got, now);
   if (row?.etaS != null && isMeasured(row)) return { ...line, running: false, quality: row.quality };
-  return stoppedOn({ ...line, running: false, stopped: data.stopped ?? 'ended', quality: 'unknown', out: null }, got, now);
+  const stopped = hasClosed ? 'ended' : data.stopped;
+  return stoppedOn({ ...line, running: false, stopped, resumesAt, quality: 'unknown', out: null }, got, now);
 }
 
 function Updated({ asOf, live = false }) {
@@ -398,11 +404,9 @@ function Board({ code }) {
       <//>
     `;
   }
-  const ending = b.board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
-  const split = splitBoard(
-    b.board.map((r) => aged(r, b.got, Math.max(now, turned))),
-    turned,
-  );
+  const board = b.board.map((r) => aged(r, b.got, Math.max(now, turned)));
+  const ending = board.filter((r) => r.endsAt && Date.parse(r.endsAt) > now && Date.parse(r.endsAt) - now <= ENDS_SOON_MS);
+  const split = splitBoard(board, turned);
   const rows = split.running;
   const live = rows.some((r) => r.quality === 'live' && r.etaS != null);
   const pick = (svc) => go(lineHash(svc, code));
@@ -534,6 +538,7 @@ export function withBoard(s, got, board) {
       running: b.running,
       stopped: b.stopped,
       resumesAt: b.resumesAt,
+      offHours: b.offHours,
       later: [...later, ...after].slice(0, Math.max(later.length, (row.later?.length ?? 0) + (b.etaS != null ? 0 : 1))),
       laterText: null,
     };

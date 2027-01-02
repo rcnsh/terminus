@@ -1397,6 +1397,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
   const [saveMsg, setSaveMsg] = useState(null);
   const [saving, setSaving] = useState(false);
   const [asked, setAsked] = useState(false);
+  const last = useRef(null);
 
   useEffect(() => {
     setSaveMsg(null);
@@ -1423,17 +1424,19 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       if (!gone && !document.hidden) load();
     };
     const load = async () => {
-      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list ? null : was));
+      if (Date.now() - heardAt > ARRIVALS_OLD_MS) setBoard((was) => (was?.list && !was.isLost ? null : was));
       try {
         const data = await getJSON(`/api/arrivals?stop=${encodeURIComponent(code)}${pub ? '&public=1' : ''}&stopped=1`);
         if (gone) return;
-        const list = data.available || data.starts ? data.board : [];
+        const list = data.available || data.board.some((r) => r.running === false) ? data.board : [];
         const text = data.available ? t('No buses due') : t('No times right now');
         heardAt = Date.now();
+        last.current = { code, list: data.board, starts: data.starts };
         setBoard(list.length ? { list, starts: data.starts, text: data.available ? null : text } : { text });
       } catch (err) {
         if (gone || err.message === 'signed out') return;
         setBoard({
+          ...(last.current?.code === code && last.current),
           text: navigator.onLine ? t("Couldn't load the times. Trying again.") : t('Live times need a connection.'),
           isLost: true,
         });
@@ -1484,7 +1487,9 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
       setSaving(false);
     }
   };
-  const { running: rows, stopped } = splitBoard(board?.list ?? [], now);
+  const { running, stopped } = splitBoard(board?.list ?? [], now);
+  const rows = board?.isLost ? [] : running;
+  const unlisted = stop.services.filter((svc) => !board?.list || !stopped.some((r) => r.svc === svc));
   const more = beside ? rows.length - PEEK_ROWS : 0;
   const pick = (svc) => choose(svc === selected.get() ? null : svc);
   const folded = !beside && !open;
@@ -1513,7 +1518,7 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
             <button type="button" key="unfold" class=${folded ? 'sheet-summary' : 'sheet-band'} aria-expanded=${String(!folded)} aria-controls=${folded ? undefined : 'sheet-board'} onClick=${() => unfold(folded)}>
               ${
                 folded
-                  ? html`<${Summary} stop=${stop} board=${board} svc=${followed} /><span class="sum-more">${line || services < 2 ? t('Show arrivals') : t('All {0} services', services)}</span>`
+                  ? html`<${Summary} stop=${stop} board=${board && { ...board, list: [...rows, ...stopped] }} svc=${followed} /><span class="sum-more">${line || services < 2 ? t('Show arrivals') : t('All {0} services', services)}</span>`
                   : html`${t('Buses here')}<${Icon} paths=${CHEVRON_DOWN} class="chev" />`
               }
             </button>
@@ -1535,17 +1540,17 @@ function StopSheet({ code, open, line, box, onGoTo, onSaved, active }) {
         html`
         <div class="sheet-note">
           <div class="hint">${board.text}</div>
-          ${!board.list && html`<div class="svc-tags">${stop.services.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>`}
+          ${(!board.list || board.isLost) && unlisted.length > 0 && html`<div class="svc-tags">${unlisted.map((svc) => html`<${SvcTag} svc=${svc} key=${svc} onClick=${() => choose(svc)} />`)}</div>`}
         </div>
       `
       }
       ${
         !folded &&
-        board?.list &&
+        rows.length + stopped.length > 0 &&
         html`
         <div class="sheet-board" id="sheet-board">
           ${(all || more <= 1 ? rows : rows.slice(0, PEEK_ROWS)).map((r) => html`<${Row} key=${r.svc} r=${r} picked=${r.svc === picked} onPick=${pick} />`)}
-          <${Starts} key=${`starts ${code}`} starts=${board.starts} rows=${stopped} now=${now} alone=${!rows.length} picked=${picked} onPick=${pick} />
+          <${Starts} key=${`starts ${code}`} starts=${board.starts} rows=${stopped} now=${now} alone=${board.isLost ? !unlisted.length : !rows.length} picked=${picked} onPick=${pick} />
         </div>
         ${more > 1 && html`<button type="button" class="sheet-more" aria-expanded=${String(all)} aria-controls="sheet-board" onClick=${() => setAll(!all)}>${all ? t('Show fewer') : t('Show {0} more', more)}</button>`}
       `

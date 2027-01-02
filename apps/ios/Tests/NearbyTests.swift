@@ -501,3 +501,50 @@ func widgetsTurnTomorrowIntoTodayAtSingaporesMidnight(skew: TimeInterval) throws
     }
     #expect(try image(["Hougang", "Bukit Merah"]) != image(["Hougang", "Hougang"]))
 }
+
+@Test func withNoNewerAnswerAServiceThatHasClosedIsListedWithItsNextStart() throws {
+    let stop = try golden("nearby-evening").stops[0]
+    let starts = try #require(stop.starts)
+    func said(_ time: String) -> (running: [String], stopped: [String]) {
+        let now = parseISODate(time)!
+        let (running, stopped) = stop.aged(got: evening, now: now).board.split(at: now)
+        return (
+            running.map { "\($0.svc) \($0.quality)" }.sorted(),
+            stopped.map { "\($0.svc) \(starts.at(now)?.day(of: $0)?.label ?? "-")" }
+        )
+    }
+    let rest = ["R1", "P", "R2"]
+    #expect(said("2026-08-27T14:59:59Z").stopped == rest.map { "\($0) Tomorrow" })
+    for (time, day) in [("2026-08-27T15:00:00Z", "Tomorrow"), ("2026-08-27T16:00:00Z", "Today")] {
+        #expect(said(time) == ([], (["D2", "D1"] + rest).map { "\($0) \(day)" }), "\(time)")
+    }
+    #expect(said("2026-08-27T23:20:00Z") == (["D1 unknown", "D2 unknown"], rest.map { "\($0) Today" }))
+    #expect(said("2026-08-28T15:10:00Z") == ([], ["D2 Tomorrow", "D1 Tomorrow"] + rest.map { "\($0) Monday" }), "the next closing too")
+    let closed = try #require(stop.board.split(at: parseISODate("2026-08-27T15:00:00Z")!).stopped.first)
+    #expect(closed.quality == "unknown" && closed.etaS == nil, "nothing read since says it has finished")
+}
+
+@Test func onTheSecondDayAServiceRunsUntilThatDaysClosing() throws {
+    let d1 = try #require(try golden("nearby-evening").stops[0].board.first { $0.svc == "D1" })
+    let now = parseISODate("2026-08-28T13:30:00Z")!
+    let row = BusTimes.aged(d1, got: evening, now: now)
+    #expect(BusWords.endingSoon([row], now: now).map(\.at) == [parseISODate("2026-08-28T15:00:00Z")!])
+}
+
+@Test(arguments: [0, 90, -90] as [TimeInterval])
+func onceEveryServiceHasClosedTheWidgetTurnsToItsFirstBuses(skew: TimeInterval) throws {
+    let stops = Array(try golden("nearby-evening").stops.prefix(1))
+    let now = evening.addingTimeInterval(-skew)
+    let model = NearbyModel(
+        paired: true, all: stops, swap: nil, fetchedAt: now, error: nil, now: now, skew: skew, slot: nil, refresh: false)
+    let closes = parseISODate("2026-08-27T15:00:00Z")!.addingTimeInterval(1 - skew)
+    #expect(model.redraws(both: false, until: now.addingTimeInterval(4 * 3600)).contains(closes))
+    func shown(_ t: Date) -> [String] {
+        var then = model
+        then.now = t
+        return then.buses.map { "\($0.svc) \($0.first)" }
+    }
+    #expect(shown(closes.addingTimeInterval(-2)) == [])
+    #expect(shown(closes) == ["D2 true", "D1 true", "R1 true", "P true", "R2 true"])
+    #expect(shown(closes.addingTimeInterval(8.5 * 3600)) == ["R1 true", "P true", "R2 true"])
+}

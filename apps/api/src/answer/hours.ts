@@ -125,6 +125,23 @@ export function serviceResumesAt(graph: Graph, svc: string, nowMs: number): numb
   return null;
 }
 
+export interface OffHours {
+  from: string;
+  until: string | null;
+}
+
+export function offHours(graph: Graph, svc: string, nowMs: number, most: number): OffHours[] {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const out: OffHours[] = [];
+  let from = inService(graph, svc, nowMs) ? serviceEndsAt(graph, svc, nowMs) : (serviceClosedAt(graph, svc, nowMs) ?? nowMs);
+  while (from !== null && out.length < most) {
+    const until = serviceResumesAt(graph, svc, Math.max(from, nowMs));
+    out.push({ from: iso(from), until: until === null ? null : iso(until) });
+    from = until === null ? null : serviceEndsAt(graph, svc, until);
+  }
+  return out;
+}
+
 export function headwayFor(graph: Graph, svc: string, atMs?: number): number {
   const usual = graph.headwayS?.[svc] ?? DEFAULT_HEADWAY_S;
   const byTime = atMs === undefined ? undefined : graph.headwaysByTime?.[svc];

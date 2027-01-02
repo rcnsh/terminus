@@ -91,7 +91,7 @@ struct NearbyModel {
     func redraws(both: Bool, until: Date) -> [Date] {
         guard let fetchedAt else { return [] }
         return NearbyBoard.redraws(
-            { drawn(both: both, at: $0) }, fetchedAt: fetchedAt, now: now, until: until,
+            { drawn(both: both, at: $0) }, of: all ?? [], fetchedAt: fetchedAt, now: now, until: until,
             minutesUntil: fetchedAt.addingTimeInterval(WidgetMode.nearbyOld), skew: skew)
     }
 

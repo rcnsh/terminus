@@ -630,6 +630,26 @@ final class BusesTests: XCTestCase {
         check(out, 90, nil, places: true, etaS: nil, "closing, a bus was out when last read")
         check(out, 301, ["No live times", nil], places: false, etaS: nil, "five minutes on, it could be anywhere")
         XCTAssertEqual([300, 301].map { out.aged(got.addingTimeInterval($0)).buses.count }, [1, 0])
+
+        func hours(_ close: String) -> String {
+            #","offHours":[{"from":"\#(close)","until":"2026-10-07T23:15:00.000Z"},"#
+                + #"{"from":"2026-10-08T15:00:00.000Z","until":"2026-10-08T23:15:00.000Z"}]"#
+        }
+        let known = try page(open + "[]" + hours("2026-10-07T15:06:00.000Z"), row: waiting)
+        check(known, 90, ["No live times", tomorrow], places: false, etaS: nil, "closing, and it knows the next start")
+        check(known, 3_600, ["No live times", today], places: false, etaS: nil, "past midnight")
+        let noon = known.aged(try XCTUnwrap(parseISODate("2026-10-08T04:00:00Z")))
+        XCTAssertTrue(noon.running)
+        XCTAssertEqual(noon.endsAt, "2026-10-08T15:00:00.000Z", "the next day it runs until that day's closing")
+        let nextNight = try XCTUnwrap(parseISODate("2026-10-08T15:10:00Z")).timeIntervalSince(got)
+        check(known, nextNight, ["No live times", tomorrow], places: false, etaS: nil)
+        let finished = try page(closed + #""ended""# + hours("2026-10-07T15:00:00.000Z"), row: "null")
+        check(finished, 1_800, ["Stopped for today", tomorrow], places: true, etaS: nil)
+        check(finished, nextNight, ["No live times", tomorrow], places: false, etaS: nil, "finished was last night")
+        let late = try page(
+            #""running":true,"endsAt":null,"buses":[{"id":"b1","plate":"PD1","at":0}]"# + hours("2026-10-07T15:00:00.000Z"), row: waiting)
+        check(late, 299, nil, places: true, etaS: nil, "a late bus out")
+        check(late, 301, ["No live times", tomorrow], places: false, etaS: nil, "the late bus lost")
     }
 
     @MainActor func testTheMapsChipIsTheStopsTabsOneSizeDown() {

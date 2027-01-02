@@ -524,7 +524,7 @@ extension TokenStoreTests {
         #expect(FakeServer.queries("/api/me/nearby").last == "stopped=1")
         FakeServer.answer(path, status: 503)
         #expect(await map.refreshBoard(app: app))
-        #expect(map.board == nil)
+        #expect(map.boardFailed)
         #expect(map.note(online: true) == "Couldn't load the times. Trying again.")
         #expect(map.note(online: false) == "Live times need a connection.")
         FakeServer.answer(path, status: 200)

@@ -433,16 +433,29 @@ struct BoardRow: Decodable, Hashable, StoppableRow {
     var runs: Bool? = nil
     var resumesAt: String? = nil
     var towards: [String]? = nil
+    var hours: [OffHours]? = nil
 
     var running: Bool {
         get { runs ?? true }
         set { runs = newValue }
     }
+    var offHours: [OffHours] { hours ?? [] }
     var endsNow: Bool { ends == true && etaS != nil }
+
+    mutating func close(until: String?) {
+        running = false
+        quality = "unknown"
+        resumesAt = until
+        etaS = nil
+        eta = nil
+        later = nil
+        ends = nil
+    }
 
     enum CodingKeys: String, CodingKey {
         case svc, etaS, quality, color, paid, later, eta, dest, destPlace, ends, resumesAt, towards
         case runs = "running"
+        case hours = "offHours"
     }
 
     struct Later: Decodable, Hashable {
@@ -468,7 +481,10 @@ struct StopBoard {
                 svc: svc, etaS: r["etaS"] as? Int, quality: r["quality"] as? String ?? "",
                 eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                 ends: r["ends"] as? Bool, runs: r["running"] as? Bool, resumesAt: r["resumesAt"] as? String,
-                towards: r["towards"] as? [String])
+                towards: r["towards"] as? [String],
+                hours: (r["offHours"] as? [[String: Any]])?.compactMap { o in
+                    (o["from"] as? String).map { OffHours(from: $0, until: o["until"] as? String) }
+                })
         }
         return StopBoard(
             available: o["available"] as? Bool ?? false, rows: rows, starts: (try? JSONDecoder().decode(Reply.self, from: data))?.starts)
@@ -503,6 +519,10 @@ extension BoardRow {
     private static let countedFromS: TimeInterval = 30
 
     func aged(got: Date, now: Date, old oldS: TimeInterval) -> BoardRow {
+        byHours(now).counted(got: got, now: now, old: oldS)
+    }
+
+    private func counted(got: Date, now: Date, old oldS: TimeInterval) -> BoardRow {
         let age = now.timeIntervalSince(got)
         let isOld = age > oldS
         guard isOld || (age > Self.countedFromS && running && etaS != nil) else { return self }

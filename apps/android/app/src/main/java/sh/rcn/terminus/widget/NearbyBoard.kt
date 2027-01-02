@@ -32,7 +32,20 @@ internal object NearbyBoard {
     private const val GREY = 0xFF8A939CL
 
     fun buses(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long = 0L): List<StopBus> =
-        if (stop.board.none { it.running }) firsts(stop, now, skewMs) else running(stop, fetchedAt, now)
+        stop.closed(now + skewMs).let { if (it.board.none(BoardRow::running)) firsts(it, now, skewMs) else running(it, fetchedAt, now) }
+
+    private fun NearbyStop.closed(now: Long): NearbyStop =
+        copy(
+            board =
+                board.map { r ->
+                    r.offHours.lastOrNull { it.fromMs <= now }?.let { r.copy(running = false, resumesAtMs = it.untilMs) } ?: r
+                }
+        )
+
+    private fun lastCloses(stop: NearbyStop, now: Long, skewMs: Long): Long? {
+        val running = stop.closed(now + skewMs).board.filter { it.running }
+        return running.maxOfOrNull { it.offHours.firstOrNull()?.fromMs ?: return null }?.minus(skewMs)
+    }
 
     private fun firsts(stop: NearbyStop, now: Long, skewMs: Long): List<StopBus> =
         stop.board
@@ -113,7 +126,8 @@ internal object NearbyBoard {
 
     fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
-        return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+        val due = redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+        return (stops.mapNotNull { lastCloses(it, now, skewMs) } + listOfNotNull(due)).minOrNull()
     }
 
     fun dayTurnsAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, skewMs: Long = 0L): Long? {

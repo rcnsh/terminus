@@ -221,6 +221,35 @@ test('a service page with a stop says stopped only once both its buses and its t
   assert.deepEqual([last.stop.row.running, last.stop.row.etaS], [true, 240]);
 });
 
+test('a service page says when its service closes and next starts, whatever its buses do, with no more calls', async () => {
+  const offAt = async (s, path, feed) => (await makeWorld().here(s, path, feed)).body.offHours;
+  const HOUR = 3_600;
+  const before = await makeWorld().here(-600, LINE);
+  assert.deepEqual([before.body.running, before.body.endsAt, before.body.resumesAt], [true, '2026-10-07T15:00:00.000Z', null]);
+  assert.deepEqual(before.body.offHours.slice(0, 2), [
+    { from: '2026-10-07T15:00:00.000Z', until: MORNING },
+    { from: '2026-10-08T15:00:00.000Z', until: '2026-10-09T01:10:00.000Z' },
+  ]);
+  assert.equal(before.body.offHours.length, 8, 'a page kept for a week still knows');
+  assert.equal(before.calls.shuttle, 1);
+  const [now, next] = await offAt(60, LINE, down());
+  assert.deepEqual([now, next.from], [{ from: '2026-10-07T15:00:00.000Z', until: MORNING }, '2026-10-08T15:00:00.000Z']);
+  assert.deepEqual(await offAt(8 * HOUR, LINE), await offAt(60, LINE), 'the same closing until it starts');
+
+  const out = makeFetch({ buses: { D1: [{ vehplate: 'PD9', lat: 1.29886, lng: 103.77437, speed: 20, direction: 0, loadInfo: {} }] } });
+  const late = (await makeWorld().here(120, LINE, out)).body;
+  assert.deepEqual([late.running, late.stopped, late.endsAt, late.resumesAt], [true, null, null, null], 'as before');
+  assert.deepEqual(late.offHours[0], { from: '2026-10-07T15:00:00.000Z', until: MORNING });
+
+  const saturday = 86_400 * 3;
+  assert.deepEqual((await offAt(saturday - 5 * HOUR, '/api/line?svc=K'))[0], {
+    from: '2026-10-10T11:04:00.000Z',
+    until: '2026-10-11T23:04:00.000Z',
+  });
+  assert.equal((await offAt(saturday - 600, LINE))[0].until, '2026-10-11T01:10:00.000Z', 'Sunday hours');
+  assert.equal((await offAt(86_400 * 32 - 600, LINE))[0].until, '2026-11-09T01:10:00.000Z', 'a holiday Monday has them too');
+});
+
 test('before opening, a first bus from the timetable does not make a closed service live', async () => {
   const early = makeFetch({ byStop: { YIH: [{ name: 'D1', arrivalTime: '25', nextArrivalTime: '-', arrivalTime_veh_plate: 'PD1' }] } });
   const { body } = await makeWorld().here(8 * 3_600, `${LINE}&stop=YIH`, early);

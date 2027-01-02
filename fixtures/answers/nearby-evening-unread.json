@@ -54,6 +54,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:00:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:00:00.000Z",
+              "until": "2026-08-27T23:15:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:00:00.000Z",
+              "until": "2026-08-28T23:15:00.000Z"
+            }
+          ],
           "eta": "3 min",
           "laterText": "then 14, ~26 min",
           "toText": "to University Health Centre, COM 3",
@@ -93,6 +103,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:00:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:00:00.000Z",
+              "until": "2026-08-27T23:15:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:00:00.000Z",
+              "until": "2026-08-28T23:20:00.000Z"
+            }
+          ],
           "eta": "9 min",
           "laterText": "then 21, ~33 min",
           "toText": "to Yusof Ishak House, COM 3",
@@ -121,6 +141,16 @@
           "running": false,
           "stopped": "ended",
           "resumesAt": "2026-08-27T23:40:00.000Z",
+          "offHours": [
+            {
+              "from": "2026-08-27T11:30:00.000Z",
+              "until": "2026-08-27T23:40:00.000Z"
+            },
+            {
+              "from": "2026-08-28T11:30:00.000Z",
+              "until": "2026-08-30T23:40:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to Yusof Ishak House, Prince George's Park",
@@ -146,6 +176,16 @@
           "running": false,
           "stopped": "ended",
           "resumesAt": "2026-08-28T00:20:00.000Z",
+          "offHours": [
+            {
+              "from": "2026-08-27T09:25:00.000Z",
+              "until": "2026-08-28T00:20:00.000Z"
+            },
+            {
+              "from": "2026-08-28T09:25:00.000Z",
+              "until": "2026-08-31T00:20:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to Kent Vale",
@@ -172,6 +212,16 @@
           "running": false,
           "stopped": "ended",
           "resumesAt": "2026-08-28T00:20:00.000Z",
+          "offHours": [
+            {
+              "from": "2026-08-27T11:30:00.000Z",
+              "until": "2026-08-28T00:20:00.000Z"
+            },
+            {
+              "from": "2026-08-28T11:30:00.000Z",
+              "until": "2026-08-31T00:20:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to Raffles Hall, Kent Vale",
@@ -195,7 +245,27 @@
             ]
           },
           {
+            "from": "2026-08-27T15:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
             "from": "2026-08-27T16:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:15:00.000Z",
             "title": "3 services start later",
             "days": [
               {
@@ -216,6 +286,113 @@
           },
           {
             "from": "2026-08-28T00:20:00.000Z",
+            "title": "",
+            "days": []
+          },
+          {
+            "from": "2026-08-28T09:25:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T11:30:00.000Z",
+            "title": "3 services start later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T15:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T16:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T23:15:00.000Z",
+            "title": "4 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T23:20:00.000Z",
+            "title": "3 services start later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-29T16:00:00.000Z",
+            "title": "3 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-30T16:00:00.000Z",
+            "title": "3 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-30T23:40:00.000Z",
+            "title": "2 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-31T00:20:00.000Z",
             "title": "",
             "days": []
           }
@@ -260,6 +437,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:00:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:00:00.000Z",
+              "until": "2026-08-27T23:15:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:00:00.000Z",
+              "until": "2026-08-28T23:15:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to University Health Centre, Kent Ridge Bus Terminal",
@@ -286,6 +473,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:00:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:00:00.000Z",
+              "until": "2026-08-27T23:15:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:00:00.000Z",
+              "until": "2026-08-28T23:20:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to University Town, COM 3",
@@ -312,6 +509,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:00:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:00:00.000Z",
+              "until": "2026-08-27T23:15:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:00:00.000Z",
+              "until": "2026-08-28T23:15:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to University Town, COM 3",
@@ -338,6 +545,16 @@
           "crowd": null,
           "endsAt": "2026-08-27T15:04:00.000Z",
           "running": true,
+          "offHours": [
+            {
+              "from": "2026-08-27T15:04:00.000Z",
+              "until": "2026-08-27T23:04:00.000Z"
+            },
+            {
+              "from": "2026-08-28T15:04:00.000Z",
+              "until": "2026-08-28T23:04:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to University Health Centre, Prince George's Park Foyer",
@@ -366,6 +583,16 @@
           "running": false,
           "stopped": "ended",
           "resumesAt": "2026-08-27T23:40:00.000Z",
+          "offHours": [
+            {
+              "from": "2026-08-27T11:30:00.000Z",
+              "until": "2026-08-27T23:40:00.000Z"
+            },
+            {
+              "from": "2026-08-28T11:30:00.000Z",
+              "until": "2026-08-30T23:40:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to University Town, Prince George's Park",
@@ -388,7 +615,47 @@
             ]
           },
           {
+            "from": "2026-08-27T15:00:00.000Z",
+            "title": "4 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T15:04:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
             "from": "2026-08-27T16:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:04:00.000Z",
+            "title": "4 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-28T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-27T23:15:00.000Z",
             "title": "1 service starts later",
             "days": [
               {
@@ -399,6 +666,121 @@
           },
           {
             "from": "2026-08-27T23:40:00.000Z",
+            "title": "",
+            "days": []
+          },
+          {
+            "from": "2026-08-28T11:30:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T15:00:00.000Z",
+            "title": "4 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T15:04:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T16:00:00.000Z",
+            "title": "5 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T23:04:00.000Z",
+            "title": "4 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T23:15:00.000Z",
+            "title": "2 services start later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-29T16:00:00.000Z"
+              },
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T23:20:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-29T16:00:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-30T16:00:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-30T23:40:00.000Z",
             "title": "",
             "days": []
           }
@@ -440,6 +822,16 @@
           "running": false,
           "stopped": "ended",
           "resumesAt": "2026-08-28T00:20:00.000Z",
+          "offHours": [
+            {
+              "from": "2026-08-27T11:30:00.000Z",
+              "until": "2026-08-28T00:20:00.000Z"
+            },
+            {
+              "from": "2026-08-28T11:30:00.000Z",
+              "until": "2026-08-31T00:20:00.000Z"
+            }
+          ],
           "eta": null,
           "laterText": null,
           "toText": "to Kent Vale",
@@ -473,6 +865,51 @@
           },
           {
             "from": "2026-08-28T00:20:00.000Z",
+            "title": "",
+            "days": []
+          },
+          {
+            "from": "2026-08-28T11:30:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-28T16:00:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Monday",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-29T16:00:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Tomorrow",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-30T16:00:00.000Z",
+            "title": "1 service starts later",
+            "days": [
+              {
+                "label": "Today",
+                "until": "2026-08-31T16:00:00.000Z"
+              }
+            ]
+          },
+          {
+            "from": "2026-08-31T00:20:00.000Z",
             "title": "",
             "days": []
           }

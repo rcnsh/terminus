@@ -72,3 +72,36 @@ test('a pinned stop’s card takes the page’s newer start times and where its 
   assert.equal(shown.starts, STARTS);
   assert.equal(shown.board[0].ends, true);
 });
+
+const night = (day) => ({ from: `2026-08-${day}T15:00:00.000Z`, until: `2026-08-${day}T23:15:00.000Z` });
+const OPEN = { ...D2, endsAt: night(27).from, offHours: [night(27), night(28)] };
+const words = (from, title, label) => ({ from, title, days: [{ label, until: null }] });
+const listed = () => [...document.querySelectorAll('#tab-buses .bt-board .st-row .svc-tag')].map((x) => x.textContent);
+const running = () => [...document.querySelectorAll('#tab-buses .bt-row .bt-chip')].map((x) => x.textContent);
+
+test('a stop’s page left open offline lists a service with its next start once its hours end, each night', async () => {
+  const starts = { ...STARTS, words: [...STARTS.words, words(night(27).from, '2 services start later', 'Tomorrow')] };
+  const arrivals = await openStop({ board: [OPEN, { ...R1, offHours: [night(27), night(28)] }], starts });
+  const at = async (time) => {
+    setNow(Date.parse(time));
+    await everyFiveSeconds();
+    await arrivals('COM3').fails?.();
+    await drawn();
+    if (more()?.getAttribute('aria-expanded') === 'false') more().click();
+    await drawn();
+    return [running(), listed()];
+  };
+  assert.deepEqual(await at('2026-08-27T22:59:00+08:00'), [['D2'], ['R1']]);
+  assert.match($('#tab-buses .bt-ends').textContent, /D2.*23:00/);
+  assert.deepEqual(await at('2026-08-27T23:00:10+08:00'), [[], ['D2', 'R1']]);
+  assert.match($('#tab-buses .st-row').textContent, /07:15/);
+  assert.deepEqual(await at('2026-08-28T22:00:00+08:00'), [['D2', 'R1'], []]);
+  assert.match($('#tab-buses .bt-ends').textContent, /D2.*23:00/, 'that day’s closing');
+  assert.deepEqual(await at('2026-08-28T23:10:00+08:00'), [[], ['D2', 'R1']]);
+});
+
+test('a pinned stop’s card takes the hours of the page’s newer board', () => {
+  const card = { stop: { code: 'COM3' }, available: true, starts: STARTS, board: [{ ...D2, offHours: [night(26)] }] };
+  const shown = B.withBoard(card, 0, { available: true, starts: STARTS, got: 0, board: [OPEN] });
+  assert.deepEqual(shown.board[0].offHours, OPEN.offHours);
+});

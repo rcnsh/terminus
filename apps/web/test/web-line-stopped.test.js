@@ -154,19 +154,29 @@ test('offline, the page moves on to the next bus it was told of', async () => {
 });
 
 const CLOSING = NIGHT - 5 * 60_000;
+const TOMORROW = [{ from: '2026-10-08T15:00:00.000Z', until: '2026-10-08T23:15:00.000Z' }];
+const closesAt = (ms) => ({
+  endsAt: new Date(ms).toISOString(),
+  offHours: [{ from: new Date(ms).toISOString(), until: MORNING }, ...TOMORROW],
+});
 const RUNNING = {
   running: true,
   stopped: null,
   resumesAt: null,
   quality: null,
-  endsAt: new Date(CLOSING + 60_000).toISOString(),
+  ...closesAt(CLOSING + 60_000),
   stop: { code: 'YIH', index: 1, row: row('scheduled', { running: true, stopped: undefined }) },
 };
 
 test('offline at closing time, a service with no bus out is in doubt, not finished and not without buses', async () => {
   const before = await page(line(RUNNING), 'en', CLOSING);
   assert.deepEqual([before.summary, before.stop], ['No buses running · Runs until 23:01', 'No time yet']);
-  assert.deepEqual(await offlineAt(CLOSING + 90_000), { note: ['No live times'], stop: 'No live times', summary: null, unplaced: null });
+  assert.deepEqual(await offlineAt(CLOSING + 90_000), {
+    note: ['No live times', BACK],
+    stop: 'No live times',
+    summary: null,
+    unplaced: null,
+  });
 });
 
 test('offline at closing time, the last bus still counts down', async () => {
@@ -176,12 +186,12 @@ test('offline at closing time, the last bus still counts down', async () => {
 
 test('offline, where the buses were is kept for five minutes, as the server keeps it', async () => {
   const bus = { id: 'b1', at: 0, after: 0, plate: 'PD1', crowd: null };
-  await page(line({ ...RUNNING, endsAt: null, buses: [bus] }));
-  assert.equal((await offlineAt(NIGHT + 300_000)).summary, '1 bus running');
+  await page(line({ ...RUNNING, ...closesAt(NIGHT + 3_600_000), buses: [bus] }));
+  assert.equal((await offlineAt(NIGHT + 300_000)).summary, '1 bus running · Runs until 00:05');
   const lost = await offlineAt(NIGHT + 301_000);
-  assert.deepEqual([lost.summary, lost.unplaced, $('#tab-buses .bt-bus-info')], ['', UNPLACED, null]);
+  assert.deepEqual([lost.summary, lost.unplaced, $('#tab-buses .bt-bus-info')], ['Runs until 00:05', UNPLACED, null]);
   await page(line({ ...RUNNING, buses: [bus] }), 'en', CLOSING);
-  assert.deepEqual((await offlineAt(CLOSING + 301_000)).note, ['No live times'], 'it has closed since');
+  assert.deepEqual((await offlineAt(CLOSING + 301_000)).note, ['No live times', BACK], 'it has closed since');
 });
 
 test('a page kept open past midnight says what is true on the new day', async () => {
@@ -205,10 +215,10 @@ test('as a service closes, the page and your stop say the same, whether the stop
     const stop = { code: 'YIH', index: 1, row: row('scheduled', { running: true, stopped: undefined, ...at }) };
     await page(line({ ...RUNNING, stop }), 'en', CLOSING);
     const closed = await offlineAt(CLOSING + 65_000);
-    assert.deepEqual([closed.note, closed.stop], [['No live times'], 'No live times']);
-    await page(line({ ...RUNNING, stop, endsAt: new Date(CLOSING + 10_000).toISOString() }), 'en', CLOSING);
+    assert.deepEqual([closed.note, closed.stop], [['No live times', BACK], 'No live times']);
+    await page(line({ ...RUNNING, stop, ...closesAt(CLOSING + 10_000) }), 'en', CLOSING);
     const fresh = await offlineAt(CLOSING + 12_000);
-    assert.deepEqual([fresh.note, fresh.stop], [['No live times'], 'No live times'], 'the reply is 12 s old');
+    assert.deepEqual([fresh.note, fresh.stop], [['No live times', BACK], 'No live times'], 'the reply is 12 s old');
   }
 });
 
@@ -216,4 +226,23 @@ test('a page kept open past the first start no longer says the service has stopp
   await page(line());
   const on = { note: [], stop: 'No live times', summary: '', unplaced: UNPLACED };
   assert.deepEqual(await offlineAt(Date.parse(MORNING) + 1_000), on);
+});
+
+test('offline, a late bus is lost after five minutes and the page says when the service next starts', async () => {
+  const bus = { id: 'b1', at: 0, after: 0, plate: 'PD1', crowd: null };
+  await page(line({ ...RUNNING, ...closesAt(CLOSING), endsAt: null, buses: [bus] }));
+  assert.equal((await offlineAt(NIGHT + 300_000)).summary, '1 bus running');
+  const lost = await offlineAt(NIGHT + 301_000);
+  assert.deepEqual([lost.note, lost.unplaced], [['No live times', BACK], null]);
+});
+
+test('offline for more than a day, the page knows each closing and each start', async () => {
+  await page(line(RUNNING), 'en', CLOSING);
+  const on = { note: [], stop: 'No live times', unplaced: UNPLACED };
+  assert.deepEqual(await offlineAt(Date.parse('2026-10-08T12:00:00+08:00')), { ...on, summary: 'Runs until 23:00' });
+  const closed = await offlineAt(Date.parse('2026-10-08T23:10:00+08:00'));
+  assert.deepEqual([closed.note, closed.stop], [['No live times', BACK], 'No live times']);
+  await page(line({ offHours: [{ from: new Date(CLOSING).toISOString(), until: MORNING }, ...TOMORROW] }));
+  assert.deepEqual((await offlineAt(NIGHT + 60_000)).note, ['Stopped for today', BACK], 'read since it closed');
+  assert.deepEqual((await offlineAt(Date.parse('2026-10-08T23:10:00+08:00'))).note, ['No live times', BACK], 'not read since this closing');
 });

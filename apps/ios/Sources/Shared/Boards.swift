@@ -36,11 +36,12 @@ struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     let towards: [String]
     let via: [String]
     var crowd: String?
-    let endsAt: String?
+    var endsAt: String?
     let endsHere: Bool
     var running: Bool
     var stopped: String?
     var resumesAt: String?
+    var offHours: [OffHours]
     var eta: String?
     var laterText: String?
     let toText: String?
@@ -51,8 +52,8 @@ struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     var ends: Bool
 
     enum CodingKeys: String, CodingKey {
-        case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, eta, laterText, toText, at,
-            dest, destPlace, next, ends
+        case svc, etaS, quality, color, paid, later, towards, via, crowd, endsAt, running, stopped, resumesAt, offHours, eta, laterText,
+            toText, at, dest, destPlace, next, ends
     }
 
     init(from d: Decoder) throws {
@@ -72,6 +73,7 @@ struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
         running = c.bool(.running) ?? true
         stopped = c.string(.stopped).flatMap { ["ended", "notYet", "noService"].contains($0) ? $0 : nil }
         resumesAt = c.string(.resumesAt)
+        offHours = c.lenientList(OffHours.self, forKey: .offHours) ?? []
         eta = c.string(.eta).flatMap { $0.isEmpty ? nil : $0 }
         laterText = c.string(.laterText).flatMap { $0.isEmpty ? nil : $0 }
         toText = c.string(.toText).flatMap { $0.isEmpty ? nil : $0 }
@@ -83,6 +85,23 @@ struct BoardRow: Decodable, Hashable, Sendable, StoppableRow {
     }
 
     var endsNow: Bool { ends && etaS != nil }
+
+    mutating func run(until: String?) { endsAt = until }
+
+    mutating func close(until: String?) {
+        running = false
+        stopped = "ended"
+        quality = "unknown"
+        resumesAt = until
+        endsAt = nil
+        etaS = nil
+        eta = nil
+        later = []
+        laterText = nil
+        at = nil
+        crowd = nil
+        ends = false
+    }
 
     var etaText: String? { eta ?? etaS.map { BusTimes.words($0, quality: quality) } }
 
@@ -223,7 +242,7 @@ struct Line: Decodable, Sendable {
 
     let svc: String
     let color: String?
-    let endsAt: String?
+    var endsAt: String?
     let stops: [Stop]
     var buses: [Bus]
     var here: Here?
@@ -234,12 +253,13 @@ struct Line: Decodable, Sendable {
     var resumesAt: String?
     var quality: String?
     var out: LineCount?
+    let offHours: [OffHours]
     var got: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case svc, color, endsAt, stops, buses
         case here = "stop"
-        case available, asOf, running, stopped, resumesAt, quality, out
+        case available, asOf, running, stopped, resumesAt, quality, out, offHours
     }
 
     init(from d: Decoder) throws {
@@ -262,6 +282,7 @@ struct Line: Decodable, Sendable {
         resumesAt = c.string(.resumesAt)
         quality = c.string(.quality)
         out = (try? c.decodeIfPresent(LineCount.self, forKey: .out)).flatMap { $0 }
+        offHours = c.lenientList(OffHours.self, forKey: .offHours) ?? []
     }
 
     private var isDueHere: Bool { quality == "live" || quality == "stale" }
@@ -285,16 +306,20 @@ struct Line: Decodable, Sendable {
             l.buses = []
             l.available = false
         }
-        let resumes = resumesAt.flatMap(parseISODate)
-        if !running, let resumes, resumes <= now {
+        let hours = offHours.isEmpty ? endsAt.map { [OffHours(from: $0, until: nil)] } ?? [] : offHours
+        let i = l.buses.isEmpty ? hours.lastIndex { $0.began(by: now) } ?? -1 : -1
+        let closed = i > (running ? -1 : 0)
+        let next = closed ? hours[i].until : resumesAt
+        let resumes = next.flatMap(parseISODate)
+        if let resumes, resumes <= now {
             l.running = true
             l.stopped = nil
             l.resumesAt = nil
             l.quality = nil
             l.available = false
+            l.endsAt = i + 1 < hours.count ? hours[i + 1].from : nil
             return l
         }
-        let closed = running && l.buses.isEmpty && endsAt.flatMap(parseISODate).map { $0 <= now } == true
         guard closed || isDueHere else {
             l.stopped = BusTimes.whyStopped(stopped, resumes: resumes, got: got, now: now)
             return l
@@ -304,7 +329,8 @@ struct Line: Decodable, Sendable {
             l.quality = row.quality
             return l
         }
-        l.stopped = BusTimes.whyStopped(stopped ?? "ended", resumes: resumes, got: got, now: now)
+        l.stopped = BusTimes.whyStopped(closed ? "ended" : stopped ?? "ended", resumes: resumes, got: got, now: now)
+        l.resumesAt = next
         l.quality = "unknown"
         l.out = nil
         if row?.running == true {
@@ -330,7 +356,8 @@ enum BusTimes {
         return resumes.map { cal.isDate($0, inSameDayAs: now) } == true ? "notYet" : "noService"
     }
 
-    static func aged(_ r: BoardRow, got: Date, now: Date, old oldS: TimeInterval = BusTimes.oldS) -> BoardRow {
+    static func aged(_ raw: BoardRow, got: Date, now: Date, old oldS: TimeInterval = BusTimes.oldS) -> BoardRow {
+        let r = raw.byHours(now)
         let age = now.timeIntervalSince(got)
         let old = age > oldS
         var out = r

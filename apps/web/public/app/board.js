@@ -146,7 +146,18 @@ export function stoppedOn(x, got, now) {
   return { ...x, stopped: x.resumesAt && sgtDate(Date.parse(x.resumesAt)) === sgtDate(now) ? 'notYet' : 'noService' };
 }
 
-export function aged(r, got, now, oldMs = COUNTED_FROM_MS) {
+export function byHours(r, now) {
+  const hours = r?.offHours ?? [];
+  const i = hours.findLastIndex(({ from }) => hasPassed(from, now));
+  if (i < 0 || (i === 0 && r.running === false)) return r;
+  const { until } = hours[i];
+  if (hasPassed(until, now)) return { ...r, endsAt: hours[i + 1]?.from ?? null };
+  const noTimes = { etaS: null, eta: null, later: [], laterText: null, crowd: null, ends: false };
+  return { ...r, ...noTimes, running: false, stopped: 'ended', quality: 'unknown', resumesAt: until, endsAt: null };
+}
+
+export function aged(raw, got, now, oldMs = COUNTED_FROM_MS) {
+  const r = byHours(raw, now);
   const isOld = now - got > oldMs;
   const noTime = isOld ? 'unknown' : 'scheduled';
   if (r?.running === false) {
@@ -167,7 +178,8 @@ export function aged(r, got, now, oldMs = COUNTED_FROM_MS) {
 const startsAt = (r) => Date.parse(r.resumesAt) || Number.MAX_SAFE_INTEGER;
 const isStopped = (r, now) => r.running === false && !hasPassed(r.resumesAt, now);
 
-export function splitBoard(board, now) {
+export function splitBoard(raw, now) {
+  const board = raw.map((r) => byHours(r, now));
   const starts = (r) => (r.running === false ? { ...r, running: true, quality: 'scheduled' } : r);
   return {
     running: board.filter((r) => !isStopped(r, now)).map(starts),

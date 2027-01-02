@@ -6,11 +6,11 @@ struct StopSummary: Equatable {
     let servedHere: Bool
     let services: Int
 
-    static func of(_ stop: MapStop, board: Board?, selected: String?, following: Bool) -> StopSummary {
+    static func of(_ stop: MapStop, board: Board?, selected: String?, following: Bool, lost: Bool = false) -> StopSummary {
         let rows = board?.rows ?? []
         let here = selected.map(stop.services.contains) ?? false
         let svc = following || here ? selected : nil
-        let row = rows.first { svc == nil ? $0.next : $0.svc == svc }
+        let row = rows.first { svc == nil ? $0.next : $0.svc == svc }.flatMap { lost && $0.running ? nil : $0 }
         let services = Set(rows.isEmpty ? stop.services : rows.map(\.svc)).count
         return StopSummary(svc: svc, row: row, servedHere: svc == nil || here, services: services)
     }

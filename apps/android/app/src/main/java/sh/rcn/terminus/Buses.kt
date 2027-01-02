@@ -75,6 +75,7 @@ data class Line(
     val quality: String? = null,
     val gotMs: Long? = null,
     val out: LineOut? = null,
+    val offHours: List<OffHours> = emptyList(),
 ) {
     private val isDueHere: Boolean
         get() = quality == "live" || quality == "stale"
@@ -92,15 +93,32 @@ data class Line(
         val row = here?.row?.let { BusTimes.aged(it, gotMs, nowMs) }
         val lost = quality != "ended" && nowMs - minOf(gotMs, asOfMs ?: gotMs) > PLACES_LOST_MS
         val line = copy(here = here?.copy(row = row), buses = if (lost) emptyList() else buses, available = available && !lost)
-        if (!running && resumesAtMs != null && resumesAtMs <= nowMs)
-            return line.copy(running = true, stopped = null, resumesAtMs = null, quality = null, available = false)
-        val closed = running && endsAtMs != null && endsAtMs <= nowMs && line.buses.isEmpty()
+        val hours = offHours.ifEmpty { listOfNotNull(endsAtMs?.let { OffHours(it, null) }) }
+        val i = if (line.buses.isEmpty()) hours.indexOfLast { it.fromMs <= nowMs } else -1
+        val closed = i > if (running) -1 else 0
+        val resumes = if (closed) hours[i].untilMs else resumesAtMs
+        if (resumes != null && resumes <= nowMs)
+            return line.copy(
+                running = true,
+                stopped = null,
+                resumesAtMs = null,
+                quality = null,
+                available = false,
+                endsAtMs = hours.getOrNull(i + 1)?.fromMs,
+            )
         if (!closed && !isDueHere) return line.copy(stopped = BusTimes.whyStopped(stopped, resumesAtMs, gotMs, nowMs))
         if (row?.etaS != null && (row.quality == "live" || row.quality == "stale")) return line.copy(running = false, quality = row.quality)
-        val why = BusTimes.whyStopped(stopped ?: "ended", resumesAtMs, gotMs, nowMs)
+        val why = BusTimes.whyStopped(if (closed) "ended" else stopped ?: "ended", resumes, gotMs, nowMs)
         val none =
             if (row?.running == true) row.copy(etaS = null, eta = null, quality = "unknown", later = emptyList(), laterText = null) else row
-        return line.copy(here = here?.copy(row = none), running = false, stopped = why, quality = "unknown", out = null)
+        return line.copy(
+            here = here?.copy(row = none),
+            running = false,
+            stopped = why,
+            resumesAtMs = resumes,
+            quality = "unknown",
+            out = null,
+        )
     }
 
     fun items(): List<LineItem> {
@@ -167,6 +185,7 @@ data class Line(
                 resumesAtMs = o.optStringOrNull("resumesAt")?.let(::parseInstant),
                 quality = o.optStringOrNull("quality"),
                 out = LineOut.of(o.optJSONObject("out")),
+                offHours = OffHours.parse(o.optJSONArray("offHours")),
             )
         }
     }
@@ -196,7 +215,8 @@ object BusTimes {
         return if (resumesAtMs != null && campusDay(resumesAtMs) == today) "notYet" else "noService"
     }
 
-    fun aged(r: BoardRow, gotMs: Long, nowMs: Long, oldMs: Long = OLD_MS): BoardRow {
+    fun aged(raw: BoardRow, gotMs: Long, nowMs: Long, oldMs: Long = OLD_MS): BoardRow {
+        val r = raw.byHours(nowMs)
         val ms = nowMs - gotMs
         val old = ms > oldMs
         if (!r.running) {
@@ -366,6 +386,7 @@ data class PinnedStop(val stop: NearbyStop, val gotMs: Long?, val answeredMs: Lo
                         running = b.running,
                         stopped = b.stopped,
                         resumesAtMs = b.resumesAtMs,
+                        offHours = b.offHours,
                         ends = b.ends,
                         later =
                             b.later +

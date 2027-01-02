@@ -597,7 +597,44 @@ test('with no answer since, Nearby counts its times down, marks them as guesses 
   await everyHalfMinute();
   await pass(1_500);
   await app.nearby().at(-1).fails();
-  assert.deepEqual(signs(), [], 'the boards go after two minutes');
+  assert.deepEqual(signs(), ['YIH'], 'the stops stay after two minutes');
+  assert.match(text(), /Nearby needs a connection\./);
+  await comeBack();
+  await pass(1_500);
+  await app.nearby().at(-1).answer(stopNamed('PGP'));
+  assert.deepEqual([signs(), /needs a connection/.test(text())], [['PGP'], false]);
+});
+
+test('left open with no connection, Nearby lists a service with its next start once its hours end', async () => {
+  const { app } = await open({ kept: fixAt(HERE) });
+  const iso = (ms) => new Date(ms).toISOString();
+  const closes = NINE + minutes(1) + 30_000;
+  const offHours = [{ from: iso(closes), until: iso(NINE + minutes(60)) }];
+  const d1 = { svc: 'D1', dest: 'to PGP', towards: ['PGP'], running: true, etaS: 60, eta: '1 min', quality: 'live', later: [], offHours };
+  const words = [
+    { from: iso(NINE), title: '', days: [] },
+    { from: iso(closes), title: '1 service starts later', days: [{ label: 'Today', until: null }] },
+  ];
+  await startPolls(app);
+  const stop = { stop: { code: 'YIH', name: 'YIH' }, available: true, board: [d1], starts: { heading: 'Service starts', words } };
+  await app.nearby()[0].answer({ origin: { kind: 'here' }, stops: [stop] });
+  const at = async (ms) => {
+    setNow(ms);
+    await everyFiveSeconds();
+    await drawn();
+    return ['nearby-row', 'st-row'].map((x) => document.querySelectorAll(`#tab-buses .${x}`).length);
+  };
+  assert.deepEqual(await at(closes - 1_000), [1, 0]);
+  assert.deepEqual(await at(closes + 1_000), [0, 1]);
+  setNow(NINE + minutes(30));
+  await everyHalfMinute();
+  await pass(1_500);
+  const asked = app.nearby().length;
+  await app.nearby().at(-1).fails();
+  assert.deepEqual(await at(NINE + minutes(31)), [0, 1]);
+  assert.match($('#tab-buses .st-row').textContent, /Today.*10:00/);
+  assert.equal(app.nearby().length, asked, 'its ageing asks for nothing');
+  assert.deepEqual(await at(NINE + minutes(61)), [1, 0]);
 });
 
 test('a poll waits for the fix, sends one request, and says nothing about the place', async () => {

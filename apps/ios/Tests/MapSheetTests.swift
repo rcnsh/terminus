@@ -39,7 +39,8 @@ private let arrivals = "GET /api/arrivals"
 
     private func summary() -> String {
         let stop = MapStop(code: "COM3", name: "COM 3", lat: 1.2949, lon: 103.7737, services: ["D2"])
-        return StopSummary.of(stop, board: map.board, selected: "D2", following: true).words(note: map.timesLost(folded: true), now: Date())
+        let lost = map.timesLost(folded: true)
+        return StopSummary.of(stop, board: map.board, selected: "D2", following: true, lost: lost != nil).words(note: lost, now: Date())
             .shown
     }
 
@@ -59,7 +60,6 @@ private let arrivals = "GET /api/arrivals"
             FakeServer.fail(arrivals, code)
             let isLost = await map.refreshBoard()
             XCTAssertTrue(isLost)
-            XCTAssertNil(map.board)
             XCTAssertEqual(summary(), "Couldn't update")
             XCTAssertEqual(map.timesLost(folded: false), says, "the open sheet says why")
         }
@@ -68,6 +68,24 @@ private let arrivals = "GET /api/arrivals"
         await map.refreshBoard()
         XCTAssertNil(map.timesLost(folded: false))
         XCTAssertTrue(summary().contains("2 min"), "back with the next answer")
+    }
+
+    func testTheOpenListOfAStopKeepsWhenAClosedServiceStartsWithNoConnection() async throws {
+        let iso = { (s: TimeInterval) in Date(timeIntervalSinceNow: s).ISO8601Format() }
+        let off = #""offHours":[{"from":"\#(iso(-60))","until":"\#(iso(3_600))"}]"#
+        let starts =
+            #"{"heading":"Service starts","words":[{"from":"\#(iso(-60))","title":"1 service starts later","days":[{"label":"Later","until":null}]}]}"#
+        let rows = #"[{"svc":"D2","etaS":null,"quality":"scheduled","running":true,\#(off)},{"svc":"K","etaS":120,"quality":"live"}]"#
+        FakeServer.reply(arrivals, .init(body: #"{"stop":{"code":"COM3"},"board":\#(rows),"starts":\#(starts)}"#))
+        await map.refreshBoard()
+        FakeServer.fail(arrivals, .notConnectedToInternet)
+        await map.refreshBoard()
+        XCTAssertEqual(map.timesLost(folded: false), "Live times need a connection.")
+        let board = try XCTUnwrap(map.board)
+        XCTAssertEqual(board.rows.split(at: Date()).stopped.map(\.svc), ["D2"])
+        XCTAssertNotNil(board.starts)
+        XCTAssertTrue(summary().contains("No live times"), summary())
+        FakeServer.fail(arrivals, nil)
     }
 
     func testAnAnswerThatFailsAfterAnotherStopWasOpenedSaysNothingAboutThatOne() async {

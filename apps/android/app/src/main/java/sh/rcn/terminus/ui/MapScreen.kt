@@ -1842,7 +1842,10 @@ private fun StopSheet(stop: MapStop, sheet: MapSheet.Stop, ui: MapUi, campus: Ca
         footer = foot.takeIf { open || !sheet.line },
     ) {
         if (beside) SectionBand(stringResource(R.string.map_buses_here))
-        else UnfoldRow(StopSummary.of(stop, ui.board, ui.selected, sheet.line), sheet, ui, campus) { actions.unfold(!sheet.open) }
+        else
+            UnfoldRow(StopSummary.of(stop, ui.board, ui.selected, sheet.line, isLost(ui)), sheet, ui, campus) {
+                actions.unfold(!sheet.open)
+            }
         FadingRows(open) {
             StopRows(stop, ui, campus, actions, peek = beside, all, folded) { now ->
                 folded = all
@@ -1981,7 +1984,9 @@ internal fun StopSummary.words(note: Int?, stopped: String?): SummaryWords {
     return SummaryWords(listOfNotNull(to, time).joinToString(" · "), listOfNotNull(to, said).joinToString(L.s(R.string.clause_sep)))
 }
 
-internal fun summaryNote(ui: MapUi): Int? = if (ui.boardFailed || ui.boardError) R.string.pull_failed else boardNote(ui)
+internal fun isLost(ui: MapUi) = ui.boardFailed || ui.boardError
+
+internal fun summaryNote(ui: MapUi): Int? = if (isLost(ui)) R.string.pull_failed else boardNote(ui)
 
 internal fun boardNote(ui: MapUi): Int? {
     val board = ui.board
@@ -2008,25 +2013,42 @@ private fun ColumnScope.StopRows(
     val c = MaterialTheme.colorScheme
     val board = ui.board
     val note = boardNote(ui)
+    val now = turned(listOf(board?.starts))
+    val (rows, stopped) = splitBoard(board?.rows.orEmpty(), now)
+    val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
+    val pick = { row: BoardRow -> actions.choose(if (ui.selected == row.svc) null else row.svc) }
+    val starts: @Composable (Boolean) -> Unit = { alone ->
+        key(stop.code) {
+            StartsList(
+                board?.starts,
+                stopped,
+                now,
+                alone,
+                colors,
+                compact = true,
+                clickLabel = { stringResource(R.string.on_the_map, it) },
+                picked = Picked(ui.selected),
+                onRow = pick,
+            )
+        }
+    }
     if (note != null || board == null) {
+        val unlisted = stop.services.filter { svc -> stopped.none { it.svc == svc } }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(note ?: R.string.refreshing), color = c.onSurfaceVariant)
-            if (note != R.string.refreshing) {
+            if (note != R.string.refreshing && unlisted.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (svc in stop.services) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
+                    for (svc in unlisted) SvcTag(svc, campus.routes[svc]?.color?.color() ?: Color.Gray) {
                         if (ui.selected != svc) actions.choose(svc)
                     }
                 }
             }
         }
+        starts(unlisted.isEmpty())
     } else {
-        val now = turned(listOf(board.starts))
-        val (rows, stopped) = splitBoard(board.rows, now)
         val more = if (peek) rows.size - PEEK_ROWS else 0
         if (!board.available && rows.isEmpty())
             Text(stringResource(R.string.map_no_times), color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-        val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
-        val pick = { row: BoardRow -> actions.choose(if (ui.selected == row.svc) null else row.svc) }
         val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
             BoardRows(
                 some,
@@ -2062,19 +2084,7 @@ private fun ColumnScope.StopRows(
                 )
             }
         }
-        key(stop.code) {
-            StartsList(
-                board.starts,
-                stopped,
-                now,
-                alone = rows.isEmpty(),
-                colors,
-                compact = true,
-                clickLabel = { stringResource(R.string.on_the_map, it) },
-                picked = Picked(ui.selected),
-                onRow = pick,
-            )
-        }
+        starts(rows.isEmpty())
     }
 }
 

@@ -46,31 +46,51 @@ function isMissing(sa: StopArrivals, r: BoardRow): boolean {
   return r.quality === 'unknown' && (feed?.available === false || feed?.failing === true || sa.unread?.includes(r.svc) === true);
 }
 
-export function startsOf(board: BoardRow[], nowMs: number, sa: StopArrivals): Starts | null {
-  const stopped = board
-    .filter((r) => !r.running)
-    .map((r) => ({
+interface Off {
+  svc: string;
+  from: number;
+  at: number | null;
+  reason: StoppedReason | null;
+  isKnown: boolean;
+}
+
+function offOf(r: BoardRow, nowMs: number): Off[] {
+  return (r.offHours ?? []).map(({ from, until }, i) => {
+    const isNow = i === 0 && !r.running;
+    return {
       svc: r.svc,
-      at: r.resumesAt ? Date.parse(r.resumesAt) : null,
-      reason: r.stopped ?? 'ended',
-      isKnown: r.quality !== 'unknown',
-    }));
-  if (!stopped.length) return null;
-  const known = [...new Set(stopped.flatMap(({ at }) => at ?? []))].sort((a, b) => a - b);
-  const last = known.at(-1) ?? nowMs;
-  const turns = new Set([nowMs, ...known]);
+      from: isNow ? nowMs : Date.parse(from),
+      at: until ? Date.parse(until) : null,
+      reason: isNow ? (r.stopped ?? 'ended') : null,
+      isKnown: isNow && r.quality !== 'unknown',
+    };
+  });
+}
+
+export function startsOf(board: BoardRow[], nowMs: number, sa: StopArrivals): Starts | null {
+  const off = board.flatMap((r) => offOf(r, nowMs));
+  if (!off.length) return null;
+  const turns = new Set([nowMs, ...off.flatMap(({ from, at }) => (at === null ? [from] : [from, at]))]);
+  const last = Math.max(...turns);
   for (let t = midnightOf(nowMs) + DAY_MS; t < last; t += DAY_MS) turns.add(t);
 
   const words = [...turns]
     .sort((a, b) => a - b)
     .map((from) => {
       const today = midnightOf(from);
-      const left = stopped.filter(({ at }) => at === null || at > from);
+      const left = off.filter((o) => o.from <= from && (o.at === null || o.at > from));
       const reasons = left.map(({ at, reason }): StoppedReason => {
         if (at !== null && midnightOf(at) === today) return 'notYet';
-        return today === midnightOf(nowMs) ? reason : 'noService';
+        return today === midnightOf(nowMs) ? (reason ?? 'ended') : 'noService';
       });
-      const days = [...new Set(known.filter((at) => at > from).map(midnightOf))].map((day) => ({
+      const days = [
+        ...new Set(
+          left
+            .flatMap(({ at }) => at ?? [])
+            .sort((a, b) => a - b)
+            .map(midnightOf),
+        ),
+      ].map((day) => ({
         label: dayLabel(today, day),
         until: new Date(day + DAY_MS).toISOString(),
       }));

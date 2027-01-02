@@ -546,6 +546,11 @@ export function components(): Record<string, unknown> {
             format: 'date-time',
             description: 'Only when `running` is false: when it next starts, looking up to 8 days ahead. Null when no start is found.',
           },
+          offHours: {
+            allOf: [{ $ref: '#/components/schemas/OffHours' }],
+            description:
+              'Only with `?stopped=1`: the next two times the service does not run. When it is not running now, the first one holds now. When a bus in this row is due after its hours end, the first `from` is a minute after the last of them. From a `from` until its `until`, with no newer reply, list the row as one with `running: false`, `quality: unknown` and `resumesAt` at that `until`.',
+          },
         },
       },
       NearbyRow: {
@@ -579,10 +584,27 @@ export function components(): Record<string, unknown> {
           },
         ],
       },
+      OffHours: {
+        type: 'array',
+        description:
+          'When a service does not run, from its operating hours alone, soonest first. It says nothing of its buses: a late one can still be out. It lets a page with no connection show when the service closes and next starts. Empty when its hours are not known.',
+        items: {
+          type: 'object',
+          required: ['from', 'until'],
+          properties: {
+            from: { type: 'string', format: 'date-time', description: 'When its hours end. In the past when they already have.' },
+            until: {
+              type: ['string', 'null'],
+              format: 'date-time',
+              description: 'When it next starts, up to 8 days later. Null when no start is found.',
+            },
+          },
+        },
+      },
       Starts: {
         type: 'object',
         description:
-          'The words for listing a stop’s services outside their hours, in the request’s language. Only with `?stopped=1`, when the board has such a service (`running: false`). A row’s `resumesAt` is when the service’s operating hours begin, and its first bus can reach this stop later. Once that time passes the service is due to be running: with no newer reply, show its row as one with no time.',
+          'The words for listing a stop’s services outside their hours, in the request’s language. Only with `?stopped=1`, when the board has a service whose hours are known. They cover the services that are not running now and, by each row’s `offHours`, those that close later. A row’s `resumesAt` is when the service’s operating hours begin, and its first bus can reach this stop later. Once that time passes the service is due to be running: with no newer reply, show its row as one with no time.',
         required: ['heading', 'words'],
         properties: {
           heading: { type: 'string', example: 'Service starts', description: 'The heading over the start times (Chinese "开始运营").' },
@@ -596,7 +618,7 @@ export function components(): Record<string, unknown> {
             type: 'array',
             minItems: 1,
             description:
-              'What to say now and as time passes, soonest first, so that midnight and each start need no new request: use the last one whose `from` is not in the future.',
+              'What to say now and as time passes, soonest first, so that midnight, each closing and each start need no new request: use the last one whose `from` is not in the future.',
             items: {
               type: 'object',
               required: ['from', 'title', 'days'],
@@ -606,7 +628,7 @@ export function components(): Record<string, unknown> {
                   type: 'string',
                   example: '3 services finished for today',
                   description:
-                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. It says they have finished only when live data for every one of them has been read since it closed. Empty once every service has started.',
+                    'How many services are not running and why, for the row that opens the list: finished for today, start later, not running today or not running now. It says they have finished only when live data for every one of them has been read since it closed. Empty while every service runs.',
                 },
                 days: {
                   type: 'array',
@@ -675,7 +697,21 @@ export function components(): Record<string, unknown> {
       },
       Line: {
         type: 'object',
-        required: ['svc', 'color', 'endsAt', 'running', 'stopped', 'resumesAt', 'quality', 'stops', 'buses', 'out', 'available', 'asOf'],
+        required: [
+          'svc',
+          'color',
+          'endsAt',
+          'running',
+          'stopped',
+          'resumesAt',
+          'quality',
+          'offHours',
+          'stops',
+          'buses',
+          'out',
+          'available',
+          'asOf',
+        ],
         properties: {
           svc: { type: 'string' },
           color: { type: ['string', 'null'] },
@@ -704,6 +740,11 @@ export function components(): Record<string, unknown> {
             enum: ['ended', 'unknown', 'live', 'stale', null],
             description:
               'What live data says of a service that is not running, before a page says what `stopped` does. `ended`: its buses, and the times at `stop` when one is asked for, have been read since it closed, and no bus is out or due. `unknown`: one of them has not, so its last bus may still be on the way; say there are no live times, and keep `resumesAt`. `live` or `stale`: a bus of it is still due at `stop`, so say nothing of it having stopped. Null while it runs.',
+          },
+          offHours: {
+            allOf: [{ $ref: '#/components/schemas/OffHours' }],
+            description:
+              'The next eight times the service does not run, also while it runs or has a late bus out. When it is outside its hours now, the first one holds now. With no newer reply, once its buses are too old to show, a page says there are no live times and that it starts again at that `until`.',
           },
           stops: {
             type: 'array',

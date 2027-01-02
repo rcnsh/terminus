@@ -343,10 +343,11 @@ struct BusBoardFoot: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let now = ServerClock.now
-            let live = board.aged(now).rows.contains { $0.running && BusWords.isLive($0) }
+            let running = board.aged(now).rows.filter(\.running)
+            let live = running.contains(where: BusWords.isLive)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(BusWords.endingSoon(board.rows.filter(\.running), now: now), id: \.svc) { e in
+                    ForEach(BusWords.endingSoon(running, now: now), id: \.svc) { e in
                         Text(busBold: e.svc, in: L("%@ runs until %@", e.svc, campusTime(e.at))).font(.subheadline).foregroundStyle(
                             Color.ink)
                     }

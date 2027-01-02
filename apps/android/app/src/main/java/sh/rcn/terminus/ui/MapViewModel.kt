@@ -361,12 +361,12 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update {
                             it.copy(board = Board(code, "", null, false, emptyList(), null), boardFailed = false, boardError = false)
                         }
-                else -> if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
+                else -> if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
             }
         } catch (e: ParseError) {
-            if (open()) _state.update { it.copy(board = null, boardError = true, boardFailed = false) }
+            if (open()) _state.update { it.copy(boardError = true, boardFailed = false) }
         } catch (e: Exception) {
-            if (open()) _state.update { it.copy(board = null, boardFailed = true, boardError = false) }
+            if (open()) _state.update { it.copy(boardFailed = true, boardError = false) }
         }
     }
 

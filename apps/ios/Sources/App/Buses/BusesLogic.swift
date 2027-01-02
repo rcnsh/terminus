@@ -98,6 +98,7 @@ enum BusPinned {
             r.running = b.running
             r.stopped = b.stopped
             r.resumesAt = b.resumesAt
+            r.offHours = b.offHours
             r.ends = b.ends
             let mine = (row.etaS.map { [BoardRow.Later(etaS: $0, quality: row.quality, eta: nil)] } ?? []) + row.later
             r.later = b.later + guessesAfter(mine, since: since, shown: (b.etaS == nil ? 0 : 1) + b.later.count)

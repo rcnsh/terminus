@@ -284,7 +284,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'One service’s line',
         description:
-          'A service’s whole line, for a page about it: its stops in route order (a loop’s first stop listed again at its end, where its buses finish), each with the other shuttle services that call there, and its buses placed on that list, each at a stop (`at`, an index into `stops`) or between two (`after`: between `stops[after]` and the next; a bus at a loop’s first stop is at the top, `at: 0`, never at its end). The buses are the same ones as `/api/buses`, placed the same way, from the same 5-second cache. With `stop`, `stop.row` is the service’s board row at that stop, as on `/api/arrivals?stopped=1`, through the same 15-second cache. `running`, `stopped` and `resumesAt` say whether the service is running now, and if not, why and when it starts again: it runs inside its hours, and whenever one of its buses is out on the line. When it is not running, `quality` says whether live data read since it closed bears that out. No times are worked out for the other stops: only the live feed’s own are given.',
+          'A service’s whole line, for a page about it: its stops in route order (a loop’s first stop listed again at its end, where its buses finish), each with the other shuttle services that call there, and its buses placed on that list, each at a stop (`at`, an index into `stops`) or between two (`after`: between `stops[after]` and the next; a bus at a loop’s first stop is at the top, `at: 0`, never at its end). The buses are the same ones as `/api/buses`, placed the same way, from the same 5-second cache. With `stop`, `stop.row` is the service’s board row at that stop, as on `/api/arrivals?stopped=1`, through the same 15-second cache. `running`, `stopped` and `resumesAt` say whether the service is running now, and if not, why and when it starts again: it runs inside its hours, and whenever one of its buses is out on the line. When it is not running, `quality` says whether live data read since it closed bears that out. `offHours` says when it closes and starts again, for a page that loses its connection. No times are worked out for the other stops: only the live feed’s own are given.',
         operationId: 'getLine',
         parameters: [
           {
@@ -319,6 +319,10 @@ export function paths(): Record<string, unknown> {
                   stopped: null,
                   resumesAt: null,
                   quality: null,
+                  offHours: [
+                    { from: '2026-10-07T15:00:00.000Z', until: '2026-10-07T23:15:00.000Z' },
+                    { from: '2026-10-08T15:00:00.000Z', until: '2026-10-08T23:15:00.000Z' },
+                  ],
                   stops: [
                     { code: 'COM3', name: 'COM 3', longName: 'COM 3', services: ['D2'] },
                     { code: 'HSSML-OPP', name: 'Opp HSSML', longName: 'Opp HSSML', services: ['A2', 'R2'] },
@@ -343,6 +347,10 @@ export function paths(): Record<string, unknown> {
                       crowd: 'low',
                       endsAt: '2026-10-07T15:00:00.000Z',
                       running: true,
+                      offHours: [
+                        { from: '2026-10-07T15:00:00.000Z', until: '2026-10-07T23:15:00.000Z' },
+                        { from: '2026-10-08T15:00:00.000Z', until: '2026-10-08T23:15:00.000Z' },
+                      ],
                       eta: '4 min',
                       laterText: null,
                       toText: 'to Central Library, COM 3',

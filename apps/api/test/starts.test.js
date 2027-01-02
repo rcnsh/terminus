@@ -15,9 +15,13 @@ function shown(stop, nowMs, { graph = GRAPH, arrivals = [], available = true, ..
   const board = boardAt(graph, indexGraph(graph), stop, sa, nowMs, { stopped: true });
   const starts = startsOf(board, nowMs, sa);
   const wordsAt = (ms) => starts.words.findLast(({ from }) => Date.parse(from) <= ms);
+  const offAt = (r, ms) => r.offHours.findLast(({ from }) => Date.parse(from) <= ms);
   const listAt = (ms) => {
     const { title, days } = wordsAt(ms);
-    const rows = board.filter((r) => !r.running && (r.resumesAt === null || Date.parse(r.resumesAt) > ms));
+    const rows = board
+      .filter((r) => offAt(r, ms) && !(Date.parse(offAt(r, ms).until) <= ms))
+      .map((r) => ({ ...r, resumesAt: offAt(r, ms).until }))
+      .sort((a, b) => Date.parse(a.resumesAt) - Date.parse(b.resumesAt));
     const dayOf = (r) => days.find(({ until }) => until === null || (r.resumesAt && r.resumesAt < until)).label;
     const time = (r) => new Date(Date.parse(r.resumesAt) + 8 * 3600_000).toISOString().slice(11, 16);
     return { title, rows: rows.map((r) => `${dayOf(r)} ${time(r)} ${r.svc}`) };
@@ -25,8 +29,70 @@ function shown(stop, nowMs, { graph = GRAPH, arrivals = [], available = true, ..
   return { board, starts, listAt, running: board.filter((r) => r.running).map((r) => r.svc) };
 }
 
-test('a stop with every service running has no start times to list', () => {
-  assert.equal(shown('UTOWN', at(WED, '12:00')).starts, null);
+test('a stop with every service running has no start times to list yet, and none at all when no hours are known', () => {
+  const now = at(WED, '12:00');
+  assert.deepEqual(shown('UTOWN', now).listAt(now), { title: '', rows: [] });
+  assert.equal(shown('UTOWN', now, { graph: { ...GRAPH, serviceHours: {} } }).starts, null);
+});
+
+test('a reply from noon lists each service once it closes, without saying that it has finished', () => {
+  const { listAt } = shown('UTOWN', at(WED, '12:00'));
+  assert.deepEqual(listAt(at(WED, '17:24')).rows, []);
+  assert.deepEqual(listAt(at(WED, '17:25')), { title: '1 service starts later', rows: ['Tomorrow 08:20 P'] });
+  const night = { title: '5 services start later', rows: ['07:15 D1', '07:15 D2', '07:40 R1', '08:20 P', '08:20 R2'] };
+  assert.deepEqual(listAt(at(WED, '23:00')), { ...night, rows: night.rows.map((r) => `Tomorrow ${r}`) });
+  assert.deepEqual(listAt(at('2026-10-08', '00:00')), { ...night, rows: night.rows.map((r) => `Today ${r}`) });
+  assert.deepEqual(listAt(at('2026-10-08', '12:00')), { title: '', rows: [] });
+});
+
+test('a reply kept for more than a day lists the services again when they close the next evening', () => {
+  const { listAt } = shown('UTOWN', at(WED, '20:00'));
+  assert.equal(listAt(at(WED, '22:00')).title, '3 services finished for today');
+  assert.equal(listAt(at(WED, '23:00')).title, '5 services start later', 'two of them closed after this was read');
+  assert.deepEqual(listAt(at('2026-10-08', '23:30')), {
+    title: '5 services start later',
+    rows: ['Tomorrow 09:00 D2', 'Tomorrow 09:10 D1', 'Monday 07:40 R1', 'Monday 08:20 P', 'Monday 08:20 R2'],
+  });
+});
+
+test('a reply from before a weekend or a holiday shows the right day for a service that closes later', () => {
+  const friday = shown('UTOWN', at('2026-10-09', '12:00'));
+  assert.deepEqual(friday.listAt(at('2026-10-09', '23:10')).rows, [
+    'Tomorrow 07:15 D2',
+    'Tomorrow 07:20 D1',
+    'Monday 07:40 R1',
+    'Monday 08:20 P',
+    'Monday 08:20 R2',
+  ]);
+  const saturday = shown('YIH', at('2026-10-10', '12:00'));
+  assert.ok(saturday.listAt(at('2026-10-10', '19:04')).rows.includes('Monday 07:04 K'));
+  assert.ok(saturday.listAt(at('2026-10-10', '23:10')).rows.includes('Tomorrow 09:10 D1'), 'Sunday hours');
+  const beforeDeepavali = shown('YIH', at('2026-11-08', '12:00'));
+  assert.ok(beforeDeepavali.listAt(at('2026-11-08', '23:10')).rows.includes('Tomorrow 09:10 D1'), 'a Monday with Sunday hours');
+});
+
+test('a service with a bus still due after closing is listed a minute after its last one', () => {
+  const now = at(WED, '22:58');
+  const arrivals = [
+    { svc: 'D2', etaS: 60, crowd: null, plate: 'PD2', berth: null },
+    { svc: 'D2', etaS: 600, crowd: null, plate: 'PD3', berth: null },
+  ];
+  const { listAt, board } = shown('UTOWN', now, { arrivals });
+  assert.ok(!listAt(at(WED, '23:08')).rows.some((r) => r.endsWith('D2')));
+  assert.equal(listAt(at(WED, '23:08')).title, '4 services start later');
+  assert.ok(listAt(at(WED, '23:09')).rows.includes('Tomorrow 07:15 D2'));
+  assert.deepEqual(board.find((r) => r.svc === 'D2').offHours[1], {
+    from: '2026-10-08T15:00:00.000Z',
+    until: '2026-10-09T01:00:00.000Z',
+  });
+});
+
+test('a board asked for without its stopped services has neither their words nor their hours', () => {
+  const now = at(WED, '20:00');
+  const sa = { code: 'UTOWN', arrivals: [], fetchedAt: now, stale: false, available: true };
+  const board = boardAt(GRAPH, indexGraph(GRAPH), 'UTOWN', sa, now);
+  assert.ok(board.length > 0 && board.every((r) => !('offHours' in r)));
+  assert.equal(startsOf(board, now, sa), null);
 });
 
 test('in the evening the finished services are counted, and listed by when they start', () => {
@@ -274,10 +340,11 @@ test('the words are in Chinese when asked for', () => {
   const { starts } = withLang('zh', () => shown('UTOWN', now));
   assert.equal(starts.heading, '开始运营');
   assert.deepEqual(
-    starts.words.slice(0, 2).map(({ title, days }) => [title, days.map((d) => d.label)]),
+    starts.words.slice(0, 3).map(({ title, days }) => [title, days.map((d) => d.label)]),
     [
       ['3 条线路今天已停运', ['明天']],
-      ['3 条线路稍后开始运营', ['今天']],
+      ['5 条线路稍后开始运营', ['明天']],
+      ['5 条线路稍后开始运营', ['今天']],
     ],
   );
 });

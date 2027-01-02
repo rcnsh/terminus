@@ -78,6 +78,26 @@ struct NearbyAccessibilityTests {
         #expect(at("2026-08-27T23:15:00Z") == ["running", "unknown"], "its first bus is due and nothing says where")
     }
 
+    @Test func aStopsCardWithNoConnectionKeepsWhenAClosedServiceStarts() async throws {
+        let stop = MapStop(code: "YIH", name: "YIH", lat: 1.2988, lon: 103.7745, services: ["D1", "K"])
+        let map = MapModel()
+        let data = #"""
+            {"available": true, "board": [
+              {"svc": "D1", "etaS": null, "quality": "scheduled", "running": true,
+               "offHours": [{"from": "2026-08-27T15:00:00.000Z", "until": "2126-08-27T23:15:00.000Z"}]},
+              {"svc": "K", "etaS": 240, "eta": "4 min", "quality": "live", "running": true, "offHours": []}],
+             "starts": {"heading": "Service starts", "words": [
+              {"from": "2026-08-27T15:00:00.000Z", "title": "1 service starts later", "days": [{"label": "Later", "until": null}]}]}}
+            """#
+        map.board = StopBoard.parse(Data(data.utf8))
+        map.boardFailed = true
+        let campus = CampusMap(stops: [stop], routes: [:], core: ["YIH"])
+        let card = StopCard(stop: stop, map: map, campus: campus, app: AppModel(snapshot: true)).environment(\.startsOpen, true)
+        let buttons = try await tree(card, width: 320).filter { $0.role == "AXButton" }.map(\.label)
+        #expect(buttons.contains { $0.hasPrefix("Bus D1, ") }, "\(buttons)")
+        #expect(!buttons.contains { $0.contains("4 min") }, "\(buttons)")
+    }
+
     @Test func aStopsCardOffersEveryServiceWhenSomeHaveNoTimeAndTheRestHaveStopped() async throws {
         let stop = MapStop(code: "YIH", name: "YIH", lat: 1.2988, lon: 103.7745, services: ["D1", "K", "R1"])
         let map = MapModel()

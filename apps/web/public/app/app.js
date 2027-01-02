@@ -635,7 +635,9 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     if (mine === nearbyAsked && nearbySecond !== mine) show(first);
   } catch (err) {
     if (err.message === 'signed out' || mine !== nearbyAsked || nearbySecond === mine) return;
-    none(err.status === 400 ? err.message : t('Nearby needs a connection.'));
+    const kept = nearby.get();
+    if (err.status === 400 || !kept.stops) none(err.status === 400 ? err.message : t('Nearby needs a connection.'));
+    else if (!timed || !areBoardsKept()) nearby.set({ ...kept, text: t('Nearby needs a connection.') });
   } finally {
     nearbyPending--;
   }
@@ -1555,7 +1557,8 @@ function NearbyArea(props) {
   const now = useStore(nearbyClock);
   let body;
   const stops = n.stops?.map((s) => ({ ...s, board: s.board.map((r) => aged(r, n.got, now, NEARBY_OLD_MS)) }));
-  if (stops) body = html`<${NearbySigns} ...${props} stops=${stops} home=${n.home} />`;
+  if (stops)
+    body = html`${n.text && html`<p class="hint nb-none" role="status">${n.text}</p>`}<${NearbySigns} ...${props} stops=${stops} home=${n.home} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else
     body = html`<p class="hint nb-none" role="status">${n.text}</p>

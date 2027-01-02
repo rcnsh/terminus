@@ -23,8 +23,26 @@ enum NearbyBoard {
     static let minutesUnder: TimeInterval = 15 * 60
 
     static func buses(_ stop: NearbyStop, fetchedAt: Date, now: Date, skew: TimeInterval = 0) -> [StopBus] {
-        stop.board.contains(where: \.running)
+        let stop = closed(stop, by: now.addingTimeInterval(skew))
+        return stop.board.contains(where: \.running)
             ? running(stop, fetchedAt: fetchedAt, now: now) : firsts(stop, now: now, skew: skew)
+    }
+
+    private static func closed(_ stop: NearbyStop, by now: Date) -> NearbyStop {
+        var s = stop
+        s.board = stop.board.map { r in
+            guard let off = r.offHours.last(where: { $0.began(by: now) }) else { return r }
+            var row = r
+            row.close(until: off.until)
+            return row
+        }
+        return s
+    }
+
+    private static func lastCloses(_ stop: NearbyStop, now: Date, skew: TimeInterval) -> Date? {
+        let running = closed(stop, by: now.addingTimeInterval(skew)).board.filter(\.running)
+        let closes = running.compactMap { $0.offHours.first.flatMap { parseISODate($0.from) } }
+        return closes.count == running.count ? closes.max()?.addingTimeInterval(1 - skew) : nil
     }
 
     private static func running(_ stop: NearbyStop, fetchedAt: Date, now: Date) -> [StopBus] {
@@ -86,13 +104,16 @@ enum NearbyBoard {
     }
 
     static func redraws(
-        _ stops: (Date) -> [NearbyStop], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?, skew: TimeInterval = 0, max: Int = 60
+        _ stops: (Date) -> [NearbyStop], of all: [NearbyStop] = [], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?,
+        skew: TimeInterval = 0, max: Int = 60
     ) -> [Date] {
         var out: [Date] = []
         var t = now
         while out.count < max {
             let shown = stops(t).flatMap { buses($0, fetchedAt: fetchedAt, now: t, skew: skew) }
-            let turns = [redrawAt(shown, now: t, minutesUntil: minutesUntil), dayTurnsAt(shown, now: t, skew: skew)]
+            let turns =
+                [redrawAt(shown, now: t, minutesUntil: minutesUntil), dayTurnsAt(shown, now: t, skew: skew)]
+                + all.map { lastCloses($0, now: t, skew: skew) }
             guard let next = turns.compactMap({ $0 }).min(), next < until else { break }
             out.append(next)
             t = next

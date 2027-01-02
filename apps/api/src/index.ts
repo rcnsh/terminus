@@ -5,7 +5,7 @@ import { candidates, lookUp, parseVersion, versionString } from './feeds/appvers
 import { type ActiveBuses, fmsConfigured, getBuses } from './feeds/fms.ts';
 import { type BoardRow, boardAsOf, boardAt, displayName, indexGraph, isReadSinceClosing, markNext } from './answer/resolve.ts';
 import { startsOf } from './answer/starts.ts';
-import { serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
+import { offHours, serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
 import { campusReply, ROUTE_COLORS } from './map/campus.ts';
 import { busesOnLine, lineStops, trackedBuses } from './map/buses.ts';
 import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, holdsHealthToken, isOperator } from './ops/admin.ts';
@@ -141,6 +141,8 @@ async function handleLines(env: Env, ctx: ExecutionContext, nowMs: number): Prom
   return json({ lines: Object.fromEntries(got), asOf: new Date(nowMs).toISOString() }, 200, { 'cache-control': 'private, max-age=30' });
 }
 
+const LINE_OFF_HOURS = 8;
+
 async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
   const svc = url.searchParams.get('svc')?.trim().toUpperCase() || '';
   if (!GRAPH.routes?.[svc]) return json({ error: 'unknown service', svc }, 400);
@@ -168,6 +170,7 @@ async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
       stopped,
       resumesAt: resumes === null ? null : new Date(resumes).toISOString(),
       quality: stopped ? stoppedQuality(svc, live, row, nowMs) : null,
+      offHours: offHours(GRAPH, svc, nowMs, LINE_OFF_HOURS),
       stops: lineStops(idx, svc),
       buses: busesOnLine(route.seq, route.loop, placed),
       out: live ? lineOut(svc, placed.length, live, nowMs) : null,

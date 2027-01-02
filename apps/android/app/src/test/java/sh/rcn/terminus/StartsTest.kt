@@ -69,7 +69,7 @@ class StartsTest {
         assertEquals("No time yet", NearbyText.noTime(running[0]))
         val last = stop.board.maxOf { it.resumesAtMs!! }
         assertTrue(splitBoard(stop.board, last).stopped.isEmpty())
-        assertNull(starts.turnAfter(last))
+        assertEquals("the next closing", at("2026-08-28T09:25:00Z"), starts.turnAfter(last))
     }
 
     @Test
@@ -116,5 +116,37 @@ class StartsTest {
         val now = at("2026-08-27T15:50:00Z")
         assertEquals("it says none is running instead", R.string.buses_none_here, nearbyNote(stop, splitBoard(stop.board, now)))
         assertNull(utown("nearby-night").let { nearbyNote(it, splitBoard(it.board, now)) })
+    }
+
+    @Test
+    fun withNoNewerAnswerAServiceThatHasClosedIsListedWithItsNextStart() {
+        val got = at("2026-08-27T12:00:00Z")
+        val stop = utown("nearby-evening")
+        fun said(time: String): Pair<List<String>, List<Pair<String, String?>>> {
+            val now = at(time)
+            val aged = stop.aged(got, now)
+            return splitBoard(aged.board, now).running.map { "${it.svc} ${it.quality}" }.sorted() to aged.list(now)
+        }
+        val rest = listOf("R1", "P", "R2")
+        assertEquals(rest.map { it to "Tomorrow" }, said("2026-08-27T14:59:59Z").second)
+        for ((time, day) in listOf("2026-08-27T15:00:00Z" to "Tomorrow", "2026-08-27T16:00:00Z" to "Today")) assertEquals(
+            time,
+            emptyList<String>() to (listOf("D2", "D1") + rest).map { it to day },
+            said(time),
+        )
+        val morning = said("2026-08-27T23:20:00Z")
+        assertEquals(listOf("D1 unknown", "D2 unknown") to rest.map { it to "Today" }, morning)
+        val nextNight = said("2026-08-28T15:10:00Z")
+        assertEquals("the next closing too", listOf("D2" to "Tomorrow", "D1" to "Tomorrow"), nextNight.second.take(2))
+        assertEquals(listOf("Monday"), nextNight.second.drop(2).map { it.second }.distinct())
+        val closed = splitBoard(stop.board, at("2026-08-27T15:00:00Z")).stopped.first()
+        assertEquals("nothing read since says it has finished", "unknown" to null, closed.quality to closed.etaS)
+    }
+
+    @Test
+    fun onTheSecondDayAServiceRunsUntilThatDaysClosing() {
+        val d1 = utown("nearby-evening").board.first { it.svc == "D1" }
+        val noon = BusTimes.aged(d1, at("2026-08-27T12:00:00Z"), at("2026-08-28T13:30:00Z"))
+        assertEquals(listOf("D1" to at("2026-08-28T15:00:00Z")), BusTimes.endingSoon(listOf(noon), at("2026-08-28T13:30:00Z")))
     }
 }

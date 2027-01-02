@@ -302,21 +302,18 @@ final class MapModel {
                 boardError = false
                 return false
             default:
-                board = nil
                 boardError = true
                 boardFailed = false
                 return true
             }
         } catch is DecodingError {
             if code == openStop {
-                board = nil
                 boardError = true
                 boardFailed = false
             }
             return true
         } catch {
             if Task.isCancelled || code != openStop { return false }
-            board = nil
             boardFailed = true
             boardError = false
             return true

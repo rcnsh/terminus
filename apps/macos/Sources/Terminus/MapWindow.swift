@@ -40,6 +40,7 @@ final class MapModel {
     var sheet: Sheet?
     var board: StopBoard?
     var boardFailed = false
+    private var lastBoard: StopBoard?
     var boardAt: Date?
     var me: Spot?
     var downloading = false
@@ -221,6 +222,7 @@ final class MapModel {
     func open(stop code: String, from: Sheet.Bus? = nil) {
         if openStop != code {
             board = nil
+            lastBoard = nil
             boardFailed = false
         }
         sheet = .stop(code, from: from)
@@ -247,6 +249,7 @@ final class MapModel {
             closeSheet()
         }
         board = nil
+        lastBoard = nil
         boardFailed = false
     }
 
@@ -268,7 +271,8 @@ final class MapModel {
             if Task.isCancelled { return false }
         }
         guard code == openStop else { return false }
-        board = b
+        if let b { lastBoard = b }
+        board = lastBoard
         boardAt = Date()
         boardFailed = b == nil
         return b == nil
@@ -1008,26 +1012,49 @@ struct StopCard: View {
     @ViewBuilder private var rows: some View {
         if let board = map.board, !board.rows.isEmpty, map.refused == nil, !map.boardFailed {
             Turning(starts: [board.starts]) { now in times(board, now) }
+        } else if let board = map.board, map.refused == nil, map.boardFailed {
+            Turning(starts: [board.starts]) { now in
+                let stopped = board.rows.split(at: now).stopped
+                let unlisted = stop.services.filter { svc in !stopped.contains { $0.svc == svc } }
+                VStack(alignment: .leading, spacing: 0) {
+                    noted(unlisted)
+                    starts(board, stopped, now: now, alone: unlisted.isEmpty)
+                }
+            }
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(map.note(online: app.online)).foregroundStyle(.secondary)
-                if map.board != nil || map.boardFailed || map.refused != nil {
-                    HStack(spacing: 5) {
-                        ForEach(stop.services, id: \.self) { svc in
-                            Button {
-                                if map.selected != svc { map.choose(svc) }
-                            } label: {
-                                SvcTag(svc: svc, hex: campus.color(svc))
-                            }
-                            .buttonStyle(.plain)
-                            .help(L("%@: show its line and live buses", svc))
+            noted(stop.services)
+        }
+    }
+
+    private func noted(_ services: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(map.note(online: app.online)).foregroundStyle(.secondary)
+            if !services.isEmpty, map.board != nil || map.boardFailed || map.refused != nil {
+                HStack(spacing: 5) {
+                    ForEach(services, id: \.self) { svc in
+                        Button {
+                            if map.selected != svc { map.choose(svc) }
+                        } label: {
+                            SvcTag(svc: svc, hex: campus.color(svc))
                         }
+                        .buttonStyle(.plain)
+                        .help(L("%@: show its line and live buses", svc))
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func starts(_ board: StopBoard, _ stopped: [BoardRow], now: Date, alone: Bool) -> some View {
+        StartsList(
+            starts: board.starts, rows: stopped, now: now, alone: alone, inset: 14, height: 30,
+            ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) })
+        ) {
+            SvcTag(svc: $0.svc, hex: campus.color($0.svc))
+        }
+        .id(stop.code)
     }
 
     private func times(_ board: StopBoard, _ now: Date) -> some View {
@@ -1063,13 +1090,7 @@ struct StopCard: View {
                 )
                 .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
             }
-            StartsList(
-                starts: board.starts, rows: stopped, now: now, alone: running.isEmpty, inset: 14, height: 30,
-                ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) })
-            ) {
-                SvcTag(svc: $0.svc, hex: campus.color($0.svc))
-            }
-            .id(stop.code)
+            starts(board, stopped, now: now, alone: running.isEmpty)
         }
         .padding(.top, 4)
     }

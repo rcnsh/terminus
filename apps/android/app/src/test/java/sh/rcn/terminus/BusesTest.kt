@@ -214,6 +214,28 @@ class BusesTest {
             assertEquals("the stop says what the page does", "No live times", closing.here?.row?.let(NearbyText::noTime))
             assertNull(closing.here?.row?.etaS)
         }
+        val (close, next) = listOf(got + 60_000 to at("2026-10-07T23:15:00Z"), at("2026-10-08T15:00:00Z") to at("2026-10-08T23:15:00Z"))
+        val hours = listOf(close, next).map { (from, until) -> OffHours(from, until) }
+        val known = empty.copy(offHours = hours)
+        assertEquals("closing, and it knows the next start", listOf(inDoubt, false, true, null), known.said(90))
+        assertEquals("past midnight", "No live times" to "Starts at 07:15", known.said(3_600)[0])
+        val noon = at("2026-10-08T04:00:00Z")
+        assertEquals(
+            "the next day it runs until that day's closing",
+            listOf(true, next.first),
+            known.aged(noon).let { listOf(it.running, it.endsAtMs) },
+        )
+        val nextNight = (at("2026-10-08T15:10:00Z") - got) / 1_000
+        assertEquals(inDoubt, known.said(nextNight)[0])
+        assertEquals(
+            "finished was last night",
+            inDoubt,
+            gone.copy(offHours = listOf(hours[0].copy(fromMs = got)) + hours[1]).said(nextNight)[0],
+        )
+        val late = out.copy(endsAtMs = null, offHours = listOf(hours[0].copy(fromMs = got)) + hours[1])
+        assertEquals("a late bus out", listOf(null, true, false, null), late.said(299))
+        assertEquals("the late bus lost", listOf(inDoubt, false, true, null), late.said(301))
+
         val midnight = at("2026-10-07T16:00:00Z")
         val why = BusTimes.whyStopped("notYet", at("2026-10-07T23:15:00Z"), gotMs = midnight + 500, nowMs = midnight - 500)
         assertEquals("a reply newer than the page's clock", "notYet", why)

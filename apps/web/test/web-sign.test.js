@@ -117,6 +117,7 @@ test('the feed down: says so, and keeps the start times without saying any servi
   assert.equal(starts(root).length, 5);
   assert.ok(!/finished|ended|Stopped/i.test(words(root)));
   const running = EVENING.stops[0].board.map((r) => (r.running ? { ...r, etaS: null, quality: 'unknown', later: [], eta: null } : r));
+  at(EVENING.asOf);
   const evening = await draw(utown(EVENING, { board: running, available: false, starts: DOWN.stops[0].starts }));
   assert.equal(words(evening.querySelector('.detail')), 'No live data');
   assert.equal(words(evening.querySelector('.nearby-row .sr-only')), 'Bus D2, via S 17, No live times');

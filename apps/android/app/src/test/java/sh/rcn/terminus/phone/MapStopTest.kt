@@ -10,11 +10,13 @@ import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.R
 import sh.rcn.terminus.StopSummary
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.splitBoard
 import sh.rcn.terminus.ui.BusStatus
 import sh.rcn.terminus.ui.MapAim
 import sh.rcn.terminus.ui.MapSheet
 import sh.rcn.terminus.ui.MapViewModel
 import sh.rcn.terminus.ui.boardNote
+import sh.rcn.terminus.ui.isLost
 import sh.rcn.terminus.ui.summaryNote
 import sh.rcn.terminus.ui.words
 
@@ -100,7 +102,7 @@ class MapStopTest {
     private val com3 = MapStop("COM3", "COM 3", 1.2949, 103.7737, listOf("D1", "D2"))
 
     private fun summary(map: MapViewModel) =
-        StopSummary.of(com3, map.ui.board, null, following = false).words(summaryNote(map.ui), stopped = null).shown
+        StopSummary.of(com3, map.ui.board, null, following = false, isLost(map.ui)).words(summaryNote(map.ui), stopped = null).shown
 
     @Test
     fun timesThatCouldNotBeRefreshedGoUntilTheyCanBe() = map { map ->
@@ -122,7 +124,6 @@ class MapStopTest {
                     Net.settle()
                     assertEquals(L.s(R.string.pull_failed), summary(map))
                     assertEquals("the open sheet says why", says, boardNote(map.ui))
-                    assertNull(map.ui.board)
                 }
                 gets(map, 200, board)
                 assertNull(boardNote(map.ui))
@@ -131,6 +132,26 @@ class MapStopTest {
         } finally {
             TestStrings.install()
         }
+    }
+
+    @Test
+    fun theOpenListOfAStopKeepsWhenAClosedServiceStartsWithNoConnection() = map { map ->
+        val off = """"offHours": [{"from": "2026-10-07T15:00:00.000Z", "until": "2126-10-07T23:15:00.000Z"}]"""
+        val rows =
+            """{"svc": "D2", "etaS": null, "quality": "scheduled", $off}, {"svc": "D1", "etaS": 120, "quality": "live", "next": true}"""
+        val words =
+            """{"from": "2026-10-07T15:00:00.000Z", "title": "1 service starts later", "days": [{"label": "Later", "until": null}]}"""
+        val starts = """{"heading": "Service starts", "words": [$words]}"""
+        map.openStop("COM3")
+        gets(map, 200, """{"stop": {"code": "COM3"}, "board": [$rows], "starts": $starts, "available": true}""")
+        opens { map.refreshBoard() }
+        asked("/api/arrivals").single().disconnect()
+        Net.settle()
+        assertEquals(R.string.map_times_need_connection, boardNote(map.ui))
+        val kept = map.ui.board!!
+        assertEquals(listOf("D2"), splitBoard(kept.rows, System.currentTimeMillis()).stopped.map { it.svc })
+        assertEquals("Service starts", kept.starts?.heading)
+        assertEquals("the other’s old time is gone", L.s(R.string.pull_failed), summary(map))
     }
 
     @Test

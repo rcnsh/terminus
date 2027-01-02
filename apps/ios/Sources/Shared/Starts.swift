@@ -57,21 +57,47 @@ struct Starts: Decodable, Hashable, Sendable {
     func at(_ now: Date) -> Words? { words.last { $0.from <= now } ?? words.first }
 }
 
+struct OffHours: Decodable, Hashable, Sendable {
+    let from: String
+    let until: String?
+
+    var starts: Date? { until.flatMap(parseISODate) }
+
+    func began(by now: Date) -> Bool { parseISODate(from).map { $0 <= now } ?? false }
+}
+
 protocol StoppableRow {
     var running: Bool { get set }
     var quality: String { get set }
     var resumesAt: String? { get }
+    var offHours: [OffHours] { get }
+
+    mutating func close(until: String?)
+    mutating func run(until: String?)
 }
 
 extension StoppableRow {
     var resumes: Date? { resumesAt.flatMap(parseISODate) }
+
+    mutating func run(until: String?) {}
+
+    func byHours(_ now: Date) -> Self {
+        guard let i = offHours.lastIndex(where: { $0.began(by: now) }), i > 0 || running else { return self }
+        var row = self
+        if let starts = offHours[i].starts, starts <= now {
+            row.run(until: i + 1 < offHours.count ? offHours[i + 1].from : nil)
+        } else {
+            row.close(until: offHours[i].until)
+        }
+        return row
+    }
 }
 
 extension Array where Element: StoppableRow {
     func split(at now: Date) -> (running: [Element], stopped: [Element]) {
         var running: [Element] = []
         var stopped: [(at: Date, row: Element)] = []
-        for row in self {
+        for row in lazy.map({ $0.byHours(now) }) {
             if row.running {
                 running.append(row)
             } else if let at = row.resumes, at <= now {

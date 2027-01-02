@@ -622,6 +622,43 @@ for (const [lang, short, offline, failed] of [
     close();
   });
 
+test('with no connection, a stop’s open list keeps when its closed services start, and their chips go', async (t) => {
+  t.after(() => delete navigator.onLine);
+  const until = new Date(NINE + minutes(60)).toISOString();
+  const off = [{ from: new Date(NINE + 20_000).toISOString(), until }];
+  const days = [{ label: 'Later today', until: null }];
+  const starts = { heading: 'Service starts', words: [{ from: new Date(NINE).toISOString(), title: '1 service starts later', days }] };
+  const board = BOARD.board.map((r, i) => ({ ...r, running: true, offHours: i === 1 ? off : [] }));
+  t.mock.property(ANSWERS, '/api/arrivals', { available: true, starts, board });
+  const { map, close } = await openMap();
+  t.after(close);
+  await tapStop(map);
+  for (let i = 0; i < 5; i++) await drawn();
+  const works = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (path) => {
+    if (!path.startsWith('/api/arrivals')) return works(path);
+    asked.push(path);
+    throw new TypeError('Failed to fetch');
+  };
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  for (let n = 0; n < 3; n++) {
+    await pass(15_000);
+    for (let i = 0; i < 5; i++) await drawn();
+  }
+  assert.equal(asked.length, 3, 'asked as often as before');
+  unfold().click();
+  await drawn();
+  document.querySelector('.sheet-board .st-more').click();
+  await drawn();
+  const all = (selector) => [...document.querySelectorAll(selector)].map(words);
+  assert.deepEqual(all('.sheet-note .hint'), ['Live times need a connection.']);
+  assert.deepEqual(all('.sheet-note .svc-tag'), ['D2']);
+  assert.deepEqual(all('.sheet-board .st-row .svc-tag'), ['A1']);
+  assert.match(all('.sheet-board .st-time')[0], /10:00/);
+  assert.equal(document.querySelectorAll('.sheet-board .bt-row').length, 0);
+});
+
 test('an answer that fails or comes after another stop was opened says nothing about that one', async (t) => {
   t.mock.property(ANSWERS, '/api/arrivals', BOARD);
   const { map, close } = await openMap();
