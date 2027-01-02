@@ -1156,7 +1156,7 @@ private fun SegmentText(text: String, on: Boolean, maxLines: Int) {
 }
 
 @Composable
-private fun BoardCard(
+internal fun BoardCard(
     got: Board?,
     failed: Boolean,
     colors: Map<String, Long>,
@@ -1186,7 +1186,7 @@ private fun BoardCard(
                     )
                 val (running, stopped) = splitBoard(board.rows, now)
                 BoardRows(running, colors, dividerFirst = !board.available, onRow = onRow)
-                StartsList(board.starts, stopped, now, alone = running.isEmpty(), colors, onRow = onRow)
+                key(board.code) { StartsList(board.starts, stopped, now, alone = running.isEmpty(), colors, onRow = onRow) }
             }
         }
     }
