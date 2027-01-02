@@ -419,7 +419,7 @@ object WidgetModes {
         val chosen = chosen(ctx, now)
         val isNearbyShown = showsNearby(ctx, chosen)
         val shared = if (isNearbyShown) NearbyShared.redrawAt(ctx, now) else null
-        val startsAt = if (isNearbyShown) NearbyShared.dayTurnsAt(ctx, now) else null
+        val startsAt = if (isNearbyShown) NearbyShared.startsTurnAt(ctx, now) else null
         val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
         val busGoneAt =
             chosen

@@ -182,12 +182,19 @@ class NearbyBoardTest {
             assertEquals(emptyList<Pair<String, Boolean>>(), shown(open, 299_999))
             assertEquals(listOf("K" to true, "D1" to true), shown(open, 300_000))
             assertEquals(listOf("D1" to true), shown(open, 29_000_000))
-            val last = fetched + 200_000
-            assertEquals(fetched + 300_000, NearbyBoard.drawnRedrawAt(listOf(open), fetched, last, true, skew))
+            val turns = { stop: NearbyStop, ms: Long -> NearbyBoard.startsTurnAt(listOf(stop), fetched, fetched + ms, skew) }
+            assertEquals(fetched + 300_000, turns(open, 200_000))
+            assertEquals("the first buses go at their times", fetched + 29_000_000, turns(open, 28_999_999))
+            assertEquals(fetched + 30_000_000, turns(open, 29_000_000))
+            assertNull(turns(open, 30_000_000))
+            for (ms in listOf(200_000L, 300_000L, 28_999_999L)) assertNull(
+                "not by the alarm that may fetch",
+                NearbyBoard.drawnRedrawAt(listOf(open), fetched, fetched + ms, true, skew),
+            )
             assertEquals("the first bus has gone", fetched + 120_000, NearbyBoard.boardRefetchAt(listOf(open), fetched, skew))
             val unknown = stop("UTOWN", rows = rows + BoardRow("151", null, "unknown"))
             assertEquals(emptyList<Pair<String, Boolean>>(), shown(unknown, 300_000))
-            assertNull(NearbyBoard.drawnRedrawAt(listOf(unknown), fetched, last, true, skew))
+            assertNull(turns(unknown, 200_000))
         }
     }
 
@@ -204,12 +211,16 @@ class NearbyBoardTest {
             for (skew in listOf(0L, 90_000L, -90_000L)) {
                 clockIs(skew)
                 val fetched = kept - skew
-                val turns = NearbyBoard.dayTurnsAt(stops, fetched, fetched, skew)!!
+                val turns = NearbyBoard.startsTurnAt(stops, fetched, fetched, skew)!!
                 assertEquals(midnight - skew, turns)
                 val label = { now: Long -> firstLabels(NearbyBoard.buses(stops[0], fetched, now, skew).single(), now)[0] }
                 assertEquals("Starts tomorrow", label(turns - 1))
                 assertEquals("Starts today", label(turns))
-                assertNull("it starts before the next one", NearbyBoard.dayTurnsAt(stops, fetched, turns, skew))
+                assertEquals(
+                    "the first bus is next",
+                    at("2026-10-07T23:15:00Z") - skew,
+                    NearbyBoard.startsTurnAt(stops, fetched, turns, skew),
+                )
                 val old = fetched + WidgetModes.NEARBY_OLD_MS
                 assertEquals(
                     "the alarm that may fetch is left as it was",
@@ -221,7 +232,7 @@ class NearbyBoardTest {
         } finally {
             clockIs(0)
         }
-        assertNull("no start is shown", NearbyBoard.dayTurnsAt(listOf(utown), fetched, fetched))
+        assertNull("no start is shown", NearbyBoard.startsTurnAt(listOf(utown), fetched, fetched))
     }
 
     @Test

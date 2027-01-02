@@ -420,6 +420,7 @@ object Refresher {
             cancel(busGoneIntent(ctx))
             cancel(startsIntent(ctx))
         }
+        TapsOut.forget(ctx)
         if (active(ctx)) return
         WorkManager.getInstance(ctx).run {
             cancelUniqueWork(WORK)
