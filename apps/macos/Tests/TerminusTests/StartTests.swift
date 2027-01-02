@@ -79,6 +79,7 @@ extension TokenStoreTests {
         #expect(app.notSaved?.hasPrefix("Not saved.") == true)
         app.popoverOpen = false
         #expect(app.notSaved == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {

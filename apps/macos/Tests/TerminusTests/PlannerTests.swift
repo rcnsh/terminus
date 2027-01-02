@@ -234,6 +234,7 @@ extension TokenStoreTests {
         #expect(app.places.isEmpty)
         #expect(app.planFetched == fetched)
         #expect(app.searchError == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func aStartThatIsNoLongerAFavouriteBecomesAutomatic() async {

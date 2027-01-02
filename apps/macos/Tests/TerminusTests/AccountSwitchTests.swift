@@ -106,6 +106,7 @@ extension TokenStoreTests {
         #expect(kept() == [])
         let again = reopened()
         #expect(again.plan?.label == (cardFailsToo ? nil : "CARD OF B") && again.day == nil)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func aLaunchWithAnotherAccountsTokenStartsOver() async throws {
