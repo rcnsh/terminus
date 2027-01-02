@@ -34,6 +34,9 @@ internal object NearbyBoard {
     fun buses(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long = 0L): List<StopBus> =
         stop.closed(now + skewMs).let { if (it.board.none(BoardRow::running)) firsts(it, now, skewMs) else running(it, fetchedAt, now) }
 
+    private fun asRead(stop: NearbyStop, fetchedAt: Long, now: Long, skewMs: Long): List<StopBus> =
+        running(stop, fetchedAt, now).ifEmpty { firsts(stop, now, skewMs) }
+
     private fun NearbyStop.closed(now: Long): NearbyStop =
         copy(
             board =
@@ -112,10 +115,9 @@ internal object NearbyBoard {
         }
 
     fun redrawAt(buses: List<StopBus>, now: Long, minutesUntil: Long? = null): Long? {
-        val running = buses.filter { !it.first }
-        val gone = running.flatMap { listOf(it.atMs) + it.later }.map { it + GONE_MS }
+        val gone = buses.flatMap { listOf(it.atMs) + it.later }.map { it + GONE_MS }
         val ticks = minutesUntil?.let { until ->
-            running.flatMap { b -> (1..MINUTES_MS / 60_000L).map { b.atMs - it * 60_000L } }.filter { it < until }
+            buses.filter { !it.first }.flatMap { b -> (1..MINUTES_MS / 60_000L).map { b.atMs - it * 60_000L } }.filter { it < until }
         }
         return (gone + ticks.orEmpty()).filter { it > now }.minOrNull()
     }
@@ -125,22 +127,24 @@ internal object NearbyBoard {
         return listOfNotNull(old, drawnRedrawAt(stops, fetchedAt, now, exact, skewMs)).filter { it > now }.minOrNull()
     }
 
-    fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
-        val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
-        return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
-    }
+    fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? =
+        redrawAt(stops, now, fetchedAt, exact) { asRead(it, fetchedAt, now, skewMs) }
 
-    fun startsTurnAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, skewMs: Long = 0L): Long? {
+    private fun redrawAt(stops: List<NearbyStop>, now: Long, fetchedAt: Long, exact: Boolean, at: (NearbyStop) -> List<StopBus>): Long? =
+        redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+
+    fun silentRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
         val midnight = KeptCard.midnightAfter(now + skewMs) - skewMs
-        val starts = drawn(stops, at).flatMap(at).filter { it.first }.map { it.atMs }
-        val turns =
-            starts + listOfNotNull(midnight.takeIf { starts.any { it >= midnight } }) + stops.mapNotNull { lastCloses(it, now, skewMs) }
-        return turns.filter { it > now }.minOrNull()
+        val isStartPast = drawn(stops, at).flatMap(at).any { it.first && it.atMs >= midnight }
+        val turns = stops.map { lastCloses(it, now, skewMs) } + midnight.takeIf { isStartPast } + redrawAt(stops, now, fetchedAt, exact, at)
+        val next = turns.filterNotNull().filter { it > now }.minOrNull() ?: return null
+        val asks = boardRedrawAt(stops, fetchedAt, now, exact, skewMs)
+        return next.takeIf { asks == null || it < asks }
     }
 
     fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long {
-        val at = { stop: NearbyStop -> buses(stop, fetchedAt, fetchedAt, skewMs) }
+        val at = { stop: NearbyStop -> asRead(stop, fetchedAt, fetchedAt, skewMs) }
         val sides = listOfNotNull(stops.firstOrNull(), beside(stops, at))
         return listOfNotNull(fetchedAt + WidgetModes.NEARBY_OLD_MS, redrawAt(sides.flatMap(at), fetchedAt)).min()
     }

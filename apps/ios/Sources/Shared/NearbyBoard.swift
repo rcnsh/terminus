@@ -28,6 +28,11 @@ enum NearbyBoard {
             ? running(stop, fetchedAt: fetchedAt, now: now) : firsts(stop, now: now, skew: skew)
     }
 
+    static func asRead(_ stop: NearbyStop, fetchedAt: Date, now: Date, skew: TimeInterval) -> [StopBus] {
+        let running = running(stop, fetchedAt: fetchedAt, now: now)
+        return running.isEmpty ? firsts(stop, now: now, skew: skew) : running
+    }
+
     private static func closed(_ stop: NearbyStop, by now: Date) -> NearbyStop {
         var s = stop
         s.board = stop.board.map { r in

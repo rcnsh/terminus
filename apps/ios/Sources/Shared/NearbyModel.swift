@@ -85,7 +85,9 @@ struct NearbyModel {
     }
 
     func running(both: Bool) -> Bool {
-        drawn(both: both, at: now).contains { s in s.board.contains { $0.etaS != nil } }
+        guard let stops, let first = stops.first else { return false }
+        let beside = NearbyBoard.beside(stops) { NearbyBoard.asRead($0, fetchedAt: fetchedAt ?? .distantPast, now: now, skew: skew) }
+        return (both ? [first, beside].compactMap { $0 } : [first]).contains { s in s.board.contains { $0.etaS != nil } }
     }
 
     func redraws(both: Bool, until: Date) -> [Date] {

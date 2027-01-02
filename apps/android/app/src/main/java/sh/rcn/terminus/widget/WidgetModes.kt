@@ -327,8 +327,8 @@ object WidgetModes {
         fun busGoes(now: Long, exact: Boolean): Long? =
             NearbyBoard.drawnRedrawAt(stops ?: return null, fetchedAt ?: return null, now, exact, ServerClock.skewMs)
 
-        fun startsTurnAt(now: Long): Long? =
-            NearbyBoard.startsTurnAt(stops ?: return null, fetchedAt ?: return null, now, ServerClock.skewMs)
+        fun silentRedrawAt(now: Long, exact: Boolean): Long? =
+            NearbyBoard.silentRedrawAt(stops ?: return null, fetchedAt ?: return null, now, exact, ServerClock.skewMs)
     }
 
     private suspend fun chosen(ctx: Context, now: Long): List<Chosen> {
@@ -397,14 +397,15 @@ object WidgetModes {
 
     suspend fun armStarts(ctx: Context) {
         val now = System.currentTimeMillis()
+        val exact = LeaveAlerts.canBeExact(ctx)
         val at =
             if (!Store(ctx).paired) null
             else
-                (chosen(ctx, now).map { it.startsTurnAt(now) } +
-                        (if (NearbyShared.wanted(ctx)) NearbyShared.startsTurnAt(ctx, now) else null))
+                (chosen(ctx, now).map { it.silentRedrawAt(now, exact) } +
+                        (if (NearbyShared.wanted(ctx)) NearbyShared.silentRedrawAt(ctx, now) else null))
                     .filterNotNull()
                     .minOrNull()
-        Refresher.armStarts(ctx, at?.let { stepTo(it + 1_000, now, LeaveAlerts.canBeExact(ctx)) })
+        Refresher.armStarts(ctx, at?.let { stepTo(it + 1_000, now, exact) })
     }
 
     suspend fun armChosen(ctx: Context) {
