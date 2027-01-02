@@ -141,6 +141,11 @@ export function profileReply(profile: Profile) {
   return { ...profile, trips, limits: profileLimits() };
 }
 
+export function storedJson(profile: Profile): string {
+  const { listOnly, ...rest } = profile;
+  return JSON.stringify(listOnly.length ? profile : rest);
+}
+
 type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -826,10 +831,15 @@ export function planChangesAt(profile: Profile, nowMs: number, lessonMovesMin?: 
 
 export function restLabel(profile: Profile, nowMs: number, h12 = false): string {
   const r = restSide(profile, nowMs);
-  const hasClasses = classesOn(profile, nowMs).length > 0;
-  if (r?.side === 'before' && hasClasses) return m().dayStarts(clockMin(r.startMin, h12));
-  if (listOnlyEndsMin(profile, nowMs) === null) return m().doneForToday;
-  return hasClasses ? m().noMoreTripsToday : m().noTripsToday;
+  const isBefore = r?.side === 'before';
+  if (isBefore && classesOn(profile, nowMs).length) return m().dayStarts(clockMin(r.startMin, h12));
+  const isDone = listOnlyEndsMin(profile, nowMs) === null && !(isBefore && listOnlyOn(profile, nowMs).length);
+  return isDone ? m().doneForToday : tripsTodayLabel(profile, nowMs);
+}
+
+export function tripsTodayLabel(profile: Profile, nowMs: number): string {
+  const isOver = listOnlyOn(profile, nowMs).length > 0 && listOnlyEndsMin(profile, nowMs) === null;
+  return isOver || classesOn(profile, nowMs).length ? m().noMoreTripsToday : m().noTripsToday;
 }
 
 const LOOKAHEAD_DAYS = 120;

@@ -414,6 +414,96 @@ test('with an online class still to come in the evening the day is not done, unt
   assert.deepEqual(words(await before.next()).slice(0, 3), ['rest', 'Day starts 06:00', 'From 06:00']);
 });
 
+const MORNING = { ...ONLINE, arriveByMin: 600, endMin: 660 };
+const [NONE, NO_MORE, DONE] = ['No campus trips today', 'No more campus trips today', 'Done for today'];
+const MIDNIGHT = '24:00';
+for (const [day, profile, steps] of [
+  [
+    'one online class',
+    { listOnly: [ONLINE] },
+    [
+      ['08:00', 'free', NONE, '16:00'],
+      ['14:30', 'free', NONE, '16:00'],
+      ['15:59', 'free', NONE, '16:00'],
+      ['16:00', 'free', NO_MORE, '18:00'],
+      ['18:00', 'rest', DONE, MIDNIGHT],
+    ],
+  ],
+  [
+    'one class without a venue',
+    { listOnly: [TBA] },
+    [
+      ['10:59', 'free', NONE, '11:00'],
+      ['11:00', 'free', NO_MORE, '18:00'],
+    ],
+  ],
+  [
+    'an online class in the morning and one in the afternoon',
+    { listOnly: [MORNING, ONLINE] },
+    [
+      ['10:30', 'free', NONE, '16:00'],
+      ['12:00', 'free', NONE, '16:00'],
+      ['16:00', 'free', NO_MORE, '18:00'],
+    ],
+  ],
+  [
+    'a campus class, then an online one',
+    { trips: [thursday(600)], listOnly: [ONLINE] },
+    [
+      ['10:15', 'free', NO_MORE, '18:00'],
+      ['15:59', 'free', NO_MORE, '18:00'],
+      ['16:00', 'free', NO_MORE, '18:00'],
+      ['18:00', 'rest', DONE, MIDNIGHT],
+    ],
+  ],
+  [
+    'an online class that ends with the day',
+    { listOnly: [{ ...ONLINE, endMin: 1080 }] },
+    [
+      ['17:59', 'free', NONE, '18:00'],
+      ['18:00', 'rest', DONE, MIDNIGHT],
+    ],
+  ],
+  [
+    'an online class before the day starts',
+    { dayStartMin: 720, listOnly: [MORNING] },
+    [
+      ['10:59', 'rest', NONE, '11:00'],
+      ['11:00', 'rest', NO_MORE, '12:00'],
+      ['12:00', 'free', NO_MORE, '18:00'],
+    ],
+  ],
+  [
+    'an online class in a day that ends late',
+    { dayEndMin: 1380, listOnly: [{ ...ONLINE, arriveByMin: 1200, endMin: 1320 }] },
+    [
+      ['21:59', 'free', NONE, '22:00'],
+      ['22:00', 'free', NO_MORE, '23:00'],
+      ['23:00', 'rest', DONE, MIDNIGHT],
+    ],
+  ],
+])
+  test(`${day}: Now changes its words when the last class ends, and says when to ask again`, async () => {
+    const s = await student(profile, at(THU, '00:30'));
+    const midnight = at(THU, '00:00');
+    for (const [time, mode, label, until] of steps) {
+      s.to(at(THU, time));
+      const a = await s.next();
+      const refresh = (Date.parse(a.refreshAt) - midnight) / 60_000;
+      const hhmm = `${String(Math.floor(refresh / 60)).padStart(2, '0')}:${String(refresh % 60).padStart(2, '0')}`;
+      assert.deepEqual([time, a.mode, a.label, hhmm], [time, mode, label, until]);
+    }
+    assert.equal(s.calls(), 0);
+  });
+
+test('not on campus today keeps its words when an online class ends, and asks at no extra time', async () => {
+  const s = await student({ trips: [thursday(1000)], listOnly: [ONLINE] }, at(THU, '14:30'));
+  await s.signal({ kind: 'away' });
+  const plain = await student({ trips: [thursday(1000)] }, at(THU, '14:30'));
+  await plain.signal({ kind: 'away' });
+  assert.deepEqual(await s.next(), await plain.next());
+});
+
 test('a timetable with nothing but online classes is a timetable', async () => {
   const s = await student({ trips: [], listOnly: [ONLINE] }, at(TUE, '10:30'));
   const a = await s.next();

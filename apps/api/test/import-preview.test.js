@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
@@ -525,6 +526,19 @@ test('a review is only good for its own link, and cannot be made up', async () =
   assert.deepEqual([forced.status, forced.profile.manual.length], [200, 1]);
 });
 
+test('without online or TBA classes the review and the stored timetable are as they were before those were kept', async () => {
+  const w = await world();
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
+  const before = { trips: [], manual: [], unresolved: [], term: null };
+  const { review } = await w.preview(OLD);
+  await w.apply(OLD, review);
+  const { listOnly, trips, manual, unresolved, share, term } = JSON.parse(w.stored().json);
+  assert.equal(listOnly, undefined);
+  assert.equal(trips.length, 3);
+  const after = [{ trips, manual, unresolved, term }, share];
+  assert.deepEqual(review.split('.'), [digest(before), digest([[], [], 0, 0, []]), digest(after)]);
+});
+
 test('applying again after a lost reply says so, writes nothing and needs no NUSMods', async () => {
   const w = await fourEntries();
   const { review } = await w.preview(PDF);
@@ -989,7 +1003,7 @@ test('when the profile is nearly full, online classes give way and the trips are
   const saved = (trips) =>
     Buffer.byteLength(JSON.stringify({ ...JSON.parse(w.stored().json), trips, share, term: { acadYear: '2026/2027', semester: 1 } }));
   const lab = { day: 1, arriveByMin: 600, endMin: 720, weeks: WEEKS, to: 'COM3', label: 'CS1010S @ COM3', venue: 'COM3-0120' };
-  while (saved([lab]) < PROFILE_LIMITS.bytes - 300) {
+  while (saved([lab]) < PROFILE_LIMITS.bytes - 90) {
     manual = [...manual, { ...MEETING, arriveByMin: manual.length, label: 'x' }];
     await w.edit(() => ({ manual }));
   }

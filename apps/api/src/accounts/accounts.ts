@@ -10,7 +10,7 @@ import { inBackground } from '../timing.ts';
 import { outliveRequest } from '../afterwards.ts';
 import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
 import { holdsCalendar } from '../timetable/calendarsync.ts';
-import { PROFILE_LIMITS } from '../timetable/profile.ts';
+import { PROFILE_LIMITS, type Profile, storedJson } from '../timetable/profile.ts';
 import { fromStored, wellFormed } from '../text.ts';
 import { compareNums } from '../feeds/appversion.ts';
 import { b64url } from '../push/webpush.ts';
@@ -61,8 +61,8 @@ export const ACCOUNT_HEADER = 'x-terminus-account';
 
 export class ProfileTooBig extends Error {}
 
-function profileText(profile: unknown): string {
-  const json = JSON.stringify(profile);
+function profileText(profile: Profile): string {
+  const json = storedJson(profile);
   if (new TextEncoder().encode(json).length > PROFILE_LIMITS.bytes)
     throw new ProfileTooBig(`a profile is over ${PROFILE_LIMITS.bytes} bytes`);
   return json;
@@ -393,7 +393,7 @@ export async function loadProfileRow(db: D1Database, userId: string): Promise<Sa
   return row ? { json: fromStored(row.json), updated: row.updated } : null;
 }
 
-export async function saveProfileJson(db: D1Database, userId: string, profile: unknown, nowMs: number): Promise<number> {
+export async function saveProfileJson(db: D1Database, userId: string, profile: Profile, nowMs: number): Promise<number> {
   const row = await db
     .prepare(
       'INSERT INTO profiles (user_id, json, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated = MAX(excluded.updated, profiles.updated + 1) RETURNING updated',
@@ -406,7 +406,7 @@ export async function saveProfileJson(db: D1Database, userId: string, profile: u
 export async function saveProfileIf(
   db: D1Database,
   userId: string,
-  profile: unknown,
+  profile: Profile,
   nowMs: number,
   from: number | null,
 ): Promise<number | null> {

@@ -26,6 +26,7 @@ import {
   timingFor,
   lessonTimes,
   listOnlyEndsMin,
+  tripsTodayLabel,
   unplacedKey,
   unplacedLeft,
   upcomingClass,
@@ -233,11 +234,10 @@ function freeAnswer(
   skipped?: ReadonlySet<string>,
   away = false,
 ): MeAnswer {
-  const hadClasses = classesOn(profile, nowMs).length > 0;
   const noneScheduled = !profile.trips.length && !profile.manual.length && !profile.usual.length && !profile.once.length;
   const pending = noneScheduled && nextClass(profile, nowMs, skipped) !== null;
   const empty = noneScheduled && !profile.unresolved.length && !profile.listOnly.length;
-  const label = away ? m().notOnCampus : empty ? m().noTimetableYet : hadClasses ? m().noMoreTripsToday : m().noTripsToday;
+  const label = away ? m().notOnCampus : empty ? m().noTimetableYet : tripsTodayLabel(profile, nowMs);
   const detail = pending ? m().chooseStopsHint : empty ? m().addTimetableHint : restDetail(profile, nowMs, h12, skipped);
   const coming = empty ? null : upcoming(profile, nowMs, h12, skipped);
   return {
@@ -910,7 +910,12 @@ export async function planned(
     if (lesson) return needsStop(lesson);
     if (homeHere && previousTrip(profile, nowMs, state)) return idle(youreHome(profile, nowMs, homeStop, places, h12, state.skipped));
     const free = freeAnswer(profile, nowMs, places, h12, skipped, state.away);
-    return { answer: free, trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) } };
+    const movesMin = classesOn(profile, nowMs).length ? null : listOnlyEndsMin(profile, nowMs);
+    return {
+      answer: free,
+      trip: { key: null, phase: 'idle', undo, ...(state.away ? { away: true } : {}) },
+      lessonMovesMin: movesMin ?? undefined,
+    };
   }
   if (homeHere && plan.trip.home) {
     const key = classKey(plan.trip);

@@ -17,6 +17,7 @@ import {
   importedListOnly,
   isForTerm,
   profileReply,
+  storedJson,
 } from '../timetable/profile.ts';
 import { ProfileTooBig } from './accounts.ts';
 import { readProfile } from './profiles.ts';
@@ -31,7 +32,9 @@ export interface ImportPlan {
 }
 
 const encoder = new TextEncoder();
-const bytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
+const sizeOf = (text: string) => encoder.encode(text).length;
+const bytes = (value: unknown) => sizeOf(JSON.stringify(value));
+const LIST_ONLY_KEY = bytes({ listOnly: [] }) - 2;
 
 export function planImport(profile: Profile, result: ReadableImport, share: string): ImportPlan {
   const { trips, manual, choices } = importedLessons(profile, result);
@@ -46,7 +49,7 @@ export function planImport(profile: Profile, result: ReadableImport, share: stri
     term: result.term,
   };
   if (choices.length || listOnly.length) {
-    let room = PROFILE_LIMITS.bytes - bytes(profileReply(next));
+    let room = PROFILE_LIMITS.bytes - sizeOf(storedJson(next));
     for (const row of choices.slice(0, PROFILE_LIMITS.trips - next.trips.length)) {
       const { module, venue, day, arriveByMin, endMin, weeks } = row;
       const placed = {
@@ -63,15 +66,17 @@ export function planImport(profile: Profile, result: ReadableImport, share: stri
       if (room < 0) break;
       next.unresolved.push(row);
     }
-    if (next.unresolved.length === choices.length)
+    if (next.unresolved.length === choices.length) {
+      room -= LIST_ONLY_KEY;
       for (const row of listOnly.slice(0, PROFILE_LIMITS.trips - next.trips.length - choices.length)) {
         room -= bytes(row) + 1;
         if (room < 0) break;
         next.listOnly.push(row);
       }
+    }
     if (!next.trips.length && !next.unresolved.length && !next.listOnly.length) throw new ProfileTooBig();
   }
-  if (bytes(next) > PROFILE_LIMITS.bytes) throw new ProfileTooBig();
+  if (sizeOf(storedJson(next)) > PROFILE_LIMITS.bytes) throw new ProfileTooBig();
   const dropped = [
     ...trips.slice(next.trips.length),
     ...choices.slice(next.unresolved.length),
@@ -85,7 +90,7 @@ const asSaved = (profile: Profile): Profile => readProfile(JSON.parse(JSON.strin
 
 function timetableOf(profile: Profile) {
   const { trips, manual, unresolved, listOnly, term } = profileReply(profile);
-  return { trips, manual, unresolved, listOnly, term };
+  return { trips, manual, unresolved, ...(listOnly.length ? { listOnly } : {}), term };
 }
 
 const digestOf = (value: unknown) => shortDigest(JSON.stringify(value));
@@ -97,7 +102,11 @@ export const isReview = (v: unknown): v is string => typeof v === 'string' && RE
 
 export async function reviewOf({ profile, result, next, dropped }: ImportPlan): Promise<string> {
   const { missing, notFound, outsideNetwork } = result;
-  const parts = [digestBefore(profile), digestOf([missing, notFound, outsideNetwork, dropped]), digestAfter(asSaved(next))];
+  const parts = [
+    digestBefore(profile),
+    digestOf([missing, notFound, result.listOnly.length, outsideNetwork, dropped]),
+    digestAfter(asSaved(next)),
+  ];
   return (await Promise.all(parts)).join('.');
 }
 
