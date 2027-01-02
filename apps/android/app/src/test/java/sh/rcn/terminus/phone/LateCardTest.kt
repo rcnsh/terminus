@@ -10,7 +10,6 @@ import org.junit.Test
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.TestStrings
-import sh.rcn.terminus.widget.UPDATING
 
 class LateCardTest {
     private val state
@@ -302,9 +301,9 @@ class LateCardTest {
         Net.settle()
         assertTrue(marked())
         assertNull("the widgets own refresh is not said to have failed", store.lastError)
-        store.lastError = UPDATING
+        store.tapAskedAt = System.currentTimeMillis()
         assertTrue("a retry under way confirms nothing", marked())
-        store.lastError = null
+        store.tapAskedAt = null
         p.reopen(killed = true)
         assertTrue(state.answers.getValue(Target.Plan).refreshFailed)
         p.cards().single().says(card("answered"))
