@@ -168,7 +168,8 @@ class WiringTest {
     @Test
     fun aClosingHomeStopSearchTakesNoSecondStop() {
         val choose = source("ui/HomeStopPicker").substringAfter("val choose = {").substringBefore("\n    }\n")
-        assertTrue(choose.indexOf("if (!closing && sheet.targetValue != SheetValue.Hidden)") in 0 until choose.indexOf("pick.stop(campus, code)"))
+        val open = choose.indexOf("if (!closing && sheet.targetValue != SheetValue.Hidden) {")
+        assertTrue(open in 0 until choose.indexOf("pick.stop(campus, code)"))
         assertTrue("close()" in choose)
     }
 
