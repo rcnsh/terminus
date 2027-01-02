@@ -162,6 +162,30 @@ class NextBusEveryAnswerTest {
     }
 
     @Test
+    fun anOldTripsTimeIsWholeOnEveryWidgetUpToTheLargestText() {
+        val cut = mutableListOf<String>()
+        for ((words, folder) in languages) for (is12 in listOf(false, true)) {
+            TestStrings.install(words)
+            val all = answers(folder, if (is12) twelveHour(folder) else { it -> it })
+            for ((name, a) in all.filterValues { it.card?.phase != "riding" && it.card?.journey?.bus != null }) for (now in a.whenOld()) {
+                val f = face(a, now)
+                for ((w, h) in squares + trips + days) for (font in listOf(1f, 1.3f, 2f)) {
+                    val room = estimatedRoom(font)
+                    val across = w - if (WidgetShape.of(w, h) == WidgetShape.SQUARE) 24f else 28f
+                    val figure = time.find(f.headline)!!.value
+                    val head = drawn(f, a, w, h, font).texts.firstOrNull { figure in it.text }
+                    val line = head?.let { Line(it.text, it.style!!.fontSize!!.value, bold = true, rows = it.maxLines) }
+                    val isWhole =
+                        line != null &&
+                            (room.holds(line.text, line.sp, across, bold = true) || (line.rows > 1 && room.holdsWrapped(line, across)))
+                    if (!isWhole) cut += "$name, ${f.headline}, $w x $h at $font: $line"
+                }
+            }
+        }
+        assertEquals("${cut.size} cut", "", cut.take(20).joinToString("\n"))
+    }
+
+    @Test
     fun anOldTripIsRedrawnWhenItsTimeToLeaveAndItsBusHavePassed() {
         val a = answers("") { it }.getValue("class-bus")
         val due = a.card!!.journey!!.boardAtMs!!

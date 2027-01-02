@@ -90,16 +90,16 @@ private fun Scene.buttonDp(side: Float): Float = if (refresh == null) 0f else si
 @Composable
 internal fun TripLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
-    val sky = s.look.sky
+    val across = w - 2 * PAD.value
     val chipsH = if (s.chips.isNotEmpty()) 44f else 0f
+    val (face, headSp) = textRoom().fitOldTrip(s.face, TRIP_SP, across, h - chipsH - 8f - TRIP_TOP_DP - HEAD_ROW_DP)
+    val sky = s.look.sky
     val textFull = 6f + 36f + 32f
     var leg = face.leg != null
     var sub = face.isNoted || face.sub != null || face.pill != null
     val tileH = if (face.tile != null) 54f else 0f
     fun need() = textFull + (if (sub) 22f else 0f) + tileH + 28f + (if (leg) 28f else 0f) + chipsH + 8f
-    val across = w - 2 * PAD.value
-    val textTall = TRIP_TOP_DP + HEAD_ROW_DP + textRoom().headlineAndNoteTall(face, TRIP_SP, across, headLines()) + tileH
+    val textTall = TRIP_TOP_DP + HEAD_ROW_DP + textRoom().headlineAndNoteTall(face, headSp, across, headLines()) + tileH
     if (need() > h) leg = false
     if (need() > h) sub = false
     if (face.isNoted && textTall > h - chipsH - 8f - (if (leg) 28f else 0f)) sub = false
@@ -120,7 +120,7 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
         Column(GlanceModifier.fillMaxSize().padding(horizontal = PAD)) {
             Column(GlanceModifier.fillMaxWidth().height(skyH.dp).padding(top = TRIP_TOP_DP.dp)) {
                 HeadRow(face.heading, s, sky, noted, bus)
-                Headline(face, sky, TRIP_SP.sp)
+                Headline(face, sky, headSp.sp)
                 if (sub) SubLine(face, sky, across)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
@@ -139,14 +139,14 @@ internal fun TripLayout(s: Scene, w: Float, h: Float) {
 @Composable
 internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
+    val room = textRoom()
+    val (face, headSp) = room.fitOldTrip(s.face, DAY_SP, w - 2 * PAD.value)
     val sky = s.look.sky
     val ground = s.look.ground
     val sub = face.isNoted || face.sub != null || face.pill != null
     val textH = 10f + 40f + (if (face.heading != null) 18f else 0f) + 36f + (if (sub) 24f else 0f) + (if (face.tile != null) 58f else 0f)
-    val room = textRoom()
     val headingH = if (face.heading != null) room.tall(HEAD_SP) + 2f else 0f
-    val textTall = 10f + 40f + headingH + room.headlineAndNoteTall(face, DAY_SP, w - 2 * PAD.value, headLines())
+    val textTall = 10f + 40f + headingH + room.headlineAndNoteTall(face, headSp, w - 2 * PAD.value, headLines())
     val skyH = maxOf(textH + 40f, if (face.isNoted) textTall + 8f else 0f)
     val journey = face.journey?.takeIf { s.answer?.card?.phase != "riding" }
     val bodyH = journey?.let { journeyHeight(it).value } ?: if (face.leg != null) 30f else 0f
@@ -171,7 +171,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
                     s.refresh?.let { RefreshButton(it, sky) }
                 }
                 face.heading?.let { Small(it, sky.muted, 12.sp, modifier = GlanceModifier.padding(top = 2.dp)) }
-                Headline(face, sky, DAY_SP.sp)
+                Headline(face, sky, headSp.sp)
                 if (sub) SubLine(face, sky, w - 2 * PAD.value)
                 face.tile?.let {
                     Spacer(GlanceModifier.height(8.dp))
@@ -220,10 +220,12 @@ private fun Today(items: List<DayItem>, old: Boolean, inks: Inks) {
 @Composable
 internal fun SquareLayout(s: Scene, w: Float, h: Float) {
     val ctx = LocalContext.current
-    val face = s.face
-    val sky = s.look.sky
+    val room = textRoom()
+    val across = w - 2 * SQUARE_PAD_DP
     val footH = FOOT_DP
     val skyH = h - footH - 4f
+    val (face, headSp) = room.fitOldTrip(s.face, if (s.face.headline.length <= 12) 28f else 20f, across, skyH - TOP_DP - HEAD_ROW_DP)
+    val sky = s.look.sky
     val big = face.big
     val stripDp = (skyH * 0.32f).coerceIn(24f, 44f)
     val color =
@@ -237,9 +239,7 @@ internal fun SquareLayout(s: Scene, w: Float, h: Float) {
             ?: face.leg
             ?: face.tile?.let { Leg(null, 0, false, it.title) }
     val head = if (big != null && !face.bigFirst) face.bigLabel else face.tile?.label ?: face.journey?.text?.place ?: face.heading
-    val bigSp = if (big == null) if (face.headline.length <= 12) 28f else 20f else if (big.length > 6) 30f else 38f
-    val room = textRoom()
-    val across = w - 2 * SQUARE_PAD_DP
+    val bigSp = if (big == null) headSp else if (big.length > 6) 30f else 38f
     val note =
         if (!face.isNoted) null
         else {

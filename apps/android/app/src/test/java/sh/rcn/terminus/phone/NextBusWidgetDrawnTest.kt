@@ -243,13 +243,17 @@ class NextBusWidgetDrawnTest {
                     var sky = 0f
                     val drawn = whole(scene(f, a, chips, sky = { sky = it }), w, h, font)
                     val text = drawn.words
-                    val head = text.indexOfFirst { f.headline.startsWith(it) && it.isNotBlank() && it != f.leg?.svc }
+                    val head = text.indexOfFirst {
+                        (f.headline.startsWith(it) || it == f.besideBadge) && it.isNotBlank() && it != f.leg?.svc
+                    }
                     val note = text.indexOfFirst { it in f.notes }
                     if (note in 0 until head || (note < 0 && drawn.marksTheBusOf(f))) continue
                     val room = estimatedRoom(font)
                     val isDay = WidgetShape.of(w, h) == WidgetShape.DAY
-                    val sp = if (isDay) 28f else 26f
-                    val lines = if (f.big != null || font <= 1.15f || room.holds(f.headline, sp, w - 28f, bold = true)) 1 else 2
+                    val sp = drawn.texts.getOrNull(head)?.style?.fontSize?.value ?: if (isDay) 28f else 26f
+                    val lines =
+                        if (f.big != null || font <= 1.15f || room.holds(text.getOrElse(head) { f.headline }, sp, w - 28f, bold = true)) 1
+                        else 2
                     val above = if (isDay) 50f + if (f.heading != null) room.tall(12f) + 2f else 0f else 42f
                     val tall = above + lines * room.tall(sp) + 4f + room.tall(12f)
                     if (note < 0 || tall > sky) wrong += "$name, ${f.notes}, $w x $h at $font, chips=$chips: $tall in $sky, $text"

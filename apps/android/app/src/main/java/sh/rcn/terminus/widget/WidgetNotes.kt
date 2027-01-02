@@ -51,6 +51,23 @@ internal fun TextRoom.headlineAndNoteTall(face: Face, sp: Float, width: Float, m
     return lines * tall(sp) + SUB_TOP_DP + tall(HEAD_SP)
 }
 
+internal fun TextRoom.fitOldTrip(face: Face, sp: Float, width: Float, height: Float = Float.MAX_VALUE): Pair<Face, Float> {
+    if (!face.dim || face.leg?.svc == null) return face to sp
+    fun fit(least: Float, holds: (Line) -> Boolean): Pair<Face, Float>? =
+        scales(0f)
+            .filter { dp(sp * it) >= least }
+            .firstNotNullOfOrNull { k ->
+                listOf(face.headline, face.besideBadge)
+                    .firstOrNull { holds(Line(it, sp * k, bold = true, rows = 2)) }
+                    ?.let { face.copy(headline = it) to sp * k }
+            }
+    fun onOneLine(least: Float) = fit(least) { holds(it.text, it.sp, width, bold = true) }
+    return onOneLine(OLD_HEAD_DP)
+        ?: fit(LEAST_HEAD_DP) { holdsWrapped(it, width) && 2 * tall(it.sp) <= height }
+        ?: onOneLine(LEAST_HEAD_DP)
+        ?: (face to sp)
+}
+
 internal sealed interface SquareNote {
     data class Under(val line: Line) : SquareNote
 
@@ -122,6 +139,8 @@ internal fun BusRowOf(bus: BusRow, inks: Inks, modifier: GlanceModifier = Glance
 internal const val HEAD_ROW_DP = 36f
 internal const val FOOT_DP = 30f
 private const val SUB_TOP_DP = 4f
+private const val OLD_HEAD_DP = 14f
+private const val LEAST_HEAD_DP = 11f
 private const val BADGE_EDGES_DP = 12f
 private const val LEG_GAP_DP = 7f
 
