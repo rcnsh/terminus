@@ -7,7 +7,8 @@ import { refreshed } from './_world.mjs';
 import { web } from './_web.mjs';
 
 const { keepNow } = await web('app/now.js');
-const { asShown, forgetPressed, stamp } = await web('app/pressed.js');
+const { offlineNext } = await web('app/offline.js');
+const { asShown, forgetPressed, hearCard, stamp } = await web('app/pressed.js');
 
 const SEARCH = { kind: 'stop', to: 'UTOWN' };
 const TEXT = 'Arrived at UTown';
@@ -150,6 +151,50 @@ test('a kept list asked for after the card landed keeps its own line', async () 
   await turns(20);
   assert.equal(asShown(now.day.get()).items[0].line, LEAVES.line);
 });
+
+test('what one account’s card said is not on the next account’s row for the same class', () => {
+  clear();
+  const list = { ...LISTS.leaves, asked: stamp() };
+  hearCard(CARDS.arrived, stamp());
+  assert.equal(asShown(list).items[0].line, TEXT);
+  forgetPressed();
+  const { line, arrived } = asShown(list).items[0];
+  assert.deepEqual([line, arrived ?? false], [LEAVES.line, false]);
+});
+
+test('the offline card does not say to leave for a class already reached', () => {
+  clear();
+  const list = { ...LISTS.leaves, asked: stamp() };
+  assert.match(offlineNext(asShown(list), NINE).step, /^leave/);
+  hearCard(CARDS.arrived, stamp());
+  assert.deepEqual([offlineNext(asShown(list), NINE).step, offlineNext(asShown(list), NINE).item.line], ['noLeave', TEXT]);
+});
+
+const PLAN = { kind: 'plan' };
+for (const [name, lands] of [
+  ['the card after a press', async ({ now }) => void now.took(PLAN, { data: structuredClone(CARDS.arrived), from: stamp(), owner: 'a' })],
+  [
+    'the card after a press, with a search on screen',
+    async ({ now, sent }) => {
+      await sent(() => now.choose(SEARCH));
+      now.took(PLAN, { data: structuredClone(CARDS.arrived), from: stamp(), owner: 'a' });
+    },
+  ],
+  ['a card read back', async ({ now, sent }) => (await sent(() => now.readBack(PLAN))).next.answer(CARDS.arrived)],
+  [
+    'a card read back with a search on screen',
+    async ({ now, sent }) => {
+      await sent(() => now.choose(SEARCH));
+      await (await sent(() => now.readBack(PLAN))).next.answer(CARDS.arrived);
+    },
+  ],
+])
+  test(`${name} says arrived in Today before the next list`, async () => {
+    const at = await open();
+    assert.equal(at.row().line, LEAVES.line);
+    await lands(at);
+    assert.deepEqual([at.row().line, at.row().arrived], [TEXT, true]);
+  });
 
 const shownRow = () => $('#tab-now .today-item');
 

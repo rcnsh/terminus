@@ -69,4 +69,13 @@ import XCTest
         let rows = try decoded(TodayOrders.list("leaves")).items
         XCTAssertEqual(words.on(rows, date: TodayOrders.today).first?.line, TodayOrders.arrived)
     }
+
+    func testWordsGoWithTheAccount() throws {
+        let app = AppModel()
+        KeptDay.keep(try TodayOrders.list("leaves"), asked: KeptDay.ask(), at: Date())
+        WidgetStore.keep(try TodayOrders.card("arrived"), asked: CardOrder.next())
+        XCTAssertNotEqual(Shared.wordsOnLastDay, TodayWords())
+        app.clearLocal()
+        XCTAssertEqual(Shared.wordsOnLastDay, TodayWords())
+    }
 }

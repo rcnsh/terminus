@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.keptDay
@@ -166,6 +167,50 @@ class TodayOrderTest {
         store.pairWith("B")
         store.saveDay(list(p, "leaves"), store.numberNextDay(), 1_000, sentWith = "B", lang = "en", place = null)
         assertEquals(leaves, kept(p).line)
+        close(p.vm)
+    }
+
+    @Test
+    fun anAccountPairedInPlaceOfAnotherStartsWithNothingSaid() {
+        val p = RealPhone()
+        val store = Store(p.app)
+        store.saveAnswer(card(p, "arrived"), nextMoment(), sentWith = "A")
+        assertTrue(kept(p).arrived)
+        assertTrue(store.pairWith("B", replacing = "A"))
+        store.saveDay(list(p, "leaves"), store.numberNextDay(), 1_000, sentWith = "B", lang = "en", place = null)
+        assertEquals(leaves, kept(p).line)
+        assertFalse(kept(p).arrived)
+        close(p.vm)
+    }
+
+    @Test
+    fun theCardAfterAPressOrAnUndoSaysArrivedBeforeTheNextList() {
+        for (isUndo in listOf(false, true)) {
+            val p = RealPhone()
+            if (isUndo) {
+                p.remove(KEYS[1])
+                p.answerAll()
+                p.undo()
+            } else p.vm.signal(CardAction("skipped", "Skip", KEYS[1]))
+            Net.settle()
+            assertEquals("undo: $isUndo", leaves, row(p).line)
+            p.signals().last().gets(p, card(p, "arrived"))
+            assertEquals("undo: $isUndo", text, row(p).line)
+            assertTrue(row(p).arrived)
+            close(p.vm)
+        }
+    }
+
+    @Test
+    fun walkingAwayTakesTheTickDownBeforeTheNextList() {
+        val p = RealPhone()
+        for ((how, line) in listOf("arrived" to text, "left" to leaves)) {
+            nextMoment()
+            p.polls(due = false, restart = true)
+            p.cards().last().gets(p, card(p, how))
+            assertEquals(how, line, row(p).line)
+            assertEquals(how, how == "arrived", row(p).arrived)
+        }
         close(p.vm)
     }
 }

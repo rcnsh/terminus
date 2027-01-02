@@ -34,6 +34,17 @@ private func decoded(_ data: Data) throws -> DayPlan { try JSONDecoder().decode(
     #expect(left.line == TodayOrders.leaves && !left.arrived)
 }
 
+@Test func wordsOfOneAccountAreNotOnTheNextOnesRow() throws {
+    var state = TodayState(unansweredUndo: .stands)
+    let asked = CardOrder.next()
+    state.show(try decoded(try TodayOrders.list("leaves")), asked: 1, place: asked)
+    state.hear(try TodayOrders.card("arrived"), asked: CardOrder.next())
+    #expect(state.day?.items.first?.arrived == true)
+    state.forgetAccount()
+    state.show(try decoded(try TodayOrders.list("leaves")), asked: 2, place: asked)
+    #expect(state.day?.items.first?.line == TodayOrders.leaves && state.day?.items.first?.arrived == false)
+}
+
 extension TokenStoreTests {
     @MainActor @Test func aListFromBeforeTheArrivalNeverPutsTheDepartureBack() async throws {
         let (next, day) = ("/api/me/next", "/api/me/day")
@@ -59,6 +70,41 @@ extension TokenStoreTests {
             await refresh.value
             await until { app.day?.items.first?.arrived == true }
             #expect(app.day?.items.first?.line == TodayOrders.arrived, "list first: \(isListFirst)")
+        }
+    }
+
+    @MainActor @Test func aListAskedBeforeTheArrivalAndLandingLastKeepsItOnScreenAndOnDisk() async throws {
+        let (next, day) = ("/api/me/next", "/api/me/day")
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.loading }
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        let list = String(decoding: try TodayOrders.list("leaves", on: today), as: UTF8.self)
+        let arrival = String(decoding: try TodayOrders.reply("arrived", on: today), as: UTF8.self)
+        let kept = { Kept.rawBody(.day).flatMap { try? decoded($0) }?.items.first }
+        func refresh(_ body: (UUID, UUID) async throws -> Void) async throws {
+            FakeServer.hold(next, day)
+            let refresh = Task { await app.timetableChanged() }
+            await until { FakeServer.waiting(next) == 1 && FakeServer.waiting(day) == 1 }
+            try await body(try #require(FakeServer.requests(next).first), try #require(FakeServer.requests(day).first))
+            await refresh.value
+            await until { !app.loading }
+        }
+        try await refresh { card, rows in
+            FakeServer.release(rows, saying: list)
+            FakeServer.release(card, saying: arrival.replacingOccurrences(of: TodayOrders.key, with: "4:720:COM3"))
+            await until { app.day?.items.first?.line == TodayOrders.leaves }
+            #expect(kept()?.line == TodayOrders.leaves)
+        }
+        try await refresh { card, rows in
+            FakeServer.release(card, saying: arrival)
+            await until { app.day?.items.first?.arrived == true }
+            #expect(kept()?.line == TodayOrders.arrived, "kept before any new list")
+            #expect(kept()?.leave == nil)
+            FakeServer.release(rows, saying: list.replacingOccurrences(of: "GEA1000 @ UTown", with: "The late list"))
+            await until { app.day?.items.first?.title == "The late list" }
+            #expect(app.day?.items.first?.line == TodayOrders.arrived)
+            #expect(kept()?.title == "The late list" && kept()?.line == TodayOrders.arrived)
         }
     }
 }
