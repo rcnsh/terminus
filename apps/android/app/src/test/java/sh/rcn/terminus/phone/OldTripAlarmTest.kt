@@ -46,8 +46,6 @@ class OldTripAlarmTest {
         override fun backstopAt(at: Long?) = set("backstop", at)
 
         override fun busGoneAt(at: Long?) = set("bus gone", at)
-
-        override fun startsAt(at: Long?) = set("starts", at)
     }
 
     private fun at(ms: Long) = Instant.ofEpochMilli(ms).toString()
@@ -61,10 +59,13 @@ class OldTripAlarmTest {
         return json.toString()
     }
 
-    private fun halfAnHourOfFailures(
+    private fun failuresFor(
         boards: Map<String, Long>,
         hasNearby: Boolean,
         exact: Boolean,
+        spanMs: Long = 1_805_000,
+        isOffline: (Long) -> Boolean = { false },
+        isAnswered: Boolean = false,
         nearby: () -> String = { this.nearby },
     ): Seen {
         val app = App()
@@ -88,9 +89,12 @@ class OldTripAlarmTest {
         runBlocking { ids.values.forEach { id -> updateAppWidgetState(app, id) { it.clear() } } }
         val began = System.currentTimeMillis()
         var skipped = 0L
+        val board = nearby()
+        fun earlier(json: String, ms: Long) = moment.replace(json) { at(Instant.parse(it.value).toEpochMilli() - ms) }
         fun elapsed() = skipped + System.currentTimeMillis() - began
         val alarms = Alarms(exact) { skipped - began }
         val setter = WidgetModes.setter
+        val online = Refresher.online
         WidgetModes.setter = { alarms }
         HomeScreen(app, *widgets.toTypedArray()).use {
             Net.onAsk = { sent ->
@@ -98,8 +102,9 @@ class OldTripAlarmTest {
                 val stop = boards.keys.firstOrNull { it in sent.url.toString() }
                 sent.reply.complete(
                     when {
+                        isAnswered && stop == null -> Reply(200, earlier(board, skipped))
                         skipped > 0 -> Reply(500, "{}")
-                        stop == null -> Reply(200, nearby())
+                        stop == null -> Reply(200, board)
                         else -> Reply(200, trip(boards.getValue(stop)))
                     }
                 )
@@ -114,23 +119,23 @@ class OldTripAlarmTest {
 
             fun pass(ms: Long) {
                 skipped += ms
-                fun earlier(json: String) = moment.replace(json) { at(Instant.parse(it.value).toEpochMilli() - ms) }
-                (app.prefs.values["nearby"] as? String)?.let { app.prefs.values["nearby"] = earlier(it) }
+                (app.prefs.values["nearby"] as? String)?.let { app.prefs.values["nearby"] = earlier(it, ms) }
                 runBlocking {
                     for (id in ids.values) updateAppWidgetState(app, id) { kept ->
                         for (key in listOf(WidgetModes.MODE_AT, WidgetModes.MODE_FETCHED)) kept[key]?.let { kept[key] = it - ms }
-                        kept[WidgetModes.MODE_JSON]?.let { kept[WidgetModes.MODE_JSON] = earlier(it) }
+                        kept[WidgetModes.MODE_JSON]?.let { kept[WidgetModes.MODE_JSON] = earlier(it, ms) }
                     }
                 }
                 (app.prefs.values["nearby-fetched"] as? Long)?.let { app.prefs.values["nearby-fetched"] = it - ms }
             }
 
             while (true) {
-                val (due, next) = alarms.next()?.takeIf { it.second <= 1_805_000 } ?: break
+                val (due, next) = alarms.next()?.takeIf { it.second <= spanMs } ?: break
                 alarms.at -= due
                 pass(maxOf(0, next - elapsed()))
+                Refresher.online = { !isOffline(next) }
                 val before = asked
-                val isRedraw = due == "bus gone" || due == "starts"
+                val isRedraw = due == "bus gone"
                 RefreshReceiver().onReceive(app, Sent(if (isRedraw) Refresher.ACTION_REDRAW else Refresher.ACTION_REDRAW_CHOSEN))
                 Net.settle()
                 if (isRedraw) {
@@ -142,6 +147,7 @@ class OldTripAlarmTest {
             }
         }
         WidgetModes.setter = setter
+        Refresher.online = online
         NearbyShared.locate = locate
         Net.onAsk = {}
         return Seen(asked, redraws, shownAt, nearbyAt)
@@ -165,7 +171,7 @@ class OldTripAlarmTest {
             )
         for ((case, expected) in asks) {
             val (boards, hasNearby, exact) = case
-            val seen = halfAnHourOfFailures(boards, hasNearby, exact)
+            val seen = failuresFor(boards, hasNearby, exact)
             val at = "${boards.keys}, nearby $hasNearby, exact $exact"
             assertEquals(at, expected, seen.asked)
             assertTrue("$at: ${seen.redraws}", seen.redraws >= if (exact) boards.size else 4 * boards.size)
@@ -185,12 +191,61 @@ class OldTripAlarmTest {
     @Test
     fun theRedrawsAtClosingAndWhenTheFirstBusHasGoneAskForNothing() {
         for (exact in listOf(true, false)) {
-            val seen = { hasHours: Boolean -> halfAnHourOfFailures(emptyMap(), hasNearby = true, exact) { closing(hasHours) } }
+            val seen = { hasHours: Boolean -> failuresFor(emptyMap(), hasNearby = true, exact) { closing(hasHours) } }
             val (without, with) = seen(false) to seen(true)
             assertEquals("exact $exact", without.asked, with.asked)
             val starts = with.nearbyAt.filterValues { words -> words.any { it.trim() in listOf("Starts today", "Starts tomorrow") } }.keys
             assertTrue("exact $exact: ${with.nearbyAt}", starts.min() in 600..610)
             assertTrue("exact $exact: ${with.nearbyAt}", with.nearbyAt.keys.first { it > starts.max() } in 1_200..1_270)
+        }
+    }
+
+    private fun evening(name: String, minutesOn: Long, without: Set<String>): String {
+        val json = JSONObject(File("../../../fixtures/answers/$name.json").readText())
+        val stops = json.getJSONArray("stops")
+        for (i in 0 until stops.length()) {
+            val board = stops.getJSONObject(i).getJSONArray("board")
+            for (j in 0 until board.length()) for (key in without) board.getJSONObject(j).remove(key)
+        }
+        val on = System.currentTimeMillis() - Instant.parse(json.getString("asOf")).toEpochMilli() - minutesOn * 60_000
+        return moment.replace(json.toString()) { at(Instant.parse(it.value).toEpochMilli() + on) }
+    }
+
+    @Test
+    fun fromEveningToTheNextNoonAWidgetAsksNoMoreForKnowingTheHours() {
+        val hour = 3_600_000L
+        val reads =
+            mapOf(
+                "20:00" to ("nearby-evening" to 0L),
+                "22:20" to ("nearby-evening" to 140L),
+                "12:00" to ("nearby-evening" to -480L),
+                "23:50, all stopped" to ("nearby-night" to 0L),
+            )
+        val lines: Map<String, (Long) -> Boolean> =
+            mapOf("online" to { _ -> false }, "offline" to { _ -> true }, "back after two hours" to { ms -> ms < 2 * hour })
+        for ((read, board) in reads) for ((line, isOffline) in lines) for (exact in listOf(true, false)) {
+            val expected = if (line != "online") 0 else if (board.first == "nearby-night") 1 else if (exact) 7 else 45
+            val asked =
+                listOf(emptySet(), setOf("offHours"), setOf("offHours", "resumesAt")).map { without ->
+                    failuresFor(emptyMap(), hasNearby = true, exact, spanMs = 20 * hour, isOffline) {
+                            evening(board.first, board.second, without)
+                        }
+                        .asked
+                }
+            assertEquals("$read, $line, exact $exact", List(3) { expected }, asked)
+        }
+    }
+
+    @Test
+    fun aWidgetThatIsAnsweredAsksNoMoreForKnowingTheHours() {
+        for (exact in listOf(true, false)) {
+            val asked = { without: Set<String> ->
+                failuresFor(emptyMap(), hasNearby = true, exact, spanMs = 3_600_000, isAnswered = true) {
+                        evening("nearby-evening", 140, without)
+                    }
+                    .asked
+            }
+            assertEquals("exact $exact", asked(setOf("offHours")), asked(emptySet()))
         }
     }
 
@@ -201,8 +256,6 @@ class OldTripAlarmTest {
         fun String.body(start: String) = substringAfter(start).substringBefore("fun ")
         assertTrue("redrawIntent(ctx, requestCode = 12)" in refresher.body("fun busGoneIntent("))
         assertTrue("Refresher.busGoneIntent(ctx)" in modes.substringAfter("class SystemSetter").body("fun busGoneAt("))
-        assertTrue("redrawIntent(ctx, requestCode = 13)" in refresher.body("fun startsIntent("))
-        assertTrue("Refresher.startsIntent(ctx)" in modes.substringAfter("class SystemSetter").body("fun startsAt("))
         assertTrue("oldBusGoneAt(it, now)" in refresher.body("fun armRedraw("))
     }
 }

@@ -412,22 +412,23 @@ object WidgetModes {
     private suspend fun showsNearby(ctx: Context, chosen: List<Chosen>): Boolean =
         chosen.any { it.mode == Mode.Nearby } || NearbyShared.wanted(ctx)
 
-    internal class Alarms(val refreshAt: Long?, val backstopAt: Long?, val busGoneAt: Long?, val startsAt: Long?)
+    internal class Alarms(val refreshAt: Long?, val backstopAt: Long?, val busGoneAt: Long?)
 
     internal suspend fun alarms(ctx: Context, now: Long, exact: Boolean): Alarms {
-        if (!Store(ctx).paired) return Alarms(null, null, null, null)
+        if (!Store(ctx).paired) return Alarms(null, null, null)
         val chosen = chosen(ctx, now)
         val isNearbyShown = showsNearby(ctx, chosen)
         val shared = if (isNearbyShown) NearbyShared.redrawAt(ctx, now) else null
-        val startsAt = if (isNearbyShown) NearbyShared.startsTurnAt(ctx, now) else null
         val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+        val startsTurnAt = if (isNearbyShown) NearbyShared.startsTurnAt(ctx, now) else null
         val busGoneAt =
             chosen
                 .mapNotNull { c -> c.answer?.let { Refresher.oldBusGoneAt(it, ServerClock.fromDevice(now)) } }
+                .map(ServerClock::toDevice)
+                .plus(listOfNotNull(startsTurnAt))
                 .minOrNull()
-                ?.let(ServerClock::toDevice)
         fun set(at: Long?) = at?.let { stepTo(it + 1_000, now, exact) }
-        return Alarms(set(at), backstopAt(at, exact), set(busGoneAt), set(startsAt))
+        return Alarms(set(at), backstopAt(at, exact), set(busGoneAt))
     }
 
     internal interface Setter {
@@ -438,8 +439,6 @@ object WidgetModes {
         fun backstopAt(at: Long?)
 
         fun busGoneAt(at: Long?)
-
-        fun startsAt(at: Long?)
     }
 
     private class SystemSetter(private val ctx: Context, private val am: AlarmManager) : Setter {
@@ -455,8 +454,6 @@ object WidgetModes {
 
         override fun busGoneAt(at: Long?) = set(at, Refresher.busGoneIntent(ctx))
 
-        override fun startsAt(at: Long?) = set(at, Refresher.startsIntent(ctx))
-
         private fun set(at: Long?, intent: PendingIntent) {
             if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
         }
@@ -470,14 +467,11 @@ object WidgetModes {
         set.refreshAt(alarms.refreshAt)
         set.backstopAt(alarms.backstopAt)
         set.busGoneAt(alarms.busGoneAt)
-        set.startsAt(alarms.startsAt)
     }
 
-    suspend fun armRedraws(ctx: Context) {
+    suspend fun armBusGone(ctx: Context) {
         val set = setter(ctx) ?: return
-        val alarms = alarms(ctx, System.currentTimeMillis(), set.isExact)
-        set.busGoneAt(alarms.busGoneAt)
-        set.startsAt(alarms.startsAt)
+        set.busGoneAt(alarms(ctx, System.currentTimeMillis(), set.isExact).busGoneAt)
     }
 
     internal fun backstopAt(at: Long?, exact: Boolean): Long? = at?.takeIf { exact }?.plus(BACKSTOP_MS)

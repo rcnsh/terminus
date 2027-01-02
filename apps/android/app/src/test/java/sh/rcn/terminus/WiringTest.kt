@@ -99,7 +99,7 @@ class WiringTest {
     @Test
     fun eachRedrawOfTheWidgetsHasAnAlarmOfItsOwn() {
         val codes = Regex("requestCode(?:: Int)? = (\\d+)").findAll(source("widget/Refresher")).map { it.groupValues[1] }.toList()
-        assertTrue(codes.toString(), codes.size == 4 && codes.toSet().size == 4)
+        assertTrue(codes.toString(), codes.size == 3 && codes.toSet().size == 3)
     }
 
     @Test
@@ -111,7 +111,7 @@ class WiringTest {
                 pending.findAll(source("widget/WidgetModes")).map { "WidgetModes." + it.groupValues[1] }
         val redraws = intents.toSet() - setOf("alarmIntent", "wakeIntent")
         assertEquals(
-            setOf("redrawIntent", "busGoneIntent", "startsIntent", "WidgetModes.alarmIntent", "WidgetModes.backstopIntent"),
+            setOf("redrawIntent", "busGoneIntent", "WidgetModes.alarmIntent", "WidgetModes.backstopIntent"),
             redraws,
         )
         for (start in listOf("fun cancel(ctx: Context) {", "fun widgetsGone(ctx: Context) {")) {

@@ -253,7 +253,9 @@ object Refresher {
         WidgetModes.armChosen(ctx)
     }
 
-    internal fun online(ctx: Context): Boolean {
+    internal var online: (Context) -> Boolean = ::hasConnection
+
+    private fun hasConnection(ctx: Context): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -291,8 +293,6 @@ object Refresher {
     }
 
     internal fun busGoneIntent(ctx: Context): PendingIntent = redrawIntent(ctx, requestCode = 12)
-
-    internal fun startsIntent(ctx: Context): PendingIntent = redrawIntent(ctx, requestCode = 13)
 
     private fun redrawIntent(ctx: Context, requestCode: Int = 1): PendingIntent =
         ctx.pendingBroadcast(requestCode, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
@@ -404,7 +404,6 @@ object Refresher {
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
             cancel(busGoneIntent(ctx))
-            cancel(startsIntent(ctx))
         }
         TapsOut.forget(ctx)
         Store(ctx).refreshAlarmAt = 0
@@ -418,7 +417,6 @@ object Refresher {
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
             cancel(busGoneIntent(ctx))
-            cancel(startsIntent(ctx))
         }
         TapsOut.forget(ctx)
         if (active(ctx)) return
@@ -518,7 +516,7 @@ class RefreshReceiver : BroadcastReceiver() {
                     TapsOut.redraw(context)
                     val store = Store(context)
                     Refresher.armRedraw(context, store, before = store.refreshAlarmAt.takeIf { it > System.currentTimeMillis() })
-                    WidgetModes.armRedraws(context)
+                    WidgetModes.armBusGone(context)
                 }
             Refresher.ACTION_REDRAW_CHOSEN ->
                 finishAsync(context, Dispatchers.IO) {
