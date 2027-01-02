@@ -66,7 +66,7 @@ class NearbyViewTest {
     fun aFailedRefreshIsSpokenWithTheTimes() {
         val said = nearbySpoken(phone, view(stop, error = "Offline"), after(40))
         assertEquals("Buses near you. At PGP: D2 3 min, A1 about 8 min. Offline.", said)
-        assertEquals(spoken(40), nearbySpoken(phone, view(stop, error = UPDATING), after(40)))
+        assertEquals("${spoken(40)} Updating.", nearbySpoken(phone, view(stop, error = UPDATING), after(40)))
     }
 
     @Test
