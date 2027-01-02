@@ -63,7 +63,7 @@ internal class Scene(
     val day: () -> DayPlan?,
     val dayOld: (Long) -> Boolean,
     val nearby: () -> NearbyView? = { null },
-    val backdrop: @Composable (height: Float, draw: () -> Bitmap) -> Unit = { height, draw -> SkyImage(draw(), height.dp) },
+    val backdrop: @Composable (height: Float, draw: () -> Bitmap) -> Unit = { height, draw -> SkyImage(height.dp, draw) },
 )
 
 private val PAD = 14.dp

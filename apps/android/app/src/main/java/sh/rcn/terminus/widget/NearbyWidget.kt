@@ -55,8 +55,12 @@ class NearbyWidget : GlanceAppWidget() {
         WidgetModes.moveNearby(context)
         val store = Store(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent(drawing(store, appWidgetId))
+    }
+
+    internal fun drawing(store: Store, appWidgetId: Int): @Composable () -> Unit {
         val boards = Latest<Long, Board>()
-        provideContent {
+        return {
             val version = currentState(VERSION) ?: 0L
             val board = boards.get(version) { Board(store) }
             val swap =

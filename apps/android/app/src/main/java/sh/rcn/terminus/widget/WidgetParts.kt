@@ -2,6 +2,7 @@ package sh.rcn.terminus.widget
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -34,10 +35,13 @@ import sh.rcn.terminus.Ink
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 
+internal val LocalHasSky = staticCompositionLocalOf { true }
+
 @Composable
-internal fun SkyImage(bitmap: Bitmap, height: Dp) {
+internal fun SkyImage(height: Dp, draw: () -> Bitmap) {
+    if (!LocalHasSky.current) return
     Image(
-        ImageProvider(bitmap),
+        ImageProvider(draw()),
         contentDescription = null,
         contentScale = ContentScale.FillBounds,
         modifier = GlanceModifier.fillMaxWidth().height(height),

@@ -412,16 +412,18 @@ object WidgetModes {
     private suspend fun showsNearby(ctx: Context, chosen: List<Chosen>): Boolean =
         chosen.any { it.mode == Mode.Nearby } || NearbyShared.wanted(ctx)
 
+    internal suspend fun nextRedrawAt(ctx: Context, now: Long): Long? {
+        if (!Store(ctx).paired) return null
+        val chosen = chosen(ctx, now)
+        val shared = if (showsNearby(ctx, chosen)) NearbyShared.redrawAt(ctx, now) else null
+        return (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+    }
+
     suspend fun armChosen(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val now = System.currentTimeMillis()
         val exact = am.canScheduleExactAlarms()
-        val at =
-            if (Store(ctx).paired) {
-                val chosen = chosen(ctx, now)
-                val shared = if (showsNearby(ctx, chosen)) NearbyShared.redrawAt(ctx, now) else null
-                (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
-            } else null
+        val at = nextRedrawAt(ctx, now)
         if (at == null) am.cancel(alarmIntent(ctx)) else am.setWhileIdle(stepTo(at + 1_000, now, exact), alarmIntent(ctx), wake = false)
         val backstop = backstopAt(at, exact)
         if (backstop == null) am.cancel(backstopIntent(ctx)) else am.setAndAllowWhileIdle(AlarmManager.RTC, backstop, backstopIntent(ctx))
@@ -533,15 +535,17 @@ class WidgetModeService : Service() {
         const val EXTRA_SHARED = "shared"
 
         fun intent(ctx: Context, appWidgetId: Int, mode: Mode): Intent =
-            Intent(ctx, WidgetModeService::class.java)
-                .setData("terminus-widget://$appWidgetId/${Uri.encode(mode.id)}".toUri())
-                .putExtra(EXTRA_WIDGET, appWidgetId)
-                .putExtra(EXTRA_MODE, mode.id)
-                .putExtra(EXTRA_LABEL, mode.label)
+            Intent(ctx, WidgetModeService::class.java).apply {
+                data = "terminus-widget://$appWidgetId/${Uri.encode(mode.id)}".toUri()
+                putExtra(EXTRA_WIDGET, appWidgetId)
+                putExtra(EXTRA_MODE, mode.id)
+                putExtra(EXTRA_LABEL, mode.label)
+            }
 
         fun nearbyIntent(ctx: Context, appWidgetId: Int): Intent =
-            Intent(ctx, WidgetModeService::class.java)
-                .setData("terminus-widget://$appWidgetId/nearby-shared".toUri())
-                .putExtra(EXTRA_SHARED, true)
+            Intent(ctx, WidgetModeService::class.java).apply {
+                data = "terminus-widget://$appWidgetId/nearby-shared".toUri()
+                putExtra(EXTRA_SHARED, true)
+            }
     }
 }

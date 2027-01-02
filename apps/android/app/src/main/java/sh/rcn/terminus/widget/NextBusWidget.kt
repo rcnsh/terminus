@@ -60,9 +60,13 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         WidgetModes.moveNearby(context)
         val store = Store(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent(drawing(store, appWidgetId))
+    }
+
+    internal fun drawing(store: Store, appWidgetId: Int): @Composable () -> Unit {
         val snaps = Latest<Long, Snap>()
         val modes = Latest<ModeState, ModeState>()
-        provideContent {
+        return {
             val version = currentState(VERSION) ?: 0L
             val snap = snaps.get(version) { Snap(store) }
             val state =
@@ -284,12 +288,14 @@ suspend fun forgetWidgets(ctx: Context, generation: Int) {
 
 private fun allWidgets(): List<GlanceAppWidget> = listOf(NextBusWidget(), PlacesWidget(), NearbyWidget())
 
+internal var updateWidget: suspend (GlanceAppWidget, Context, GlanceId) -> Unit = { widget, ctx, id -> widget.update(ctx, id) }
+
 suspend fun redrawWidgets(ctx: Context) {
     val mgr = GlanceAppWidgetManager(ctx)
     for (widget in allWidgets()) {
         for (id in mgr.getGlanceIds(widget.javaClass)) {
             updateAppWidgetState(ctx, id) { it[VERSION] = System.currentTimeMillis() }
-            widget.update(ctx, id)
+            updateWidget(widget, ctx, id)
         }
     }
 }

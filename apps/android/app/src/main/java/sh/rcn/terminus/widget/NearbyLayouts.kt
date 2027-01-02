@@ -178,7 +178,8 @@ internal fun NearbyLayout(
 
 @Composable
 private fun Backdrop(look: WidgetLook, w: Float, skyH: Float, moon: Offset?) {
-    SkyImage(skyBitmap(LocalContext.current, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon), skyH.dp)
+    val ctx = LocalContext.current
+    SkyImage(skyH.dp) { skyBitmap(ctx, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon) }
 }
 
 internal fun oldNotes(at: String?): List<String> = listOfNotNull(at?.let { L.s(R.string.nearby_old, it) }, L.s(R.string.nearby_old_short))

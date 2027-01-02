@@ -2,17 +2,8 @@ package sh.rcn.terminus.phone
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Composition
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
-import androidx.glance.Applier
-import androidx.glance.Emittable
-import androidx.glance.EmittableWithChildren
-import androidx.glance.LocalContext
-import androidx.glance.appwidget.RemoteViewsRoot
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.text.EmittableText
-import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +15,6 @@ import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
-import sh.rcn.terminus.widget.LocalTextRoom
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.NearbyControls
 import sh.rcn.terminus.widget.NearbyLayout
@@ -38,20 +28,8 @@ import sh.rcn.terminus.widget.nearbySpoken
 internal fun drawnWords(phone: Context, font: Float, widget: @Composable () -> Unit): List<String> =
     drawnTexts(phone, font, widget).map { it.text }
 
-private fun drawnTexts(phone: Context, font: Float, widget: @Composable () -> Unit): List<EmittableText> {
-    val root = RemoteViewsRoot(50)
-    val drawn = Composition(Applier(root), Recomposer(EmptyCoroutineContext))
-    drawn.setContent {
-        CompositionLocalProvider(LocalContext provides phone, LocalTextRoom provides estimatedRoom(font), content = widget)
-    }
-    fun read(e: Emittable): List<EmittableText> =
-        when (e) {
-            is EmittableText -> listOf(e)
-            is EmittableWithChildren -> e.children.flatMap(::read)
-            else -> emptyList()
-        }
-    return read(root).also { drawn.dispose() }
-}
+private fun drawnTexts(phone: Context, font: Float, widget: @Composable () -> Unit): List<EmittableText> =
+    drawnBy(phone, font, widget).texts
 
 class NearbyWidgetDrawnTest {
     init {
