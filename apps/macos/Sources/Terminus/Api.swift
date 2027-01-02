@@ -456,7 +456,6 @@ struct StopBoard {
     let available: Bool
     let rows: [BoardRow]
     var starts: Starts? = nil
-    var isWaiting = false
 
     private struct Reply: Decodable { let starts: Starts? }
 
@@ -464,16 +463,15 @@ struct StopBoard {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let all = o["board"] as? [[String: Any]] ?? []
         let rows: [BoardRow] = all.compactMap { r in
-            let eta = r["etaS"] as? Int
-            let runs = r["running"] as? Bool
-            guard let svc = r["svc"] as? String, eta != nil || runs == false else { return nil }
+            guard let svc = r["svc"] as? String else { return nil }
             return BoardRow(
-                svc: svc, etaS: eta, quality: r["quality"] as? String ?? "", eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                ends: r["ends"] as? Bool, runs: runs, resumesAt: r["resumesAt"] as? String, towards: r["towards"] as? [String])
+                svc: svc, etaS: r["etaS"] as? Int, quality: r["quality"] as? String ?? "",
+                eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                ends: r["ends"] as? Bool, runs: r["running"] as? Bool, resumesAt: r["resumesAt"] as? String,
+                towards: r["towards"] as? [String])
         }
         return StopBoard(
-            available: o["available"] as? Bool ?? false, rows: rows, starts: (try? JSONDecoder().decode(Reply.self, from: data))?.starts,
-            isWaiting: all.contains { $0["running"] as? Bool != false && !($0["etaS"] is Int) })
+            available: o["available"] as? Bool ?? false, rows: rows, starts: (try? JSONDecoder().decode(Reply.self, from: data))?.starts)
     }
 }
 

@@ -477,8 +477,10 @@
                 BoardRow(svc: "A1", etaS: 60, quality: "live", eta: "1 min"), BoardRow(svc: "D1", etaS: 360, quality: "live", eta: "6 min"),
                 BoardRow(svc: "D2", etaS: 840, quality: "scheduled", eta: "~14 min"),
             ]
+            let waiting = [BoardRow(svc: "D1", etaS: nil, quality: "scheduled"), BoardRow(svc: "D2", etaS: nil, quality: "unknown")]
             let cases: [(String, StopBoard?, String?)] = [
                 ("times", StopBoard(available: true, rows: rows), nil), ("picked", StopBoard(available: true, rows: rows), "D1"),
+                ("no-times", StopBoard(available: true, rows: rows.dropLast(2) + waiting), nil),
                 ("none", StopBoard(available: true, rows: []), nil),
             ]
             for (name, board, picked) in cases {

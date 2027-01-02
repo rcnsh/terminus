@@ -63,6 +63,28 @@ struct NearbyAccessibilityTests {
         #expect(rows.first?.label.contains("Tomorrow") == true)
     }
 
+    @Test func aStopsCardOffersEveryServiceWhenSomeHaveNoTimeAndTheRestHaveStopped() throws {
+        let stop = MapStop(code: "YIH", name: "YIH", lat: 1.2988, lon: 103.7745, services: ["D1", "K", "R1"])
+        let map = MapModel()
+        map.board = StopBoard(
+            available: true,
+            rows: [
+                BoardRow(svc: "D1", etaS: nil, quality: "scheduled", runs: true),
+                BoardRow(svc: "K", etaS: nil, quality: "unknown", runs: true),
+                BoardRow(svc: "R1", etaS: nil, quality: "ended", runs: false, resumesAt: "2126-08-27T23:15:00.000Z"),
+            ],
+            starts: Starts(
+                heading: "Service starts",
+                words: [.init(from: .distantPast, title: "1 service finished for today", days: [.init(label: "Tomorrow", until: nil)])]))
+        let campus = CampusMap(stops: [stop], routes: [:], core: ["YIH"])
+        let card = StopCard(stop: stop, map: map, campus: campus, app: AppModel(snapshot: true)).environment(\.startsOpen, true)
+        let buttons = tree(card, width: 320).filter { $0.role == "AXButton" }.map(\.label)
+        #expect(buttons.contains("D1: No time yet"), "\(buttons)")
+        #expect(buttons.contains("K: No live times"), "\(buttons)")
+        #expect(buttons.contains { $0.hasPrefix("Bus R1, ") }, "\(buttons)")
+        #expect(!tree(card, width: 320).contains { $0.text == "No buses due" })
+    }
+
     private func check(_ elements: [Element]) throws -> [Element] {
         let board = stops.flatMap(\.board)
         let rows = elements.filter { e in

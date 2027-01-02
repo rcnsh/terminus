@@ -759,6 +759,8 @@ struct NearbyBoard: View {
 
     nonisolated static func eta(_ r: BoardRow) -> String { r.eta ?? "–" }
 
+    nonisolated static func noTime(_ r: BoardRow) -> String { r.quality == "unknown" ? L("No live times") : L("No time yet") }
+
     nonisolated static func words(_ b: NearbyBus) -> String { b.eta ?? "–" }
 
     nonisolated static func saidMinutes(_ seconds: Int) -> String {
@@ -783,7 +785,7 @@ struct NearbyBoard: View {
             guard let b, let t = said(b, first: i == 0) else { continue }
             parts.append(i > 0 ? L("then %@", t) : t)
         }
-        if parts.count == 2 { parts.append(r.quality == "unknown" ? L("No live times") : L("No time yet")) }
+        if parts.count == 2 { parts.append(noTime(r)) }
         return parts.filter { !$0.isEmpty }.joined(separator: L(", "))
     }
 

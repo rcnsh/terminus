@@ -1033,7 +1033,7 @@ struct StopCard: View {
     private func times(_ board: StopBoard, _ now: Date) -> some View {
         let (running, stopped) = board.rows.split(at: now)
         return VStack(alignment: .leading, spacing: 0) {
-            if running.isEmpty, board.isWaiting || !board.available {
+            if running.isEmpty, !board.available {
                 Text(map.note(online: app.online)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
             }
             ForEach(Array(running.enumerated()), id: \.offset) { i, r in
@@ -1047,7 +1047,8 @@ struct StopCard: View {
                         SvcTag(svc: r.svc, hex: campus.color(r.svc))
                         if let ends { Text(ends).foregroundStyle(.secondary) }
                         Spacer()
-                        Text(NearbyBoard.eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                        Text(Self.time(r)).font(.system(size: 12, weight: r.etaS == nil ? .regular : .semibold)).monospacedDigit()
+                            .foregroundStyle(r.etaS == nil ? .secondary : .primary)
                     }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 30)
@@ -1058,12 +1059,12 @@ struct StopCard: View {
                 .help(help(r))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
-                    [spokenTimes(L("%@: %@", r.svc, NearbyBoard.eta(r))), ends].compactMap { $0 }.joined(separator: L(", "))
+                    [spokenTimes(L("%@: %@", r.svc, Self.time(r))), ends].compactMap { $0 }.joined(separator: L(", "))
                 )
                 .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
             }
             StartsList(
-                starts: board.starts, rows: stopped, now: now, alone: running.isEmpty && !board.isWaiting, inset: 14, height: 30,
+                starts: board.starts, rows: stopped, now: now, alone: running.isEmpty, inset: 14, height: 30,
                 ground: ground, pick: .init(svc: map.selected, help: help, choose: { map.choose($0.svc) })
             ) {
                 SvcTag(svc: $0.svc, hex: campus.color($0.svc))
@@ -1072,6 +1073,8 @@ struct StopCard: View {
         }
         .padding(.top, 4)
     }
+
+    static func time(_ r: BoardRow) -> String { r.etaS == nil ? NearbyBoard.noTime(r) : NearbyBoard.eta(r) }
 
     private func ground(_ r: BoardRow) -> Color {
         map.selected == r.svc ? (Color(hex: campus.color(r.svc)) ?? .gray).opacity(0.16) : .clear
