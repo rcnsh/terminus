@@ -6,7 +6,7 @@ struct NearbyList: View {
 
     var body: some View {
         if let stops = model.nearby {
-            let shown = stops.map { $0.aged(got: model.nearbyAt, now: now) }
+            let shown = model.counted(stops, now)
             let boards = shown.map { $0.board.split(at: now) }
             let cells = boards.map { $0.running.map { ($0, NearbyCells.cells($0)) } }
             VStack(alignment: .leading, spacing: 10) {

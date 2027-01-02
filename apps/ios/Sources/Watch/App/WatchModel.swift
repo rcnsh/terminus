@@ -146,6 +146,10 @@ final class WatchModel {
         }
     }
 
+    func counted(_ stops: [NearbyStop], _ now: Date) -> [NearbyStop] {
+        stops.map { $0.aged(got: nearbyAt, now: now, old: NearbyShared.refetch) }
+    }
+
     func nextLoad(now: Date = ServerClock.now) -> TimeInterval {
         let wait: TimeInterval
         switch view {

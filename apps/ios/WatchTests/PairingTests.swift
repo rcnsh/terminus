@@ -544,6 +544,20 @@ private enum PairServer {
         }
     }
 
+    @Test func aNearbyReplyIsNotOldBeforeTheNextOneIsAskedFor() async throws {
+        try await signedInWatch { model in
+            let board = #"[{"svc":"D1","etaS":300,"quality":"live"},{"svc":"D2","etaS":null,"quality":"scheduled","running":true}]"#
+            PairServer.reply(
+                nearby, #"{"origin":{"kind":"here"},"stops":[{"stop":{"code":"YIH","name":"YIH"},"available":true,"board":\#(board)}]}"#)
+            model.choose(.nearby)
+            await model.load()
+            let (stops, got) = (try #require(model.nearby), try #require(model.nearbyAt))
+            func quality(_ s: TimeInterval) -> [String] { model.counted(stops, got.addingTimeInterval(s))[0].board.map(\.quality) }
+            #expect(quality(59) == ["live", "scheduled"])
+            #expect(quality(61) == ["stale", "unknown"])
+        }
+    }
+
     @Test func aLateNearbyReplyDoesNotReplaceANewerOne() async throws {
         let from = { (origin: String, stop: String) in
             #"{"origin":\#(origin),"stops":[{"stop":{"code":"\#(stop)","name":"\#(stop)"},"board":[]}]}"#
