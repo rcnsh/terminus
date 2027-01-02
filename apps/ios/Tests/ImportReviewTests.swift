@@ -348,6 +348,32 @@ extension FakeServer.Reply {
         }
     }
 
+    func testAQuestionThatIsClosingCannotEndTheNextImport() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        model.path = [.timetable]
+        let pane = ScrollView { SettingsTimetablePane(model: model) }.environment(AppModel.shared).environment(Prefs.shared)
+        window.rootViewController = UIHostingController(rootView: pane)
+        var question: UIViewController? { window.rootViewController?.presentedViewController }
+        await importer.start(link)
+        await FakeServer.until("asked") { question?.isBeingPresented == false }
+        importer.cancel()
+        FakeServer.hold(preview)
+        let next = Task { await importer.start(link) }
+        await FakeServer.until("the question is gone") { question == nil }
+        await FakeServer.whileHeld()
+        XCTAssertEqual(importer.link, link)
+        FakeServer.release(preview)
+        await next.value
+        await FakeServer.until("asked again") { question?.isBeingPresented == false }
+        XCTAssertNotNil(importer.review)
+        importer.cancel()
+        await FakeServer.until("closed") { question == nil }
+        await FakeServer.whileHeld()
+    }
+
     func testLeavingSetupWhileAnImportIsBeingSavedWaitsForItsAnswer() async {
         FakeServer.reply(preview, .previewThatAdds())
         for way in [OnboardingModel.Leave.skip, .last] {
