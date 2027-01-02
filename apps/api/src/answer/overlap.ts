@@ -4,7 +4,7 @@ import type { TimetableClass } from '../timetable/nusmods.ts';
 import { type Profile, classKey, classesOn, listOnlyOn, unplacedOn } from '../timetable/profile.ts';
 import { sgtDate, sgtMidnight } from '../timetable/calendar.ts';
 import { clockMin } from '../clock.ts';
-import { mins } from './format.ts';
+import { isoSeconds, mins } from './format.ts';
 import { m } from '../i18n.ts';
 
 interface Session {
@@ -38,7 +38,9 @@ export function overlapOf(
   busy: Busy,
   nowMs: number,
 ): Overlap | null {
-  if (!goal || !leave || !journey?.leave || phase === 'missed' || plan?.missed) return null;
+  if (!goal || !leave || !journey || phase === 'missed' || plan?.missed) return null;
+  const isTimeToLeave = leave.at <= isoSeconds(nowMs);
+  if (isTimeToLeave) return null;
   const shownAt = phase === 'waiting' && leave.board ? leave.board : leave.at;
   const leaveMin = Math.floor((Date.parse(shownAt) - sgtMidnight(sgtDate(nowMs))) / 60_000);
   const [last] = sessionsBesides(goal, profile, busy, nowMs)

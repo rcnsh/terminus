@@ -23,6 +23,11 @@ const LUNCH = cls(720, 780, 'UTOWN', 'Lunch and project meeting');
 const IMPORTED = { ...LAB, venue: 'COM3-0120', weeks: WEEKS };
 const ONLINE = { kind: 'online', module: 'CS2040', day: 4, arriveByMin: 600, endMin: 720, weeks: [3, 4, 5] };
 const UNPLACED = { module: 'GEA1000', venue: 'E-Hybrid_B', day: 4, arriveByMin: 600, endMin: 720, weeks: [3, 4, 5] };
+const room = (venue) => ({ to: venueToStop(venue).stop, venue, label: `CS1010S @ ${venue}` });
+const ON_FOOT = [
+  { ...LAB, ...room('SDE2-MEZZ') },
+  { ...LUNCH, ...room('SDE1-CL3') },
+];
 const LAB_KEY = '4:600:COM3';
 const LUNCH_KEY = '4:720:UTOWN';
 
@@ -70,6 +75,8 @@ const minuteOf = (clock) => {
   const [h, min] = clock.replace(/^~/, '').split(':').map(Number);
   return h * 60 + min;
 };
+const oddMs = (n) => (n * 387) % 1000;
+const isAhead = (leave, now) => Date.parse(leave?.at) - now > 500;
 const text = (n) => `You'd need to leave ${n} min before the end.`;
 const note = (name, endMin, { card }) => ({
   title: `${name} ends at ${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`,
@@ -128,16 +135,7 @@ test('a bus that runs later moves the minutes by itself', async () => {
 });
 
 test('going on foot counts the same way', async () => {
-  const room = (venue) => ({ to: venueToStop(venue).stop, venue, label: `CS1010S @ ${venue}` });
-  const s = await rider(
-    {
-      manual: [
-        { ...LAB, ...room('SDE2-MEZZ') },
-        { ...LUNCH, ...room('SDE1-CL3') },
-      ],
-    },
-    at('11:00'),
-  );
+  const s = await rider({ manual: ON_FOOT }, at('11:00'));
   const a = await s.next();
   assert.deepEqual([a.card.journey.bus, a.leave.svc], [null, null]);
   assert.deepEqual(a.card.overlap, note('CS1010S', 720, a));
@@ -194,7 +192,7 @@ for (const [when, listOnly, start, holds] of [
       const s = await rider({ manual: [trip], ...profile }, at('08:00'));
       const list = [];
       for (const minute of minutes) {
-        s.to(at('00:00') + minute * 60_000);
+        s.to(at('00:00') + minute * 60_000 + oddMs(minute));
         s.buses(4 - (minute % 4), 8 - (minute % 4));
         list.push(await s.next());
       }
@@ -205,7 +203,8 @@ for (const [when, listOnly, start, holds] of [
     for (const [i, a] of withOnline.entries()) {
       const { overlap, ...card } = a.card;
       assert.deepEqual({ ...a, card }, without[i], `${minutes[i]}`);
-      const leave = Date.parse(a.leave?.at) > at('00:00') + minutes[i] * 60_000 ? minuteOf(a.card.journey.leave) : null;
+      const now = at('00:00') + minutes[i] * 60_000 + oddMs(minutes[i]);
+      const leave = isAhead(a.leave, now) ? minuteOf(a.card.journey.leave) : null;
       const isIn = leave !== null && listOnly.some((u) => u.arriveByMin <= leave && leave < u.endMin);
       assert.deepEqual(overlap, isIn ? note('CS2040', holds, a) : undefined, `${minutes[i]}`);
       if (overlap) noted++;
@@ -295,14 +294,14 @@ for (const [where, here, isWaiting] of [
     const phases = new Set();
     let gone = 0;
     for (let minute = 675; minute < 720 && gone < 2; minute++) {
-      const now = at('00:00') + minute * 60_000;
+      const now = at('00:00') + minute * 60_000 + oddMs(minute);
       const due = [23, 33, 43, 53, 63].map((past) => 660 + past - minute).filter((left) => left > 0);
       s.to(now);
       s.buses(due[0], due[1]);
       const a = await s.next(here);
       const { phase, leaveBy, overlap } = a.card;
       phases.add(phase);
-      if (Date.parse(a.leave.at) <= now) {
+      if (!isAhead(a.leave, now)) {
         gone++;
         assert.equal(overlap, undefined, `${minute} ${phase}`);
         continue;
@@ -347,11 +346,57 @@ test('with the bus standing still, the note is there a second before the time to
   const answer = engine((nowMs) => [{ svc: 'D2', etaS: (board - nowMs) / 1000, crowd: null, plate: 'P1', berth: null }]);
   const profile = { home: { stops: ['PGP'] }, manual: [LAB, LUNCH] };
   const leave = Date.parse((await answer(profile, null, at('11:35'))).body.leave.at);
-  const before = (await answer(profile, null, leave - 1000)).body;
-  assert.deepEqual([Date.parse(before.leave.at), before.card.phase], [leave, 'due']);
-  assert.deepEqual(before.card.overlap, note('CS1010S', 720, before));
+  for (const early of [1000, 501]) {
+    const before = (await answer(profile, null, leave - early)).body;
+    assert.deepEqual([Date.parse(before.leave.at), before.card.phase], [leave, 'due']);
+    assert.deepEqual(before.card.overlap, note('CS1010S', 720, before));
+  }
   const on = (await answer(profile, null, leave)).body;
   assert.deepEqual([on.card.phase, on.card.overlap], ['heading', undefined]);
+});
+
+test('a walk that is in time keeps the note until its last second', async () => {
+  const s = await rider({ manual: ON_FOOT }, at('11:00'));
+  const leave = Date.parse((await s.next()).leave.at);
+  for (const early of [60_000, 1000, 501]) {
+    s.to(leave - early);
+    const a = await s.next();
+    assert.deepEqual(a.card.overlap, note('CS1010S', 720, a), `${early} ms before`);
+  }
+  s.to(leave);
+  assert.equal('overlap' in (await s.next()).card, false);
+});
+
+const LATE_BY_BUS = { manual: [LAB, LUNCH] };
+for (const [how, profile, time, query, svc] of [
+  ['a walk', { manual: ON_FOOT }, '11:57', '', null],
+  ['a walk that can still be in time', { manual: ON_FOOT }, '11:53', '', null],
+  ['a bus', LATE_BY_BUS, '11:52', '', 'D2'],
+  ['a search with an arrival time', LATE_BY_BUS, '11:50', `?to=UTOWN&from=COM3&arriveBy=${at('11:55')}`, 'D2'],
+])
+  test(`when it is already time to leave there is no note at any millisecond: ${how}`, async () => {
+    for (const ms of [0, 499, 500, 999]) {
+      const s = await rider(profile, at(time) + ms);
+      const a = await s.next(query);
+      assert.equal(a.leave.svc, svc);
+      assert.ok(Math.abs(Date.parse(a.leave.at) - at(time) - ms) <= 500, a.leave.at);
+      assert.equal(a.card.overlap, undefined, `+${ms} ms`);
+    }
+    const s = await rider(profile, at(time));
+    for (let ms = 0; ms <= 60_000; ms += 1137) {
+      s.to(at(time) + ms);
+      assert.equal((await s.next(query)).card.overlap, undefined, `+${ms} ms`);
+    }
+  });
+
+test('a later bus picked on a late trip still has a time to leave, and the note with it', async () => {
+  const s = await rider(LATE_BY_BUS, at('11:52') + 500, busesIn(3, 7));
+  const { card } = await s.next();
+  assert.equal('overlap' in card, false);
+  const row = card.compare.rows.find((r) => r.to && r.journey.leave && minuteOf(r.journey.leave) > 712 && minuteOf(r.journey.leave) < 720);
+  const picked = await s.step(LUNCH_KEY, row.to);
+  assert.equal(picked.card.late, true);
+  assert.deepEqual(picked.card.overlap, note('CS1010S', 720, picked));
 });
 
 const GOAL = cls(720, 780, 'UTOWN', 'Lunch');
@@ -471,9 +516,10 @@ test('on random days the note is there exactly when the time on the card falls i
     }
     const day = { trips: records };
     for (let minute = 420; minute < 1260; minute += 35) {
-      const { body, trip } = await answer(profile, day, at('00:00') + minute * 60_000 + 17_000);
+      const now = at('00:00') + minute * 60_000 + 17_000 + Math.floor(next() * 1000);
+      const { body, trip } = await answer(profile, day, now);
       const { journey, overlap } = body.card;
-      const leave = journey?.leave ? minuteOf(journey.leave) : null;
+      const leave = isAhead(body.leave, now) ? minuteOf(journey.leave) : null;
       const held = sessions
         .filter((c) => leave !== null && c.isOn && c.endMin && !(c.key && records[c.key]) && c.key !== trip.key && c.to !== body.dest.to)
         .filter((c) => c.arriveByMin <= leave && leave < c.endMin)
