@@ -748,7 +748,7 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
       if (lat !== null && !isAtClass(profile, c, { lat, lon }, nowMs)) {
         state.done.delete(key);
         reopened.push(key);
-      } else if (!state.away) held.add(key);
+      } else held.add(key);
       continue;
     }
     if (hasStarted || !reached.provisional || sgt(reached.at).minutes >= last) {

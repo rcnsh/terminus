@@ -208,6 +208,35 @@ for (const [name, profile, key, text] of [
     isNotHere(await r.see('13:08', null, { who: r.mac }), key);
   });
 
+test('not on campus is taken at its word when the class reached late is the only one left', async (t) => {
+  for (const [time, later] of [
+    ['12:06', '12:07'],
+    ['12:30', '12:31'],
+  ]) {
+    const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A')] });
+    await r.see('11:45', COM3);
+    await r.see('12:05', UTOWN);
+    r.clock(at(time));
+    const { json } = await r.call('POST', `/api/me/signal${fix(UTOWN)}`, r.phone, { kind: 'away' });
+    assert.equal(json.label, 'Not on campus today');
+    assert.ok(json.card.actions.some((x) => x.id === 'back'));
+    for (const who of [r.phone, r.mac]) {
+      const seen = await r.see(later, who === r.phone ? UTOWN : null, { who });
+      assert.deepEqual([seen.next.label, seen.day.items], ['Not on campus today', []], time);
+    }
+  }
+});
+
+test('a class added after not on campus was pressed is still held for a late rider', async (t) => {
+  const r = await rider(t, { manual: [cls(600, 'COM3', 'A')] });
+  r.clock(at('09:00'));
+  await r.call('POST', '/api/me/signal', r.phone, { kind: 'away' });
+  const { limits: _limits, ...doc } = (await r.call('GET', '/api/me/profile', r.phone)).json;
+  await r.call('PUT', '/api/me/profile', r.phone, { ...doc, manual: [...doc.manual, cls(720, 'UTOWN', 'B')] });
+  await r.see('11:45', COM3);
+  for (const time of ['12:04', '12:05', '12:06']) isHere(await r.see(time, UTOWN), KEY);
+});
+
 test('not on campus is taken at its word by a rider who came late', async (t) => {
   const r = await rider(t, { manual: [cls(720, 'UTOWN', 'A'), LAB] });
   await r.see('12:04', UTOWN);

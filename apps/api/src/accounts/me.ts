@@ -63,7 +63,7 @@ import {
   type ReadableImport,
   withReadableWeeks,
 } from '../timetable/profile.ts';
-import { askOf, classesReached, hour12, planned, resolveTo, searchAsk } from '../answer/next.ts';
+import { askOf, classesReached, hour12, isLateArrival, planned, resolveTo, searchAsk } from '../answer/next.ts';
 import { answerRequest, loadRider, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
@@ -590,7 +590,9 @@ const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
           ? classesOn(profile, nowMs)
               .filter((c) => {
                 const key = classKey(c);
-                return !skipped.has(key) && (!done.has(key) || (day?.trips[key]?.provisional && c.arriveByMin > sgt(nowMs).minutes));
+                if (skipped.has(key)) return false;
+                const reached = done.has(key) ? day?.trips[key] : undefined;
+                return !reached || isLateArrival(c, reached) || (reached.provisional && c.arriveByMin > sgt(nowMs).minutes);
               })
               .map((c) => ({ key: classKey(c), rec: { kind: 'skipped' as const, at: nowMs, label: c.label, away: true } }))
           : Object.entries(day?.trips ?? {})
