@@ -22,6 +22,11 @@ struct ProfileWire: Sendable {
         let held: Held?
     }
 
+    static func mayWorkLater(_ failure: any Error) -> Bool {
+        guard let e = failure as? ApiError else { return true }
+        return e.status == 429 || e.status >= 500
+    }
+
     static func mayHaveSaved(_ failure: any Error) -> Bool {
         if let e = failure as? ApiError { return e.status >= 500 }
         guard let e = failure as? URLError else { return false }
@@ -101,6 +106,11 @@ final class ProfileSaver {
 
     enum Editor { case user, app }
     enum Change { case whole, partOfRun }
+    enum Keeps: Int, Comparable {
+        case nothing, whatMayWorkLater, everything
+
+        static func < (a: Keeps, b: Keeps) -> Bool { a.rawValue < b.rawValue }
+    }
     enum Event {
         case slow
         case saved(ProfileDoc, was: ProfileDoc?)
@@ -110,7 +120,7 @@ final class ProfileSaver {
         case rejected(String)
     }
 
-    @ObservationIgnored var keepsFailedEdits: () -> Bool = { false }
+    @ObservationIgnored var keeps: () -> Keeps = { .nothing }
     @ObservationIgnored var held: () -> Bool = { false }
     @ObservationIgnored var tell: (Event) -> Void = { _ in }
 
@@ -130,6 +140,7 @@ final class ProfileSaver {
     @ObservationIgnored private var changesFor: String?
     @ObservationIgnored private var sendingByUser = false
     @ObservationIgnored private var lost: Lost?
+    @ObservationIgnored private var sendsAgain = Keeps.nothing
 
     init(
         wire: ProfileWire = .api, wait: Duration = .milliseconds(400), slowAfter: Duration = .seconds(1), timing: SaveTiming = .app,
@@ -193,6 +204,7 @@ final class ProfileSaver {
         guard let shown = doc, awaitsAccount || token() != nil else { return }
         let next = shown.after([change])
         guard next.refused.isEmpty else { return tell(.turnedAway(next.refused)) }
+        guard !(next.json as NSDictionary).isEqual(to: shown.json) else { return sendNow() }
         if !saving {
             confirmed = doc
             changesFor = awaitsAccount ? nil : token()
@@ -209,6 +221,7 @@ final class ProfileSaver {
         }
         revision += 1
         pending.append(change)
+        askAgain()
         doc = next
         timing.shown()
         saveTask?.cancel()
@@ -220,6 +233,11 @@ final class ProfileSaver {
             saveTask = nil
             send()
         }
+    }
+
+    func residence(_ r: Campus.Residence) -> ProfileDoc.Change {
+        let isSaved = [doc, saving ? confirmed : doc].allSatisfy { $0?.livesIn(r) == true }
+        return { if isSaved { $0.homeWalkMin = r.walkMin } else { $0.setResidence(r) } }
     }
 
     func removePlace(_ key: String, by editor: Editor = .user) -> RemovedPlace? {
@@ -237,14 +255,22 @@ final class ProfileSaver {
     }
 
     func sendNow() {
-        guard saveTask != nil else { return }
+        askAgain()
         saveTask?.cancel()
         saveTask = nil
         send()
     }
 
+    private func askAgain() {
+        if sending != nil { sendsAgain = max(sendsAgain, keeps()) }
+    }
+
     func flush() async {
-        sendNow()
+        if saveTask != nil {
+            saveTask?.cancel()
+            saveTask = nil
+            send()
+        }
         let mine = epoch
         while let s = sending, mine == epoch { await s.value }
     }
@@ -288,6 +314,7 @@ final class ProfileSaver {
         pending = []
         sendingByUser = pendingByUser
         pendingByUser = false
+        sendsAgain = .nothing
         let from = ProfileWire.Held(doc: base, tag: version)
         let mine = epoch
         let wire = wire
@@ -325,6 +352,7 @@ final class ProfileSaver {
 
     private func failed(_ failure: ProfileWire.NotLanded, _ changes: [ProfileDoc.Change], _ token: String) {
         sending = nil
+        let byUser = sendingByUser
         sendingByUser = false
         revision += 1
         if let held = failure.held { (confirmed, version) = (held.doc, held.tag) }
@@ -335,9 +363,18 @@ final class ProfileSaver {
             doneSaving()
             return tell(.rejected(token))
         }
-        if !pendingByUser { doneSaving() }
-        if keepsFailedEdits() {
+        let mayWork = ProfileWire.mayWorkLater(failure.why)
+        let kept = max(sendsAgain, keeps())
+        let keepsThese = kept == .everything || (kept == .whatMayWorkLater && mayWork)
+        if keepsThese, sendsAgain != .nothing, mayWork || !pending.isEmpty {
             pending.insert(contentsOf: changes, at: 0)
+            pendingByUser = pendingByUser || byUser
+            return resume()
+        }
+        if !pendingByUser { doneSaving() }
+        if keepsThese {
+            pending.insert(contentsOf: changes, at: 0)
+            pendingByUser = pendingByUser || byUser
             return tell(.failed(failure.why))
         }
         if let held = confirmed {

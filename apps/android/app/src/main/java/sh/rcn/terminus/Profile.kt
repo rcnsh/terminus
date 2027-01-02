@@ -69,6 +69,8 @@ class ProfileDoc(json: JSONObject) {
         homeWalkMin = r.walkMin
     }
 
+    fun livesIn(r: Residence) = sameJson(copy().apply { setResidence(r) }.json.opt("home"), json.opt("home"))
+
     private fun setHome(stops: List<String>, residence: String?) {
         val unique = stops.distinct().take(3)
         val home = JSONObject().put("stops", JSONArray(unique)).put("residence", residence ?: JSONObject.NULL)
@@ -444,6 +446,11 @@ internal fun isSaved(sent: JSONObject, kept: JSONObject, today: String): Boolean
 class Tagged(val json: JSONObject, val version: String?)
 
 typealias ProfileChange = (ProfileDoc) -> Unit
+
+internal fun ProfileDoc.isLeftAsItIs(change: ProfileChange): Boolean {
+    val next = copy().also(change)
+    return !next.missed && !next.placesFull && sameJson(next.json, json)
+}
 
 class SavedProfile(val doc: ProfileDoc, val version: String?, val missed: Boolean, val placesFull: Boolean = false)
 

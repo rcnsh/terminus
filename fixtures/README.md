@@ -15,6 +15,8 @@ the iPhone's tests read them, so a change in one shows up in all.
   (`apns.test.js` writes it with `UPDATE_GOLDEN=1`).
 - `search.json`: the destination search's ranking rules and cases, which
   the website's `search.js` and the apps' searches are all held to.
+- `home-stops.json`: the home stop search: each stop's full and short name,
+  which two stand together and what each search finds, on every client.
 - `visible-area.json`: where the map moves to keep a stop or a bus's whole
   line in the part the sheet and controls leave clear, which the website,
   Android and the Apple apps must all work out alike.

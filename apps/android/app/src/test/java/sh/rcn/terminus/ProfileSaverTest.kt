@@ -15,6 +15,8 @@ import org.junit.Test
 class ProfileSaverTest {
     private class Settings(scope: CoroutineScope, slowMs: Long) : ProfileServer {
         var token = "mine"
+        var inSetup = false
+        var failure: Exception = IOException("offline")
         val puts = mutableListOf<JSONObject>()
         val versions = mutableListOf<String?>()
         var gate = CompletableDeferred(Unit)
@@ -45,7 +47,10 @@ class ProfileSaverTest {
 
                 override suspend fun refused(e: Exception, by: ProfileServer) = notes.refused("no")
             }
-        val saver = ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"", token) }
+        val saver =
+            ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40, keepsFailed = { inSetup }).also {
+                it.adopt(shown, "\"1\"", token)
+            }
 
         fun takes(askedAt: Int) = saver.takes(token, askedAt)
 
@@ -66,7 +71,7 @@ class ProfileSaverTest {
             versions += version
             val fail = fails.removeFirstOrNull() == true
             gate.await()
-            if (fail) throw IOException("offline")
+            if (fail) throw failure
             kept = json.toString()
             return Tagged(json, "\"${puts.size + 1}\"")
         }
@@ -209,6 +214,128 @@ class ProfileSaverTest {
         assertTrue(shown.preferBus)
         assertEquals("fast", shown.walkPace)
         assertEquals("the failure stays on screen", listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+    }
+
+    @Test
+    fun aHomeChosenInSetupStaysThroughAFailedSaveAndIsSentAgain() = on {
+        inSetup = true
+        fails += true
+        tap { it.setHomeStops(listOf("KR-MRT")) }
+        rest()
+        assertEquals(listOf("KR-MRT"), shown.homeStops)
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        saver.flush()
+        rest()
+        assertEquals(listOf("KR-MRT"), ProfileDoc(puts[1]).homeStops)
+        assertFalse(saver.saving)
+    }
+
+    private suspend fun Settings.chosenInSetup(vararg failing: Boolean) {
+        inSetup = true
+        gate = CompletableDeferred()
+        fails += failing.toList()
+        tap(tell = false) { it.setHomeStops(listOf("KR-MRT")) }
+        rest()
+        assertEquals(1, puts.size)
+    }
+
+    private suspend fun Settings.replies() {
+        gate.complete(Unit)
+        rest()
+    }
+
+    private val Settings.homesSent
+        get() = puts.map { ProfileDoc(it).homeStops }
+
+    @Test
+    fun continuePressedBeforeTheSaveFailsSendsItOnceMoreAndSaysNothing() = on {
+        chosenInSetup(true)
+        saver.press()
+        replies()
+        assertEquals(List(2) { listOf("KR-MRT") }, homesSent)
+        assertEquals(listOf("KR-MRT") to false, shown.homeStops to saver.saving)
+        assertEquals(emptyList<SaveNote>(), said)
+    }
+
+    @Test
+    fun theSecondFailureIsSaidAndWaitsForTheNextPress() = on {
+        chosenInSetup(true, true, true)
+        saver.press()
+        saver.press()
+        replies()
+        assertEquals("once more, however often it was pressed", 2, puts.size)
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        assertEquals(listOf("KR-MRT") to true, shown.homeStops to saver.saving)
+        saver.press()
+        rest()
+        assertEquals("a press that starts the save is not one made during it", 3, puts.size)
+        saver.press()
+        rest()
+        assertEquals(4 to false, puts.size to saver.saving)
+    }
+
+    @Test
+    fun aNewerStopIsSentWhenTheFirstFails() = on {
+        chosenInSetup(true)
+        tap(tell = false) { it.setHomeStops(listOf("PGP")) }
+        replies()
+        assertEquals(listOf(listOf("KR-MRT"), listOf("PGP")), homesSent)
+        assertEquals(listOf("PGP") to false, shown.homeStops to saver.saving)
+        assertEquals(emptyList<SaveNote>(), said)
+    }
+
+    @Test
+    fun setupFinishedBeforeTheFailureArrivesStillSendsTheHomeOnceMore() = on {
+        chosenInSetup(true)
+        tap(tell = false) { it.markSeen("onboarding") }
+        inSetup = false
+        replies()
+        assertEquals(List(2) { listOf("KR-MRT") }, homesSent)
+        assertTrue("onboarding" in ProfileDoc(puts[1]).seen)
+        assertEquals(emptyList<SaveNote>(), said)
+    }
+
+    @Test
+    fun aHomeThatFailsTwiceAfterSetupIsSaidAndTakenBack() = on {
+        chosenInSetup(true, true)
+        saver.press()
+        inSetup = false
+        replies()
+        assertEquals(2, puts.size)
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        assertEquals(emptyList<String>() to false, shown.homeStops to saver.saving)
+    }
+
+    @Test
+    fun aHomeTheServerRefusesIsNotSentAgainByAPress() = on {
+        failure = ApiError(400, "no")
+        chosenInSetup(true)
+        saver.press()
+        replies()
+        assertEquals(1, puts.size)
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        assertEquals(emptyList<String>() to false, shown.homeStops to saver.saving)
+    }
+
+    @Test
+    fun nothingIsSentAgainForAnotherAccount() = on {
+        chosenInSetup(true)
+        saver.press()
+        token = "another"
+        replies()
+        assertEquals(1, puts.size)
+        assertEquals(emptyList<SaveNote>() to false, said to saver.saving)
+    }
+
+    @Test
+    fun aChangeTheServerWillNeverTakeIsNotKeptInSetup() = on {
+        inSetup = true
+        failure = ApiError(400, "no")
+        fails += true
+        tap { it.setHomeStops(listOf("KR-MRT")) }
+        rest()
+        assertEquals(emptyList<String>(), shown.homeStops)
+        assertFalse(saver.saving)
     }
 
     @Test

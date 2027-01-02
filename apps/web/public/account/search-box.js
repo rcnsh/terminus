@@ -1,5 +1,5 @@
 import { html, useEffect, useId, useLayoutEffect, useRef, useState } from '../assets/ui.js';
-import { t } from './dom.js';
+import { isComposing, t } from './dom.js';
 import { walkSpeed } from './profile.js';
 import { grouped, metaOf, pickedText, results } from './search.js';
 
@@ -71,6 +71,7 @@ export function SearchBox({
   };
 
   const keys = (e) => {
+    if (isComposing(e)) return;
     if (!shown && e.key === 'ArrowDown') {
       setOpen(true);
       return;

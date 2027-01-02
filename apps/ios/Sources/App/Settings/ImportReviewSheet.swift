@@ -2,7 +2,11 @@ import SwiftUI
 
 extension View {
     func importReview(_ importer: Importer) -> some View {
-        sheet(item: Binding(get: { importer.review }, set: { if $0 == nil { importer.cancel() } })) { review in
+        let question = importer.review?.id
+        let asked = Binding(
+            get: { importer.review },
+            set: { if $0 == nil, let question, question == importer.review?.id { importer.cancel() } })
+        return sheet(item: asked) { review in
             ImportReviewSheet(review: review, importer: importer).centredSheet()
         }
     }

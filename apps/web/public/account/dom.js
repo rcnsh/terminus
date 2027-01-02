@@ -492,6 +492,8 @@ export function noteKeptDate(res) {
   if (s !== null && !skewSamples.length) skewMs = skewOf([s]);
 }
 
+export const isComposing = (e) => e.isComposing || e.keyCode === 229;
+
 export const serverNow = () => Date.now() + skewMs;
 
 export const sgtDate = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);

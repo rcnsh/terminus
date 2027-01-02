@@ -1,0 +1,622 @@
+{
+  "about": "The home stop search, as every client shows it from setup/campus-en.json. Each group is one stop, or the two sides of a road. Ranked as search.json says, with no limit.",
+  "names": {
+    "AS5": [
+      "AS 5"
+    ],
+    "NUSS-OPP": [
+      "Opposite NUSS",
+      "Opp NUSS"
+    ],
+    "BIZ2": [
+      "BIZ 2"
+    ],
+    "HSSML-OPP": [
+      "Opposite HSSML",
+      "Opp HSSML"
+    ],
+    "BG-MRT": [
+      "Botanic Gardens MRT (PUDO)",
+      "BG MRT"
+    ],
+    "CLB": [
+      "Central Library",
+      "CLB"
+    ],
+    "IT": [
+      "Information Technology",
+      "IT"
+    ],
+    "CG": [
+      "College Green",
+      "College Gr"
+    ],
+    "COM3": [
+      "COM 3"
+    ],
+    "KRB": [
+      "Kent Ridge Bus Terminal",
+      "KR Bus Ter"
+    ],
+    "KR-MRT": [
+      "Kent Ridge MRT",
+      "KR MRT"
+    ],
+    "KR-MRT-OPP": [
+      "Opposite Kent Ridge MRT",
+      "Opp KR MRT"
+    ],
+    "KV": [
+      "Kent Vale"
+    ],
+    "LT13": [
+      "LT 13"
+    ],
+    "LT13-OPP": [
+      "Ventus"
+    ],
+    "LT27": [
+      "LT 27"
+    ],
+    "S17": [
+      "S 17"
+    ],
+    "MUSEUM": [
+      "Museum"
+    ],
+    "OTH": [
+      "Oei Tiong Ham Building",
+      "OTH Bldg"
+    ],
+    "PGP": [
+      "Prince George's Park",
+      "PGP"
+    ],
+    "PGPR": [
+      "Prince George's Park Foyer",
+      "PGP Foyer"
+    ],
+    "RAFFLES": [
+      "Raffles Hall"
+    ],
+    "SDE3-OPP": [
+      "Opposite SDE 3",
+      "Opp SDE 3"
+    ],
+    "TCOMS": [
+      "TCOMS"
+    ],
+    "TCOMS-OPP": [
+      "Opposite TCOMS",
+      "Opp TCOMS"
+    ],
+    "JP-SCH-16151": [
+      "The Japanese Primary School",
+      "Jpn Pr Sch"
+    ],
+    "UHALL": [
+      "University Hall",
+      "UHall"
+    ],
+    "UHALL-OPP": [
+      "Opposite University Hall",
+      "Opp UHall"
+    ],
+    "UHC": [
+      "University Health Centre",
+      "UHC"
+    ],
+    "UHC-OPP": [
+      "Opposite University Health Centre",
+      "Opp UHC"
+    ],
+    "UTOWN": [
+      "University Town",
+      "UTown"
+    ],
+    "YIH": [
+      "Yusof Ishak House",
+      "YIH"
+    ],
+    "YIH-OPP": [
+      "Opposite Yusof Ishak House",
+      "Opp YIH"
+    ]
+  },
+  "queries": [
+    {
+      "q": "",
+      "expect": [
+        [
+          "AS5",
+          "NUSS-OPP"
+        ],
+        [
+          "BIZ2",
+          "HSSML-OPP"
+        ],
+        [
+          "BG-MRT"
+        ],
+        [
+          "CLB",
+          "IT"
+        ],
+        [
+          "CG"
+        ],
+        [
+          "COM3"
+        ],
+        [
+          "KRB"
+        ],
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KV"
+        ],
+        [
+          "LT13",
+          "LT13-OPP"
+        ],
+        [
+          "LT27",
+          "S17"
+        ],
+        [
+          "MUSEUM"
+        ],
+        [
+          "OTH"
+        ],
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ],
+        [
+          "RAFFLES"
+        ],
+        [
+          "SDE3-OPP"
+        ],
+        [
+          "TCOMS",
+          "TCOMS-OPP"
+        ],
+        [
+          "JP-SCH-16151"
+        ],
+        [
+          "UHALL",
+          "UHALL-OPP"
+        ],
+        [
+          "UHC",
+          "UHC-OPP"
+        ],
+        [
+          "UTOWN"
+        ],
+        [
+          "YIH",
+          "YIH-OPP"
+        ]
+      ],
+      "why": "Nothing typed: every stop, by full name, each with the stop across the road."
+    },
+    {
+      "q": "   ",
+      "expect": [
+        [
+          "AS5",
+          "NUSS-OPP"
+        ],
+        [
+          "BIZ2",
+          "HSSML-OPP"
+        ],
+        [
+          "BG-MRT"
+        ],
+        [
+          "CLB",
+          "IT"
+        ],
+        [
+          "CG"
+        ],
+        [
+          "COM3"
+        ],
+        [
+          "KRB"
+        ],
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KV"
+        ],
+        [
+          "LT13",
+          "LT13-OPP"
+        ],
+        [
+          "LT27",
+          "S17"
+        ],
+        [
+          "MUSEUM"
+        ],
+        [
+          "OTH"
+        ],
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ],
+        [
+          "RAFFLES"
+        ],
+        [
+          "SDE3-OPP"
+        ],
+        [
+          "TCOMS",
+          "TCOMS-OPP"
+        ],
+        [
+          "JP-SCH-16151"
+        ],
+        [
+          "UHALL",
+          "UHALL-OPP"
+        ],
+        [
+          "UHC",
+          "UHC-OPP"
+        ],
+        [
+          "UTOWN"
+        ],
+        [
+          "YIH",
+          "YIH-OPP"
+        ]
+      ],
+      "why": "Only spaces is nothing typed."
+    },
+    {
+      "q": "Kent Ridge",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KRB"
+        ]
+      ],
+      "why": "A full name, in part: both sides, then the terminal."
+    },
+    {
+      "q": "KR MRT",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "A short name."
+    },
+    {
+      "q": "Opp KR",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "The far side first, the near side with it."
+    },
+    {
+      "q": "opposite kr mrt",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "Opp written out."
+    },
+    {
+      "q": "opposite kent ridge mrt",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "The full name as shown."
+    },
+    {
+      "q": "opp kent ridge",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "The full name as the feed writes it."
+    },
+    {
+      "q": "kent ridge mrt",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Case never matters."
+    },
+    {
+      "q": "  kent   ridge  ",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KRB"
+        ]
+      ],
+      "why": "Extra spaces never matter."
+    },
+    {
+      "q": "KR-MRT-OPP",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "A code."
+    },
+    {
+      "q": "opp sde3",
+      "expect": [
+        [
+          "SDE3-OPP"
+        ]
+      ],
+      "why": "A short name without its space."
+    },
+    {
+      "q": "肯特岗",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KRB"
+        ]
+      ],
+      "why": "The Chinese name of the MRT station."
+    },
+    {
+      "q": "大学城",
+      "expect": [
+        [
+          "UTOWN"
+        ]
+      ],
+      "why": "The Chinese name of University Town."
+    },
+    {
+      "q": "science",
+      "expect": [
+        [
+          "S17",
+          "LT27"
+        ]
+      ],
+      "why": "An everyday alias of one side brings the other."
+    },
+    {
+      "q": "Ventus",
+      "expect": [
+        [
+          "LT13-OPP",
+          "LT13"
+        ]
+      ],
+      "why": "Two sides with unrelated names stay together."
+    },
+    {
+      "q": "LT13",
+      "expect": [
+        [
+          "LT13",
+          "LT13-OPP"
+        ]
+      ],
+      "why": "The same pair from its other side."
+    },
+    {
+      "q": "utown",
+      "expect": [
+        [
+          "UTOWN"
+        ]
+      ],
+      "why": "A stop with nothing across the road."
+    },
+    {
+      "q": "prince george",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "PGP and its Foyer are near each other, not across the road."
+    },
+    {
+      "q": "Prince George’s Park",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The curly apostrophe a phone keyboard types."
+    },
+    {
+      "q": "prince george‘s",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The opening one, as good as the closing one."
+    },
+    {
+      "q": "prince george＇s",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "The full-width one from a Chinese keyboard."
+    },
+    {
+      "q": "kr—mrt—opp",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "Two hyphens turned into a long dash."
+    },
+    {
+      "q": "KR–MRT",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "A shorter long dash."
+    },
+    {
+      "q": "opp. kent ridge",
+      "expect": [
+        [
+          "KR-MRT-OPP",
+          "KR-MRT"
+        ]
+      ],
+      "why": "A full stop a phone puts in for two spaces."
+    },
+    {
+      "q": "kent ridge mrt. ",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "The same at the end."
+    },
+    {
+      "q": "kent　ridge　mrt",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Full-width spaces."
+    },
+    {
+      "q": "ＫＲ　ＭＲＴ",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Full-width letters."
+    },
+    {
+      "q": "ＬＴ１３",
+      "expect": [
+        [
+          "LT13",
+          "LT13-OPP"
+        ]
+      ],
+      "why": "Full-width letters and numbers."
+    },
+    {
+      "q": "肯特岗。",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ],
+        [
+          "KRB"
+        ]
+      ],
+      "why": "A Chinese full stop at the end."
+    },
+    {
+      "q": "prince georges park",
+      "expect": [
+        [
+          "PGP"
+        ],
+        [
+          "PGPR"
+        ]
+      ],
+      "why": "Without its apostrophe."
+    },
+    {
+      "q": "Kent-Ridge M.R.T.",
+      "expect": [
+        [
+          "KR-MRT",
+          "KR-MRT-OPP"
+        ]
+      ],
+      "why": "Hyphens and full stops a rider adds."
+    },
+    {
+      "q": "zzz",
+      "expect": [],
+      "why": "No stop."
+    }
+  ]
+}

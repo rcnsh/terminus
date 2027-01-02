@@ -18,6 +18,7 @@ private actor Account {
     private let residences: [Campus.Residence]
     private var homes: [String] = []
     private var losesTheNextReply = false
+    private var isDown = false
 
     init(_ campus: Campus) {
         residences = campus.residences
@@ -26,6 +27,7 @@ private actor Account {
     func read() throws -> (Data, String?) { (try JSONSerialization.data(withJSONObject: profile), "\"\(version)\"") }
 
     func save(_ body: Data, _ tag: String?) throws -> (Data, String?) {
+        if isDown { throw ApiError(status: 503, message: "down") }
         guard tag == "\"\(version)\"" else { throw ApiError(status: 412, message: "changed") }
         let sent = try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]
         if let home = sent["home"] as? [String: Any] {
@@ -54,6 +56,8 @@ private actor Account {
     }
 
     func loseTheNextReply() { losesTheNextReply = true }
+
+    func goesDown(_ isDown: Bool) { self.isDown = isDown }
 
     var homesSent: [String] { homes }
 }
@@ -260,6 +264,22 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     #expect(nearest.nearestNote?.hasPrefix("Picked ") == true)
 }
 
+@MainActor @Test func aFixTooRoughToTellStopsApartSavesNoHomeAndOffersTheSearch() async throws {
+    let campus = try serversList()
+    let home: [String: Any] = ["stops": ["PGP"], "residence": NSNull()]
+    let utown = try at("UTOWN", campus)
+    for (acc, saved) in [(5_000.0, "PGP"), (201, "PGP"), (199, "UTOWN")] {
+        let setup = settings(campus, home: home)
+        let here = CLLocation(coordinate: utown.coordinate, altitude: 0, horizontalAccuracy: acc, verticalAccuracy: 1, timestamp: Date())
+        await setup.pickNearestStop(campus) { here }
+        #expect(setup.homeStops == [saved], "\(acc) m")
+        #expect(setup.nearestIsStuck == (saved == "PGP"))
+        #expect((setup.nearestNote == "Your location is too rough to tell which stop is nearest.") == (saved == "PGP"))
+        setup.setFirstHomeStop("KR-MRT")
+        #expect(!setup.nearestIsStuck)
+    }
+}
+
 @MainActor @Test(arguments: ["stop", "residence", "another account"])
 func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     let campus = try serversList()
@@ -285,16 +305,17 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     let app = AppModel(snapshot: true)
     let setup = try await settings(campus, reading: Account(campus))
     let here = try at("KR-MRT", campus)
-    let page =
-        place == "setup"
-        ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    var isShown = false
+    let shown =
+        place == "setup" ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    let page = AnyView(shown.onAppear { isShown = true }.onDisappear { isShown = false })
     let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let host = NSHostingView(rootView: page)
     window.contentView = host
     window.orderFront(nil)
     defer { window.close() }
-    try await Task.sleep(for: .milliseconds(300))
+    await until { isShown }
 
     await setup.pickNearestStop(campus) { here }
     #expect(setup.nearestNote?.hasPrefix("Picked ") == true)
@@ -303,11 +324,11 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     #expect(setup.homeStops == ["KR-MRT"])
 
     host.rootView = page
-    try await Task.sleep(for: .milliseconds(300))
+    await until { isShown }
     setup.setFirstHomeStop("")
     await setup.pickNearestStop(campus) {
         host.rootView = AnyView(EmptyView())
-        try? await Task.sleep(for: .milliseconds(300))
+        await until { !isShown }
         #expect(setup.nearestNote == "Finding the nearest stop…")
         return here
     }
@@ -323,4 +344,19 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
         return first
     }
     #expect(setup.homeStops == ["KR-MRT"])
+}
+
+@MainActor @Test func aHomeChosenInSetupStaysThroughAFailedSaveAndIsSentAgain() async throws {
+    let campus = try serversList()
+    let account = Account(campus)
+    let setup = try await settings(campus, reading: account)
+    await account.goesDown(true)
+    setup.setFirstHomeStop("KR-MRT")
+    await setup.flush()
+    #expect(setup.homeStops == ["KR-MRT"] && setup.saveState?.failure != nil)
+    await account.goesDown(false)
+    setup.sendNow()
+    await setup.flush()
+    #expect(await account.homesSent.count == 1)
+    #expect(setup.homeStops == ["KR-MRT"] && !setup.saving && setup.saveState == nil)
 }

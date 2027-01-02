@@ -79,6 +79,71 @@ extension TokenStoreTests {
         #expect(app.notSaved?.hasPrefix("Not saved.") == true)
         app.popoverOpen = false
         #expect(app.notSaved == nil)
+        await queuedRefreshesStart()
+    }
+
+    @MainActor @Test(arguments: [false, true]) func aHomeStillBeingSavedWhenSetupMovesOnIsSentOnceMore(_ finishes: Bool) async throws {
+        let app = await launched(holding: [])
+        defer { quit(app) }
+        let account = ProfileAccount(["seen": ["onboarding"]], breaking: [1], holding: true)
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
+        let setup = SetupModel(
+            profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+        setup.setFirstHomeStop("KR-MRT")
+        await until { account.waiting == 1 }
+        var finished: Task<Void, Never>?
+        if finishes {
+            finished = Task { await setup.finish(with: app) }
+            try await Task.sleep(for: .milliseconds(50))
+        } else {
+            setup.sendNow()
+        }
+        account.release()
+        await finished?.value
+        await until { !setup.saving }
+        #expect(account.puts.count == 2 && ProfileDoc(account.profile).homeStops == ["KR-MRT"])
+        #expect(setup.saveState == nil && app.notSaved == nil)
+        await queuedRefreshesStart()
+    }
+
+    @MainActor @Test func setupLeavesAnotherDevicesHomeUntilTheRiderChoosesAnother() async throws {
+        let app = await launched(holding: [])
+        defer { quit(app) }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../fixtures/setup/campus-en.json")
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(contentsOf: fixture))
+        let residence = try #require(campus.residences.first { $0.code == "PGP" })
+        for choose in [{ $0.setFirstHomeStop("KR-MRT") }, { $0.setResidence(residence) }] as [@MainActor (SetupModel) -> Void] {
+            let account = ProfileAccount(["seen": ["onboarding"]])
+            let setup = SetupModel(
+                profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+            choose(setup)
+            await until { account.puts.count == 1 && !setup.saving }
+            account.changeElsewhere("home", ["stops": ["COM3"], "residence": NSNull()])
+            setup.sendNow()
+            choose(setup)
+            await setup.flush()
+            #expect(account.puts.count == 1)
+            setup.setHomeWalk(9)
+            await setup.flush()
+            await until { !setup.saving }
+            #expect(ProfileDoc(account.profile).homeStops == ["COM3"] && ProfileDoc(account.profile).homeWalkMin == 9)
+            setup.setFirstHomeStop("UTOWN")
+            await until { !setup.saving }
+            #expect(ProfileDoc(account.profile).homeStops == ["UTOWN"])
+        }
+        let account = ProfileAccount(["seen": ["onboarding"]])
+        let setup = SetupModel(
+            profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+        setup.setResidence(residence)
+        setup.setHomeWalk(9)
+        await setup.flush()
+        await until { !setup.saving }
+        account.changeElsewhere("home", ["stops": ["COM3"], "residence": NSNull()])
+        setup.setResidence(residence)
+        await until { !setup.saving }
+        #expect(ProfileDoc(account.profile).homeStops == ["COM3"] && ProfileDoc(account.profile).homeWalkMin == residence.walkMin)
+        await queuedRefreshesStart()
     }
 
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {

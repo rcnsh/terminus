@@ -104,6 +104,27 @@ test('a phone Buses tap clears the active search and returns to the top', async 
   assert.equal(app.nearby().length, 1);
 });
 
+test('keys that belong to a Chinese keyboard leave the wide Buses search as it is', async () => {
+  const app = await openApp({ hash: '#buses', wide: true, place: fakePlace({ kept: fixAt(HERE) }) });
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  const search = $('.bt-search input');
+  search.focus();
+  search.value = 'PGP';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await drawn();
+  await app.asked.find((x) => x.path === '/api/campus' && !x.done)?.answer(CAMPUS);
+  assert.ok($('#bt-results .bt-result'));
+  const press = async (key, init) => {
+    search.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+    await drawn();
+  };
+  const hash = location.hash;
+  for (const init of [{ isComposing: true }, { keyCode: 229 }]) for (const key of ['Enter', 'Escape']) await press(key, init);
+  assert.deepEqual([search.value, location.hash], ['PGP', hash]);
+  await press('Enter');
+  assert.notEqual(location.hash, hash);
+});
+
 test('Services announces one load only until the services are visible', async () => {
   const app = await openApp({ hash: '#buses/services', held: ['/api/me/profile'] });
   const checking = () => [...document.querySelectorAll('#tab-buses [role=status]')].filter((p) => p.textContent === 'Checking…');

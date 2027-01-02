@@ -387,6 +387,25 @@ class LanguageChangeTest {
     }
 
     @Test
+    fun theLanguageAlreadyChosenTappedAgainDoesNotComeBackOverOneChosenOnAnotherDevice() {
+        val p = RealPhone()
+        p.prefs.values["lang"] = "en"
+        p.prefs.values["lang_applied"] = "en"
+        val account = account(p)
+        account.reads("en")
+        account.setLang("en")
+        Net.settle()
+        assertEquals(emptyList<String>(), saved())
+        account.edit { it.preferBus = !it.preferBus }
+        Net.settle()
+        saves(200, "zh")
+        account.reads("zh")
+        assertEquals(emptyList<String>(), saved())
+        assertEquals("zh", p.prefs.values["lang"])
+        close(p.vm)
+    }
+
+    @Test
     fun aLanguageFirstGivenToAnAccountIsKeptWhenItCouldNotBeSaved() {
         val p = RealPhone()
         p.prefs.values["lang"] = "zh"

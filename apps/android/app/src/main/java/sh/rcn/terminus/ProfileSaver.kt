@@ -13,6 +13,8 @@ internal interface ProfileServer {
     suspend fun save(json: JSONObject, version: String?): Tagged
 }
 
+private fun mayWorkLater(e: Exception) = e !is ApiError || e.status == 429 || e.status >= 500
+
 internal class ProfileSaver(
     private val timers: CoroutineScope,
     private val saves: CoroutineScope,
@@ -20,6 +22,7 @@ internal class ProfileSaver(
     private val server: (String) -> ProfileServer,
     private val events: Events,
     private val holdMs: Long = 400,
+    private val keepsFailed: () -> Boolean = { false },
 ) {
     interface Events {
         fun sent()
@@ -38,6 +41,10 @@ internal class ProfileSaver(
     private var owner: String? = null
     private val pending = mutableListOf<ProfileChange>()
     private var sent = emptyList<ProfileChange>()
+    private var sendsAgain = false
+
+    var keepsWhatFailed = false
+        private set
 
     var held = false
 
@@ -52,6 +59,7 @@ internal class ProfileSaver(
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
+        askAgain()
         events.shown(next)
         if (!inARun) return flush()
         timer?.cancel()
@@ -60,6 +68,11 @@ internal class ProfileSaver(
             timer = null
             send()
         }
+    }
+
+    fun residence(current: ProfileDoc, r: Residence): ProfileChange {
+        val isSaved = current.livesIn(r) && (!saving || confirmed?.livesIn(r) == true)
+        return { if (isSaved) it.homeWalkMin = r.walkMin else it.setResidence(r) }
     }
 
     fun owns(token: String) = owner == token
@@ -77,6 +90,15 @@ internal class ProfileSaver(
         confirmed = doc
         this.version = version
         return withPending(doc)
+    }
+
+    fun press() {
+        askAgain()
+        flush()
+    }
+
+    private fun askAgain() {
+        if (sending != null && keepsFailed()) sendsAgain = true
     }
 
     fun flush() {
@@ -100,6 +122,7 @@ internal class ProfileSaver(
         sending?.cancel()
         sending = null
         pending.clear()
+        keepsWhatFailed = false
         confirmed = null
         version = null
         owner = null
@@ -121,6 +144,7 @@ internal class ProfileSaver(
         val changes = pending.toList()
         pending.clear()
         sent = changes
+        sendsAgain = false
         val from = version
         events.sent()
         sending = saves.launch {
@@ -129,6 +153,7 @@ internal class ProfileSaver(
                 val saved = saveChanges(base, from, changes, load = to::load, save = to::save, notThere = { read = it })
                 if (token() != now) return@launch leave(now)
                 sending = null
+                keepsWhatFailed = false
                 revision++
                 version = saved.version
                 val before = confirmed
@@ -146,9 +171,13 @@ internal class ProfileSaver(
                     confirmed = ProfileDoc(it.json)
                     version = it.version
                 }
-                events.refused(e, to)
+                val again = sendsAgain && mayWorkLater(e)
+                val keeps = again || (keepsFailed() && mayWorkLater(e))
+                if (keeps) pending.addAll(0, changes)
+                if (!again) keepsWhatFailed = keeps
+                if (!again) events.refused(e, to)
                 events.shown(withPending(confirmed ?: return@launch))
-                if (timer == null) send()
+                if (timer == null && (again || !keeps)) send()
             }
         }
     }

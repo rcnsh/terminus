@@ -33,6 +33,7 @@ const RUN_MS = 400;
 let toastTimer = null;
 let lostTimer = null;
 let lostToast = null;
+let waitsToast = null;
 const lostShows = () => Boolean(lostTimer && toastText.get()?.error);
 function sayLost(text) {
   lostToast = toast(text, { error: true });
@@ -87,6 +88,7 @@ const onSaved = new WeakMap();
 let savingTimer = null;
 let savingToast = null;
 let edits = 0;
+let sendsAgain = false;
 
 const moved = (isSaved) => movedOn({ isMoved: true, isSaved });
 
@@ -192,7 +194,33 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
+const isIn = (doc, change) => spelled(withChanges(doc, [change])) === spelled(doc);
+const changesNothing = (change) => isIn(profile.get(), change);
+
+function isSaved(change) {
+  const saved = sending ? sending.from : confirmed?.doc;
+  return Boolean(saved) && isIn(saved, change) && changesNothing(change);
+}
+
+export function onlyNew(...changes) {
+  const fresh = changes.filter((change) => !isSaved(change));
+  return (x) => fresh.forEach((change) => change(x));
+}
+
+export function livesIn(r) {
+  const move = (x) => (x.home = { stops: [...r.stops], residence: r.code });
+  const isHome = isSaved(move);
+  return (x) => {
+    if (!isHome) move(x);
+    x.homeWalkMin = r.walkMin;
+  };
+}
+
 export function edit(change, { run = false, quiet = false, saved = null } = {}) {
+  if (!saved && changesNothing(change)) {
+    sendWaiting();
+    return sendKept();
+  }
   startTiming('profile_save');
   if (quiet) own.add(change);
   if (saved) onSaved.set(change, saved);
@@ -230,6 +258,7 @@ function record(change) {
   change(next);
   profile.set(next);
   pending.push(change);
+  if (sending) sendsAgain = true;
   edits++;
 }
 
@@ -258,6 +287,7 @@ function sendSave() {
   if (noAccount || sending || importing || !pending.length) return sending?.done ?? Promise.resolve(null);
   const changes = pending;
   pending = [];
+  sendsAgain = false;
   let waiting = false;
   const batch = { changes };
   const account = accountNow();
@@ -267,6 +297,7 @@ function sendSave() {
       let saved = null;
       for (let tries = 1; !saved; tries++) {
         if (!confirmed) loaded(await askFor(account));
+        batch.from ??= confirmed.doc;
         const sent = withChanges(confirmed.doc, changes);
         const wasOnline = navigator.onLine !== false;
         Object.assign(batch, { sent, wasOnline });
@@ -281,6 +312,8 @@ function sendSave() {
         }
       }
       profile.set(withChanges(saved, pending));
+      if (waitsToast && toastText.get() === waitsToast) toastText.set(null);
+      waitsToast = null;
       if (!pending.length) {
         if (savingTimer && !lostTimer && lostToast && toastText.get() === lostToast) toastText.set(null);
         saidEnough();
@@ -297,10 +330,12 @@ function sendSave() {
       dropTiming('profile_save');
       saidEnough();
       const again = mayWork(err) ? changes.filter((c) => keeping.has(c)) : [];
-      waiting = again.length > 0;
+      waiting = again.length > 0 && !sendsAgain;
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
+      const isLost = changes.some((c) => !again.includes(c) && (!awaited.has(c) || keeping.has(c)));
+      if (isLost || waiting) sayNotSaved(err);
+      if (waiting && !isLost) waitsToast = lostToast;
       throw err;
     } finally {
       if (isAccountNow(account)) sending = null;
@@ -317,10 +352,16 @@ export async function settleProfile() {
 }
 
 export function saveSoon(change) {
+  if (changesNothing(change)) return sendKept();
   awaited.add(change);
   keeping.add(change);
   record(change);
   sendSave().catch(() => {});
+}
+
+export function sendKept() {
+  if (sending) sendsAgain = true;
+  else sendSave().catch(() => {});
 }
 
 const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;
@@ -347,7 +388,7 @@ async function settleSaves() {
   clearTimeout(saveTimer);
   saveTimer = null;
   while (importing) await importing.catch(() => {});
-  sendSave().catch(() => {});
+  sendKept();
   while (sending) await sending.done.catch(() => {});
 }
 

@@ -304,6 +304,14 @@
     <string name="pairing_code">配对代码</string>
     <string name="pick_nearest">选择离我最近的车站</string>
     <string name="picked_stop">已选择 %1$s。如果你用别的车站，可以修改。</string>
+    <string name="choose_home_stop">选择家附近的车站</string>
+    <string name="search_stops">搜索车站</string>
+    <string name="search_your_stop">搜索你的车站</string>
+    <string name="home_stop_sides">放在一起的车站隔路相对，行程可能用其中任何一站。</string>
+    <string name="home_stop_none">没有这个名字的车站</string>
+    <string name="remove_home_stop">移除家附近的车站</string>
+    <string name="rough_location">你的位置不够精确，无法判断哪个车站最近。</string>
+    <string name="clear_search">清除搜索</string>
     <string name="place">地点</string>
     <string name="preview_arrive">09:52 到达 · 早到 8 分钟</string>
     <string name="preview_detail">PGP Foyer · 步行 3 分钟 · 约 9 分钟到 COM3</string>

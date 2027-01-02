@@ -15,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.Leaving
+import sh.rcn.terminus.ProfileDoc
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
@@ -25,6 +27,8 @@ import sh.rcn.terminus.ui.offersSkip
 import sh.rcn.terminus.ui.stepForShare
 
 private const val MADE = """{"token":"A","me":{"devices":1,"onboarding":"full"},"profile":{},"profileVersion":"v1"}"""
+private const val CLASSES =
+    """{"share":"s","trips":[{"day":1,"arriveByMin":600,"endMin":720,"to":"COM3","label":"CS2030","venue":"COM3"}],"unresolved":[]}"""
 
 class SetupPauseTest {
     private class Phone(account: String?) {
@@ -410,6 +414,173 @@ class SetupPauseTest {
             vm.tryAgain()
             Net.settle()
             asked("/api/auth/anon")
+        }
+
+    private fun Phone.answerReads() {
+        Net.open().filter { it.path == "/api/me/profile" && it.requestMethod == "GET" }.forEach { answer(it, 200, "{}") }
+    }
+
+    private fun Phone.homeFails(status: Int, onMade: () -> Unit = {}) {
+        answer(startSetup(onMade), 200, MADE)
+        vm.edit { it.setHomeStops(listOf("UTOWN")) }
+        Net.settle()
+        answer(asked("/api/me/profile"), status, """{"error":"broken"}""")
+        answerReads()
+        assertTrue(state.saveNote is SaveNote.NotSaved)
+    }
+
+    @Test
+    fun aHomeSentAgainAsSetupEndsIsNotSaidToBeUnsavedUnlessItFailsAgain() {
+        for (isSaved in listOf(true, false)) phone(null) {
+            homeFails(500)
+            vm.finishSetup(Leaving.LAST_BUTTON) {}
+            Net.settle()
+            assertTrue(state.setupDone)
+            assertNull("the app opens without the old failure", state.saveNote)
+            answerReads()
+            val again = asked("/api/me/profile")
+            assertEquals(listOf("UTOWN"), ProfileDoc(JSONObject(again.body.toString())).homeStops)
+            answer(again, if (isSaved) 200 else 500, if (isSaved) again.body.toString() else """{"error":"broken"}""")
+            answerReads()
+            assertEquals(isSaved, state.saveNote == null)
+            assertEquals(if (isSaved) listOf("UTOWN") else emptyList(), state.profile?.homeStops)
+        }
+    }
+
+    private fun Phone.fails(save: FakeConn) {
+        answer(save, 500, """{"error":"broken"}""")
+        answerReads()
+    }
+
+    private fun Phone.put(): FakeConn {
+        answerReads()
+        return asked("/api/me/profile").also { assertEquals("PUT", it.requestMethod) }
+    }
+
+    private fun FakeConn.doc() = ProfileDoc(JSONObject(body.toString()))
+
+    @Test
+    fun continueOrBackBeforeTheSaveFailsSendsTheHomeOnceMoreAndASecondFailureIsSaid() =
+        phone(null) {
+            answer(startSetup(), 200, MADE)
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            val first = put()
+            vm.saveNow()
+            Net.settle()
+            fails(first)
+            assertNull("it is being sent again", state.saveNote)
+            val again = put()
+            assertEquals(listOf("UTOWN"), again.doc().homeStops)
+            fails(again)
+            assertTrue(state.saveNote is SaveNote.NotSaved)
+            assertTrue("it waits for the next press", Net.open().none { it.path == "/api/me/profile" })
+            vm.saveNow()
+            Net.settle()
+            val next = put()
+            answer(next, 200, next.body.toString())
+            assertNull(state.saveNote)
+            assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+        }
+
+    @Test
+    fun aHomeThatWaitsIsSentOnceByChoosingItAgainAndNotAgainOnceSaved() =
+        phone(null) {
+            homeFails(500)
+            val choose = { vm.edit { it.setHomeStops(listOf("UTOWN")) } }
+            assertTrue("it waits", Net.open().none { it.path == "/api/me/profile" })
+            choose()
+            Net.settle()
+            val again = put()
+            assertEquals(listOf("UTOWN"), again.doc().homeStops)
+            answer(again, 200, again.body.toString())
+            choose()
+            Net.settle()
+            assertTrue(Net.open().none { it.path == "/api/me/profile" })
+        }
+
+    @Test
+    fun importOrItsConfirmationBeforeTheSaveFailsSendsTheHomeOnceMoreAndSaysNothing() {
+        for (confirms in listOf(false, true)) phone(null) {
+            answer(startSetup(), 200, MADE)
+            if (confirms) {
+                vm.import("https://example.com")
+                Net.settle()
+                answer(asked(PREVIEW), 200, replaces())
+            }
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            val first = put()
+            if (confirms) vm.confirmImport() else vm.import("https://example.com")
+            Net.settle()
+            fails(first)
+            assertNull(state.saveNote)
+            val reads = { Net.open().any { it.path == if (confirms) APPLY else PREVIEW } }
+            if (confirms) {
+                assertTrue("the import does not wait for a home that failed", reads())
+                assertTrue("the home waits for the import", Net.open().none { it.path == "/api/me/profile" })
+                answer(asked(APPLY), 200, applied(profile = CLASSES))
+                assertEquals(listOf("UTOWN"), put().doc().homeStops)
+            } else {
+                assertEquals(listOf("UTOWN"), put().doc().homeStops)
+                assertFalse(reads())
+                fails(put())
+                assertTrue(state.saveNote is SaveNote.NotSaved)
+                assertTrue(reads())
+            }
+        }
+    }
+
+    @Test
+    fun leavingSetupWithAHomeThatWaitsAndAnImportBeingSavedSavesBothInOrder() {
+        for (asks in listOf(false, true)) for (lands in listOf(true, false)) phone(null) {
+            val main = MainViewModel(app)
+            try {
+                homeFails(500, main::accountMade)
+                vm.import("https://example.com")
+                Net.settle()
+                fails(put())
+                answer(asked(PREVIEW), 200, if (asks) replaces() else adds())
+                if (asks) {
+                    assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+                    assertTrue(state.saveNote is SaveNote.NotSaved)
+                    vm.confirmImport()
+                    Net.settle()
+                }
+                fails(put())
+                val importing = asked(APPLY)
+                vm.finishSetup(Leaving.LAST_BUTTON, main::afterSetup)
+                Net.settle()
+                assertTrue(Net.open().none { it.path == "/api/me/profile" || it.path == "/api/me/next" })
+                if (lands) importing.reply.complete(Reply(200, applied(profile = CLASSES), headers = mapOf("etag" to "v2")))
+                else importing.reply.complete(Reply(502, """{"error":"NUSMods did not answer"}"""))
+                Net.settle()
+                assertEquals(lands, state.setupDone)
+                val saving = put()
+                assertEquals(listOf("UTOWN"), saving.doc().homeStops)
+                assertTrue("the card waits for the home", Net.open().none { it.path == "/api/me/next" })
+                if (lands) assertEquals(listOf("CS2030"), saving.doc().trips.map { it.label })
+                answer(saving, 200, saving.body.toString())
+                Net.open().filter { it.path == "/api/me/profile" }.forEach { answer(it, 200, it.body.toString()) }
+                assertNull(state.saveNote)
+                assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+                if (lands) asked("/api/me/next") else assertEquals("NUSMods did not answer.", state.review?.error ?: state.importError)
+            } finally {
+                close(main)
+            }
+        }
+    }
+
+    @Test
+    fun aHomeTheServerRefusedIsStillSaidToBeUnsavedAfterSetup() =
+        phone(null) {
+            homeFails(400)
+            vm.finishSetup(Leaving.LAST_BUTTON) {}
+            Net.settle()
+            answerReads()
+            val mark = asked("/api/me/profile")
+            answer(mark, 200, mark.body.toString())
+            assertTrue(state.saveNote is SaveNote.NotSaved)
         }
 
     @Test

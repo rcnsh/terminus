@@ -17,29 +17,58 @@ const MAX = 8;
 const PLACE_KINDS = ['landmark', 'building', 'room'];
 const SHORT_LIST = 3;
 
-const norm = (s) => s.toLowerCase().replace(/[\s\-_]+/g, '');
+export const plain = (s) =>
+  /^[ -\-/-_a-~]*$/.test(s)
+    ? s
+    : s
+        .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+        .replace(/[\u2018-\u201b\u02bc\u2032\u00b4`]/g, "'")
+        .replace(/[\u201c-\u201f\u2033]/g, '"')
+        .replace(/[\u2010-\u2015\u2212]+/g, '-')
+        .replace(/[\u3002\uff61]/g, '.')
+        .replace(/\s/g, ' ')
+        .replace(/([^ ])\.(?= |$)/g, '$1');
+
+const fold = (s) => plain(s).toLowerCase();
+const norm = (s) => fold(s).replace(/[\s\-_]+/g, '');
+const WORDS = /[\s()·,/&-]+/;
+const bareWords = (s) =>
+  fold(s)
+    .split(WORDS)
+    .map((w) => w.replace(/['"._]/g, ''))
+    .filter(Boolean);
 
 export function score(d, query) {
-  const q = query.trim().toLowerCase();
+  const q = fold(query).trim();
   if (!q) return -1;
-  const names = [d.code.toLowerCase(), d.label.toLowerCase(), ...(d.aliases ?? []).map((a) => a.toLowerCase())];
+  const names = [d.code, d.label, ...(d.aliases ?? [])].map(fold);
   const nq = norm(q);
   const codes = nq ? [d.code, ...(d.codes ?? [])].map(norm) : [];
   if (names.some((n) => n === q) || codes.includes(nq)) return 0;
   if (names.some((n) => n.startsWith(q)) || codes.some((c) => c.startsWith(nq))) return 1;
-  if (names.some((n) => n.split(/[\s()·,/&-]+/).some((w) => w && w.startsWith(q)))) return 2;
+  if (names.some((n) => n.split(WORDS).some((w) => w && w.startsWith(q)))) return 2;
   if (names.some((n) => n.includes(q))) return 3;
   return -1;
 }
 
-export function rank(dests, query) {
-  const q = query.trim();
-  return dests
-    .filter((d) => d.kind !== 'room' || q.length >= 2)
-    .map((d) => ({ d, s: score(d, q) }))
-    .filter((x) => x.s >= 0)
+export function scoreBare(d, query) {
+  const q = bareWords(query).join(' ');
+  if (!q) return -1;
+  const starts = [d.code, d.label, ...(d.aliases ?? []), ...(d.codes ?? [])].map((name) =>
+    bareWords(name).findIndex((_, i, words) => words.slice(i).join(' ').startsWith(q)),
+  );
+  if (starts.includes(0)) return 4;
+  return starts.some((i) => i > 0) ? 5 : -1;
+}
+
+export function rank(dests, query, max = MAX) {
+  const q = plain(query).trim();
+  const shown = dests.filter((d) => d.kind !== 'room' || q.length >= 2);
+  const scored = (by) => shown.map((d) => ({ d, s: by(d, q) })).filter((x) => x.s >= 0);
+  const found = scored(score);
+  return (found.length ? found : scored(scoreBare))
     .sort((a, b) => a.s - b.s || kindRank(a.d.kind) - kindRank(b.d.kind) || a.d.label.length - b.d.label.length)
-    .slice(0, MAX)
+    .slice(0, max)
     .map((x) => x.d);
 }
 
@@ -98,13 +127,16 @@ export function busesTabIndex(c) {
         detail: r.loop ? t('Loop from {0}', first) : t('{0} to {1}', first, longName(r.seq.at(-1))),
       };
     });
+  return [...services, ...stopIndex(c)];
+}
+
+export function stopIndex(c) {
   const aliases = new Map((c.destinations ?? []).filter((d) => d.kind === 'stop').map((d) => [d.code, d.aliases ?? []]));
-  const stops = c.stops.map((s) => ({
+  return c.stops.map((s) => ({
     kind: 'stop',
     code: s.code,
     stopCode: s.code,
     label: s.longName ?? s.name,
     aliases: [s.name.toLowerCase(), ...(aliases.get(s.code) ?? [])],
   }));
-  return [...services, ...stops];
 }

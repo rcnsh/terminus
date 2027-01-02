@@ -254,6 +254,20 @@ internal fun Chevron(modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun OpensRow(label: String, value: String, sub: String? = null, role: Role = Role.Button, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(role = role, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LabelledValue(label, value, Modifier.weight(1f), sub = sub, style = MaterialTheme.typography.bodyLarge)
+        Chevron(Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
 internal fun <T> ValueRow(
     label: String,
     options: List<Pair<T, String>>,
@@ -270,16 +284,7 @@ internal fun <T> ValueRow(
         open = false
     }
     Box {
-        Row(
-            Modifier.fillMaxWidth()
-                .clickable(role = Role.DropdownList) { open = true }
-                .heightIn(min = 52.dp)
-                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LabelledValue(label, shown, Modifier.weight(1f), sub = sub, style = MaterialTheme.typography.bodyLarge)
-            Chevron(Modifier.padding(start = 4.dp))
-        }
+        OpensRow(label, shown, sub, Role.DropdownList) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {
             if (blank != null) DropdownMenuItem(text = { Text(blank) }, onClick = { pick(null) })
             for ((i, option) in options.withIndex()) {

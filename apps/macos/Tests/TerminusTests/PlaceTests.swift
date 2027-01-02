@@ -570,6 +570,43 @@ extension TokenStoreTests {
         #expect(await locator.current(maxAge: 120) === recent)
     }
 
+    @MainActor @Test func theNearestStopAsksAgainOnceAGoodPlaceIsTooOldToTellStopsApart() async {
+        let fake = FakePlace(comes: place(accuracy: 100, age: 85))
+        let locator = Locator(standIn: fake, longestS: 0.3)
+        let app = AppModel(snapshot: true, locator: locator)
+        let old = await locator.newFix()
+        #expect(Here(old).rough && fake.asked == 1)
+        fake.comes = place(20, accuracy: 100)
+        #expect(await app.placeToPickAStop() === fake.comes)
+        #expect(fake.asked == 2)
+        #expect(await app.placeToPickAStop() === fake.comes)
+        #expect(fake.asked == 2)
+    }
+
+    @MainActor @Test func theNearestStopAsksOnceWhenNoBetterPlaceComes() async {
+        let fake = FakePlace(comes: place(accuracy: 100, age: 85))
+        let locator = Locator(standIn: fake, longestS: 0.3)
+        let app = AppModel(snapshot: true, locator: locator)
+        let old = await locator.newFix()
+        fake.comes = nil
+        #expect(await app.placeToPickAStop() === old)
+        #expect(fake.asked == 2)
+    }
+
+    @MainActor @Test func aMapOpenWhereTheMacIsOnlyRoughlyPlacedAsksOnceAndEachPressAsksOnce() async {
+        let fake = FakePlace(comes: place(accuracy: 500))
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 0.3))
+        let map = MapModel()
+        for _ in 1...5 { await map.locate(app) }
+        #expect(map.me == nil && fake.asked == 1)
+        for press in 1...2 {
+            #expect(await app.placeToPickAStop() === fake.comes)
+            #expect(fake.asked == 1 + press)
+        }
+        await map.locate(app)
+        #expect(fake.asked == 3)
+    }
+
     @MainActor @Test func choosingAChipDropsTheSecondRequest() async {
         let fake = FakePlace(comes: place(), after: .milliseconds(300))
         let app = await launched(from: Locator(standIn: fake, longestS: 2))

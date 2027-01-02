@@ -5,6 +5,7 @@
     "Results are listed as \"kind:code\" ids, in order: a code alone is not unique (the stop COM3 and the building COM3)."
   ],
   "rules": {
+    "plain": "plain(s), done first to the query and to every name and code: full-width characters (U+FF01 to U+FF5E) become the plain ones; curly, prime and accent apostrophes become '; curly double quotes become \"; a run of long dashes becomes one -; a Chinese full stop becomes a dot; every kind of space becomes one plain space each; then a dot that ends a word (before a space or the end) is dropped. Phone keyboards put these in by themselves.",
     "query": "Trim leading and trailing whitespace (JavaScript trim(): spaces, tabs, newlines, Unicode spaces), then lower-case it: that is q. An empty q has no results (the Buses tab shows its suggestions instead: see busesTab.rules).",
     "names": "Each entry's names are its code, its label and each alias, all lower-cased. Aliases are lower case from /campus but are lower-cased anyway.",
     "normalise": "norm(s): lower-case, then remove every run of whitespace, hyphens (-) and underscores (_). Only the code, the other codes of the same place (`codes`) and the query are normalised, and only for the code checks in scores 0 and 1. When norm(q) is empty (the query was only hyphens or underscores), the code checks are skipped.",
@@ -14,6 +15,11 @@
       "2 a word starts with: a name split on runs of whitespace and ( ) · , / & - has a non-empty word starting with q. Underscores, apostrophes and dots do not split.",
       "3 contains: a name contains q.",
       "Otherwise no match. The first that holds is the score; labels and aliases are never normalised, so their spaces must match as typed."
+    ],
+    "bare": [
+      "Only when no entry of the list matches: the same list is scored again without the small marks people leave out. bare(s): plain, lower-case, split into words as in score 2, drop ' \" . and _ from each word, drop empty words, join with one space.",
+      "4: bare(name) starts with bare(q), for a name or one of `codes`. 5: it does from a later word on. An empty bare(q) has no results.",
+      "So nothing that is found as typed changes its results or their order."
     ],
     "rooms": "Entries of kind \"room\" are left out unless the trimmed query is at least 2 characters long (UTF-16 code units, before lower-casing).",
     "order": [
@@ -280,6 +286,15 @@
         "walkM": 310
       },
       {
+        "code": "ZIP",
+        "label": "\"Zip\" 5",
+        "stopCode": "UTOWN",
+        "kind": "landmark",
+        "aliases": [
+          "zip's"
+        ]
+      },
+      {
         "code": "HUB",
         "label": "Bus Hub",
         "stopCode": "KR-MRT",
@@ -436,8 +451,10 @@
       },
       {
         "q": "utown auditorium",
-        "expect": [],
-        "why": "Labels are not normalised: \"utown  auditorium   1\" has two spaces, so this single-spaced query matches nothing."
+        "expect": [
+          "room:UT-AUD1"
+        ],
+        "why": "The label \"utown  auditorium   1\" has two spaces, so nothing matches as typed; bare has one space everywhere (4)."
       },
       {
         "q": "food",
@@ -707,6 +724,70 @@
           "room:E4A-0405"
         ],
         "why": "Starts two rooms' labels (1), the shorter first, then a word of the third (2)."
+      },
+      {
+        "q": "com1—0203",
+        "expect": [
+          "room:COM1-0203"
+        ],
+        "why": "A long dash is a hyphen: exact on the code (0)."
+      },
+      {
+        "q": "ｃｏｍ３",
+        "expect": [
+          "stop:COM3",
+          "building:COM3"
+        ],
+        "why": "Full-width letters and numbers are the plain ones."
+      },
+      {
+        "q": "lecture　theatre　19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Full-width spaces are spaces: exact on the label (0)."
+      },
+      {
+        "q": "food. ",
+        "expect": [
+          "landmark:FINEFOOD"
+        ],
+        "why": "A full stop that ends a word is dropped, as a phone puts one in for two spaces."
+      },
+      {
+        "q": "“zip”",
+        "expect": [
+          "landmark:ZIP"
+        ],
+        "why": "Curly double quotes are straight ones: starts the label (1)."
+      },
+      {
+        "q": "zip’s",
+        "expect": [
+          "landmark:ZIP"
+        ],
+        "why": "A curly apostrophe is a straight one: exact on the alias (0)."
+      },
+      {
+        "q": "zips",
+        "expect": [
+          "landmark:ZIP"
+        ],
+        "why": "No apostrophe: nothing matches as typed, then bare (4)."
+      },
+      {
+        "q": "lecture-theatre-19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Hyphens for spaces: nothing matches as typed, then bare (4)."
+      },
+      {
+        "q": "theatre  19",
+        "expect": [
+          "building:LT19"
+        ],
+        "why": "Two spaces: nothing matches as typed, then bare from the second word (5)."
       },
       {
         "q": "zzz",

@@ -4,6 +4,8 @@ import XCTest
 
 private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
+private let read = "GET /api/me/profile"
+private let link = "https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1"
 
 @MainActor final class SetupTests: XCTestCase {
     private let app = AppModel.shared
@@ -88,6 +90,197 @@ private let save = "PUT /api/me/profile"
         XCTAssertTrue(start() === setup)
         await FakeServer.until("sent again") { FakeServer.asked(save).count == 2 }
         XCTAssertEqual((sent(1)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+    }
+
+    func testAHomeChosenInSetupStaysThroughAFailedSaveAndIsSentAgain() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.reply(save, .init(status: 503))
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("it failed") { setup.message != nil }
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        let before = FakeServer.asked(save).count
+        setup.next()
+        await FakeServer.until("sent again") { FakeServer.asked(save).count == before + 1 }
+        XCTAssertEqual((sent(before)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+        await FakeServer.until("saved") { setup.message == nil }
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+    }
+
+    private func choosingAHome(then press: (OnboardingModel) -> Void) async -> OnboardingModel {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.hold(save)
+        FakeServer.reply(save, .init(status: 503))
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("the home is out") { FakeServer.waiting(save) == 1 }
+        press(setup)
+        FakeServer.release(save, nth: 0)
+        await FakeServer.until("sent once more") { FakeServer.waiting(save) == 1 && FakeServer.asked(save).count == 2 }
+        XCTAssertEqual((sent(1)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+        XCTAssertNil(setup.message)
+        return setup
+    }
+
+    func testContinueOrBackBeforeTheSaveFailsSendsTheHomeOnceMore() async {
+        for press in [{ $0.next() }, { $0.back() }] as [(OnboardingModel) -> Void] {
+            let setup = await choosingAHome(then: press)
+            FakeServer.release(save)
+            await FakeServer.until("the second failure is said") { setup.message != nil }
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(FakeServer.asked(save).count, 2)
+            XCTAssertEqual(setup.homeStops, ["PGP"])
+            app.clearLocal()
+        }
+    }
+
+    func testOnceAHomeIsSavedContinueBackAndPickingItAgainLeaveAnotherDevicesNewerOne() async throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: false)).data)
+        let residence = try XCTUnwrap(campus.residences.first { $0.code == "PGP" })
+        for choose in [{ $0.setFirstHomeStop("KR-MRT") }, { $0.setResidence(residence) }] as [(OnboardingModel) -> Void] {
+            let setup = start()
+            await FakeServer.quiet(for: 0.6)
+            FakeServer.forget()
+            FakeServer.hold(save)
+            choose(setup)
+            await FakeServer.until("the home is out") { FakeServer.waiting(save) == 1 }
+            let body = try XCTUnwrap(FakeServer.asked(save).first?.body)
+            FakeServer.reply(save, .init(body: body, headers: ["etag": "\"1\""]))
+            FakeServer.release(save, nth: 0)
+            await FakeServer.quiet(for: 0.6)
+            setup.next()
+            setup.back()
+            choose(setup)
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(FakeServer.asked(save).count, 1)
+            FakeServer.reply(
+                read, .init(body: #"{"home":{"stops":["COM3"],"residence":null},"homeWalkMin":11}"#, headers: ["etag": "\"9\""]))
+            FakeServer.reply(save, .init(status: 412))
+            setup.setHomeWalk(9)
+            setup.next()
+            await FakeServer.until("the walk is out") { FakeServer.waiting(save) == 1 }
+            FakeServer.release(save, nth: 0)
+            await FakeServer.until("it goes again on the newer profile") { FakeServer.asked(save).count == 3 }
+            XCTAssertEqual((sent(2)["home"] as? [String: Any])?["stops"] as? [String], ["COM3"])
+            XCTAssertEqual(sent(2)["homeWalkMin"] as? Int, 9)
+            FakeServer.reply(save, .init(body: try XCTUnwrap(FakeServer.asked(save).last?.body)))
+            FakeServer.release(save)
+            await FakeServer.quiet(for: 0.6)
+            XCTAssertEqual(setup.homeStops, ["COM3"])
+            app.clearLocal()
+        }
+    }
+
+    private func pickingPGPAgainAfterANewWalk(_ pick: @escaping (Campus.Residence) -> Void, walk: @escaping () -> Void) async throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: false)).data)
+        let residence = try XCTUnwrap(campus.residences.first { $0.code == "PGP" })
+        let pgp = #"{"stops":["PGPR","PGP"],"residence":"PGP"}"#
+        FakeServer.forget()
+        for (minutes, press) in [(residence.walkMin, { pick(residence) }), (9, walk)] {
+            FakeServer.reply(save, .init(body: #"{"home":\#(pgp),"homeWalkMin":\#(minutes)}"#, headers: ["etag": "\"1\""]))
+            press()
+            await FakeServer.quiet(for: 0.8)
+        }
+        XCTAssertEqual(FakeServer.asked(save).count, 2)
+        let newer = #"{"home":{"stops":["COM3"],"residence":null},"homeWalkMin":11}"#
+        FakeServer.reply(read, .init(body: newer, headers: ["etag": "\"9\""]))
+        FakeServer.reply(save, .init(status: 412))
+        pick(residence)
+        await FakeServer.until("it goes again on the newer profile") { FakeServer.asked(save).count >= 4 }
+        XCTAssertEqual((sent(3)["home"] as? [String: Any])?["stops"] as? [String], ["COM3"])
+        XCTAssertEqual(sent(3)["homeWalkMin"] as? Int, residence.walkMin)
+    }
+
+    func testInSetupAResidencePickedAgainAfterANewWalkDoesNotCarryTheHome() async throws {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        try await pickingPGPAgainAfterANewWalk({ setup.setResidence($0) }, walk: { setup.setHomeWalk(9) })
+    }
+
+    func testInSettingsAResidencePickedAgainAfterANewWalkDoesNotCarryTheHome() async throws {
+        await FakeServer.signIn()
+        let settings = SettingsModel.shared
+        await settings.refresh()
+        XCTAssertNotNil(settings.profile)
+        try await pickingPGPAgainAfterANewWalk({ settings.setResidence($0) }, walk: { settings.edit { $0.homeWalkMin = 9 } })
+    }
+
+    func testFinishingBeforeTheSaveFailsSendsTheHomeOnceMoreWithTheMark() async {
+        _ = await choosingAHome { $0.finish() }
+        XCTAssertFalse(app.inSetup)
+        XCTAssertEqual(sent(1)["seen"] as? [String], ["onboarding"])
+        XCTAssertNil(app.note)
+        FakeServer.release(save)
+        await FakeServer.until("the second failure is said on Now") { app.note != nil }
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertEqual(FakeServer.asked(save).count, 2)
+    }
+
+    func testImportPressedBeforeTheSaveFailsSendsTheHomeOnceMoreAndThenReadsTheLink() async {
+        let setup = await choosingAHome { setup in
+            setup.link = link
+            Task { await setup.importTimetable() }
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.previewImport), [])
+        FakeServer.release(save)
+        await FakeServer.until("the link is read") { !FakeServer.asked(FakeServer.previewImport).isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+    }
+
+    func testLeavingSetupWithAHomeThatWaitsAndAnImportBeingSavedSavesBothInOrder() async {
+        let apply = FakeServer.applyImport
+        let classes = #""trips":[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030","venue":"COM3"}]"#
+        for (asks, lands) in [(false, true), (false, false), (true, true), (true, false)] {
+            let why = "asks: \(asks), lands: \(lands)"
+            FakeServer.reply(FakeServer.previewImport, asks ? .previewThatReplaces : .previewThatAdds())
+            FakeServer.reply(
+                apply,
+                lands
+                    ? .init(body: #"{"profile":{\#(classes)},"term":"Semester 1","needsReimport":false}"#, headers: ["etag": "\"p2\""])
+                    : .init(status: 502, body: #"{"error":"NUSMods did not answer"}"#))
+            let setup = start()
+            await FakeServer.quiet(for: 0.6)
+            FakeServer.reply(save, .init(status: 503))
+            setup.setHomeStops(["PGP"])
+            setup.next()
+            await FakeServer.until("the home failed") { setup.message != nil }
+            await FakeServer.quiet()
+            FakeServer.hold(apply)
+            setup.link = link
+            var importing = Task { await setup.importTimetable() }
+            if asks {
+                await FakeServer.until("the question") { setup.importer.review != nil }
+                XCTAssertEqual(setup.homeStops, ["PGP"], why)
+                XCTAssertNotNil(setup.message, why)
+                importing = Task { await setup.importer.confirm() }
+            }
+            await FakeServer.until("the import is being saved") { FakeServer.waiting(apply) == 1 }
+            FakeServer.forget()
+            setup.finish()
+            await FakeServer.whileHeld()
+            XCTAssertEqual(FakeServer.asked(save), [], "\(why): the home waits for the import")
+            FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]},\#(classes)}"#, headers: ["etag": "\"p3\""]))
+            FakeServer.release(apply)
+            await importing.value
+            await FakeServer.until("the home is saved") { !FakeServer.asked(save).isEmpty && setup.message == nil }
+            await FakeServer.until("no longer leaving") { setup.leaving == nil }
+            await FakeServer.quiet()
+            XCTAssertEqual((sent()["home"] as? [String: Any])?["stops"] as? [String], ["PGP"], why)
+            XCTAssertEqual(app.inSetup, !lands, why)
+            if lands {
+                XCTAssertEqual(FakeServer.asked(save).first?.ifMatch, "\"p2\"", why)
+                XCTAssertEqual((sent()["trips"] as? [[String: Any]])?.compactMap { $0["label"] as? String }, ["CS2030"], why)
+                XCTAssertNil(app.note, why)
+            } else {
+                XCTAssertEqual(asks ? setup.importer.review?.error : setup.importer.error, "NUSMods did not answer.", why)
+            }
+            app.clearLocal()
+            await FakeServer.quiet()
+        }
     }
 
     func testAChoiceRefusedDuringSetupDoesNotHoldUpTheMarkThatItIsDone() async {

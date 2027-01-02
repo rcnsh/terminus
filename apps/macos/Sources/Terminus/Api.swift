@@ -558,8 +558,11 @@ struct Campus: Decodable {
     struct Stop: Decodable, Hashable {
         let code: String
         let name: String
+        let longName: String?
+        let opposite: String?
         let lat: Double?
         let lon: Double?
+        var fullName: String { longName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
     }
     struct Residence: Decodable, Hashable {
         let code: String
@@ -570,15 +573,17 @@ struct Campus: Decodable {
     }
     let stops: [Stop]
     let residences: [Residence]
+    let destinations: [Destination]
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
+        destinations = c.lenientList(Destination.self, forKey: .destinations) ?? []
         stops = try c.decode([Stop].self, forKey: .stops).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         residences = (c.lenientList(Residence.self, forKey: .residences) ?? []).sorted {
             ($0.common == true) != ($1.common == true) ? $0.common == true : $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
-    enum CodingKeys: String, CodingKey { case stops, residences }
+    enum CodingKeys: String, CodingKey { case stops, residences, destinations }
 
     func stopName(_ code: String) -> String { stops.first { $0.code == code }?.name ?? code }
 

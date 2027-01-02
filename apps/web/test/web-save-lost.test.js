@@ -232,12 +232,91 @@ test("what setup saves behind a step is not sent again once a read shows it was 
     s.reads.push(offline);
     P.saveSoon((p) => (p.clock = '24'));
     await settled();
-    assert.equal(P.toastText.get(), null);
+    assert.ok(says('Not saved. Check your connection.')());
     await P.saveNow((p) => (p.seen = ['onboarding']));
     assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
     assert.deepEqual([s.doc.clock, s.doc.seen], ['24', ['onboarding']]);
+    assert.equal(P.toastText.get(), null);
   });
 });
+
+const homeIs = (stop) => (p) => (p.home = { stops: [stop], residence: null });
+const homesIn = (s) => s.puts.map((put) => put.body.home?.stops[0] ?? null);
+
+async function choosing(s, answers, during) {
+  let fail;
+  s.answers.push(() => new Promise((ok) => (fail = () => ok(answers[0]()))), ...answers.slice(1));
+  P.saveSoon(homeIs('KR-MRT'));
+  await until(() => fail);
+  during();
+  fail();
+  await settled();
+}
+
+test('a press before the save fails sends what setup chose once more; the next failure waits for the next press', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500'], LOST['a 500'], LOST['a 500']], () => (P.sendKept(), P.sendKept()));
+    assert.deepEqual(homesIn(s), ['KR-MRT', 'KR-MRT']);
+    assert.equal(P.profile.get().home.stops[0], 'KR-MRT');
+    P.sendKept();
+    await settled();
+    assert.equal(s.puts.length, 3, 'a press that starts the save is not one made during it');
+    P.sendKept();
+    await settled();
+    assert.equal(s.puts.length, 4);
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+  }));
+
+test('a newer stop is sent when the first fails', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500']], () => P.saveSoon(homeIs('PGP')));
+    assert.deepEqual(homesIn(s), ['KR-MRT', 'PGP']);
+    assert.equal(s.doc.home.stops[0], 'PGP');
+  }));
+
+test('a home still being saved as setup ends goes once more with the end of setup, which hears if that fails', () =>
+  withServer(async (s) => {
+    let end;
+    await choosing(s, [LOST['a 500'], LOST['a 500']], () => (end = P.saveNow((p) => (p.seen = ['onboarding'])).catch((err) => err.status)));
+    assert.deepEqual([homesIn(s), s.puts[1].body.seen], [['KR-MRT', 'KR-MRT'], ['onboarding']]);
+    assert.equal(await end, 500);
+    P.sendKept();
+    await settled();
+  }));
+
+test('a server that asked for a pause is not asked again by a press until the pause is over', () =>
+  withServer(async (s) => {
+    await choosing(s, [REFUSED['a 429'][0]], () => P.sendKept());
+    assert.deepEqual([homesIn(s), P.profile.get().home.stops[0]], [['KR-MRT'], 'KR-MRT']);
+    later += 31_000;
+    P.sendKept();
+    await settled();
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+  }));
+
+test('what the server will not take is said, and a press does not repeat it', () =>
+  withServer(async (s) => {
+    await choosing(s, [REFUSED['a 400'][0]], () => P.sendKept());
+    assert.deepEqual([homesIn(s), P.profile.get().home], [['KR-MRT'], null]);
+    assert.ok(says('Not saved. Bad clock.')());
+  }));
+
+test('another setting that fails beside a home that waits is said, and stays said when the home is saved', () =>
+  withServer(async (s) => {
+    await choosing(s, [LOST['a 500'], LOST['a 500']], () => {});
+    assert.ok(says('Not saved. Something broke.')());
+    P.toastText.set(null);
+    P.edit((p) => (p.pace = 'fast'));
+    await settled();
+    assert.deepEqual([homesIn(s), s.puts[1].body.pace], [['KR-MRT', 'KR-MRT'], 'fast']);
+    assert.deepEqual([P.profile.get().home.stops[0], P.profile.get().pace], ['KR-MRT', s.doc.pace]);
+    assert.ok(says('Not saved. Something broke.')());
+    P.sendKept();
+    await settled();
+    assert.equal(s.doc.home.stops[0], 'KR-MRT');
+    assert.ok(says('Not saved. Something broke.')(), 'the pace is still lost');
+    P.toastText.set(null);
+  }));
 
 const CLASSES = [
   { day: 3, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000  @\u00a0UTown ', venue: ' ERC  ALR ' },
@@ -453,4 +532,64 @@ test('a change made while the page asks who is signed in waits: sent for the sam
     await assert.rejects(waiting, { isMoved: true });
     await settled();
     assert.deepEqual([s.puts.length, P.toastText.get()], [1, null]);
+  }));
+
+test('in Settings, a residence picked again after a new walk carries the home only while it is not saved', () =>
+  withServer(async (s) => {
+    P.campus.set(CAMPUS);
+    const r = CAMPUS.residences.find((x) => x.code === 'PGP');
+    s.answers.push(() => json({ error: 'bad home' }, 400));
+    P.edit(P.livesIn(r));
+    P.edit((x) => (x.homeWalkMin = 9));
+    P.edit(P.livesIn(r));
+    await until(() => s.saved() || s.puts.length > 1);
+    await settled();
+    assert.deepEqual([s.doc.home?.residence, s.doc.homeWalkMin], ['PGP', r.walkMin], 'the second tap still saves the home');
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    s.elsewhere((doc) => (doc.home = { stops: ['COM3'], residence: null }));
+    P.edit(P.livesIn(r));
+    await settled();
+    assert.deepEqual([s.doc.home.stops, s.doc.homeWalkMin], [['COM3'], r.walkMin]);
+  }));
+
+test('a residence picked again while its new walk goes over another device’s home leaves that home', () =>
+  withServer(async (s) => {
+    P.campus.set(CAMPUS);
+    const r = CAMPUS.residences.find((x) => x.code === 'PGP');
+    P.edit(P.livesIn(r));
+    await settled();
+    s.elsewhere((doc) => (doc.home = { stops: ['COM3'], residence: null }));
+    s.answers.push(
+      () => json({ error: 'changed' }, 412),
+      (put) => {
+        P.edit(P.livesIn(r));
+        return s.made(() => json(profileReply(s.doc), 200, { etag: `"${s.version}"` }))(put);
+      },
+    );
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.deepEqual(
+      s.puts.slice(-2).map(({ body }) => [body.home.stops, body.homeWalkMin]),
+      [
+        [['COM3'], 9],
+        [['COM3'], r.walkMin],
+      ],
+    );
+  }));
+
+test('an edit that changes nothing sends the run that waits, at once and once', () =>
+  withServer(async (s) => {
+    P.edit((x) => (x.homeWalkMin = 9), { run: true });
+    await settled();
+    assert.equal(s.puts.length, 0, 'the run waits for more');
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.deepEqual(
+      s.puts.map((put) => put.body.homeWalkMin),
+      [9],
+    );
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.equal(s.puts.length, 1);
   }));

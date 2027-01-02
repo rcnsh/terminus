@@ -20,13 +20,17 @@ import {
   pendingText,
   pendingVenues,
   limit,
+  livesIn,
   loadCampus,
   profile,
   ResidenceOptions,
   residenceFor,
   residencesByName,
+  notSavedText,
+  onlyNew,
   saveNow,
   saveSoon,
+  sendKept,
   stopName,
   toast,
 } from './profile.js';
@@ -170,7 +174,7 @@ export function Onboarding({
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
   const pressed = useRef(null);
-  const pendingHome = useRef(null);
+  const pendingWalk = useRef(null);
   const page = useRef(null);
   const section = useRef(null);
   const stepped = useRef(null);
@@ -214,9 +218,9 @@ export function Onboarding({
       showStepInHistory();
       throw err;
     }
-    const home = pendingHome.current;
+    const walk = pendingWalk.current?.();
     const save = saveNow((x) => {
-      home?.(x);
+      walk?.(x);
       x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])];
     }).then(
       () => null,
@@ -238,11 +242,13 @@ export function Onboarding({
     await dropSteps();
     isOver = true;
     window.scrollTo({ top: 0 });
-    onDone(failed && (failed.status ? t('Not saved. {0}', failed.message) : t('Not saved. Check your connection.')));
+    onDone(failed && notSavedText(failed));
   };
 
   const saveHomeOnBack = () => {
-    if (draft && pendingHome.current) saveSoon(pendingHome.current);
+    const walk = draft && pendingWalk.current?.();
+    if (walk) saveSoon(walk);
+    else sendKept();
   };
 
   const go = (to, d) => {
@@ -279,9 +285,10 @@ export function Onboarding({
 
   const nav = {
     pages,
-    pendingHome,
+    pendingWalk,
     next: async (work) => {
       if (work) await work();
+      else sendKept();
       if (ending.current || !nav.isShown()) return;
       if (n + 1 >= STEPS.length) return finish('last');
       pushStep(n + 1);
@@ -579,7 +586,7 @@ function ListAwaited({ nav }) {
 }
 
 function Home({ nav }) {
-  const { StopSelect, dropLookup, locateStop } = nav.pages;
+  const { HomeStopField, NearestStop, QUIET, dropLookup, locateStop, useOneColumn } = nav.pages;
   const c = useStore(campus);
   const residences = useMemo(() => residencesByName(c), [c]);
   const home = profile.get().home;
@@ -590,8 +597,9 @@ function Home({ nav }) {
   const [picked, setPicked] = useState(() => (previous ? previous.picked : residenceFor(home)));
   const [mode, setMode] = useState(previous ? previous.mode : picked ? 'hall' : current.length ? 'off' : null);
   const [pickedHere, setPickedHere] = useState(previous?.pickedHere ?? false);
+  const [walkGiven] = useState(() => previous?.walkGiven ?? { now: walk });
   useLayoutEffect(() => {
-    if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
+    if (nav.draft) nav.draft.home = { stop, walk, walkGiven, picked, pickedHere, mode };
   }, [stop, walk, picked, pickedHere, mode]);
   const picker = useRef(null);
   const walkBox = useRef(null);
@@ -602,60 +610,89 @@ function Home({ nav }) {
     picker.current?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, [mode]);
   const [msg, setMsg] = useState('');
+  const [said, setSaid] = useState(QUIET);
+  const openSearch = useRef(null);
   const range = limit('homeWalkMin', { min: 0, max: 30 });
   const pick = (r) => {
     dropLookup();
+    setSaid(QUIET);
     setPickedHere(true);
     setPicked(r);
     setMode(r ? 'hall' : 'off');
-    if (!r) return setMsg('');
+    if (!r) {
+      if (picked) saveStop(stop);
+      return setMsg('');
+    }
     setStop(r.stops[0]);
     setWalk(String(r.walkMin));
+    walkGiven.now = String(r.walkMin);
+    saveSoon(livesIn(r));
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
   };
-  const locate = () => locateStop(setMsg, setStop);
+  const isHere = useRef(true);
+  useEffect(() => () => void (isHere.current = false), []);
+  const saveStop = (code) => {
+    const walkToo = nav.pendingWalk.current?.();
+    const live = (x) => (x.home = code ? homeWithStop(x.home, code) : null);
+    saveSoon(walkToo ? onlyNew(live, walkToo) : live);
+  };
+  const chooseStop = (code) => {
+    if (!isHere.current) return;
+    setStop(code);
+    saveStop(code);
+  };
+  const locate = () => locateStop(setSaid, chooseStop);
   const pickStop = (code) => {
     dropLookup();
-    setMsg('');
-    setStop(code);
+    setSaid(QUIET);
+    chooseStop(code);
   };
   const common = residences.filter((r) => r.common);
   const others = residences.filter((r) => !r.common);
-  const tiles = others.slice(0, SHOWN);
+  const walkOf = (r) => t('{0} min walk', r.walkMin);
+  const [box, isOne] = useOneColumn([
+    {
+      of: 'strong',
+      lines: 3,
+      rows: [...residences.map((r) => r.name), t('All {0} halls and colleges', residences.length)].map((x) => [x]),
+    },
+    { of: '.hint', lines: 2, rows: residences.map((r) => [`${stopName(r.stops[0])} · `, walkOf(r)]) },
+  ]);
+  const tiles = isOne ? [] : others.slice(0, SHOWN);
   if (picked && !picked.common && !tiles.includes(picked)) tiles.push(picked);
   const chosen = mode === 'hall' && picked ? picked.code : mode;
   const first = common[0]?.code ?? tiles[0]?.code ?? 'more';
   const tabStop = (key) => (key === (chosen ?? first) ? 0 : -1);
   const tile = (r) =>
-    html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><span class="hint">${`${stopName(r.stops[0])} · `}<span class="ob-walk">${t('{0} min walk', r.walkMin)}</span></span><//>`;
+    html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><span class="hint">${`${stopName(r.stops[0])} · `}<span class="ob-walk">${walkOf(r)}</span></span><//>`;
   const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
-  const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
-  const initial = useRef(key);
-  const stopWas = useRef(stop);
-  const applyHome = (x) => {
+  const [signs, isOneSign] = useOneColumn([{ of: '.plate-name', lines: 3, rows: yours.map((code) => [stopName(code)]) }]);
+  const takeWalk = () => {
     const v = walk.trim() === '' ? NaN : Number(walk);
-    if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-    else if (pickedHere || stop !== stopWas.current) x.home = stop ? homeWithStop(x.home, stop) : null;
-    if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
+    if (walk === walkGiven.now || !(Number.isInteger(v) && v >= range.min && v <= range.max)) return null;
+    walkGiven.now = walk;
+    return (x) => void (x.homeWalkMin = v);
   };
-  const saveHome = () => {
+  const saveWalk = () => {
     if (walk.trim() === '' || !walkBox.current.validity.valid)
       throw new Error(t('Enter the walk as a whole number from {0} to {1}.', range.min, range.max));
-    return saveSoon(applyHome);
+    const change = takeWalk();
+    if (change) saveSoon(change);
+    else sendKept();
   };
   useLayoutEffect(() => {
-    nav.pendingHome.current = initial.current === key ? null : applyHome;
+    nav.pendingWalk.current = takeWalk;
     return () => {
-      nav.pendingHome.current = null;
+      nav.pendingWalk.current = null;
     };
   });
   return html`
     <${Heading} text=${t('Where do you live?')} />
     <div>${
       c
-        ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
+        ? html`<div role="radiogroup" ref=${box} class=${isOne ? 'ob-choices one' : 'ob-choices'} aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
       ${
         common.length > 0 &&
         html`<p class="eyebrow ob-label">${t('Most common')}</p>
@@ -681,14 +718,14 @@ function Home({ nav }) {
     ${
       mode === 'off' &&
       html`<label for="ob-stop" ref=${picker}>${t('Home stop')}</label>
-      <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${pickStop} blank=${t('Choose a stop')} />
-      <button type="button" class="link-btn locate" onClick=${locate}>${t('Pick the stop nearest me')}</button>`
+      <${HomeStopField} id="ob-stop" label=${t('Home stop')} value=${stop} onPick=${pickStop} opener=${openSearch} />
+      <div class="ob-nearest"><${NearestStop} said=${said} locate=${locate} openSearch=${openSearch} /></div>`
     }
     <p class="hint" role="status">${msg}</p>
     ${
       yours.length > 0 &&
       html`<p class="eyebrow ob-label">${t('Your stops')}</p>
-      <div class="ob-signs">${yours.map((code) => html`<${StopSign} code=${code} key=${code} />`)}</div>`
+      <div class=${isOneSign ? 'ob-signs one' : 'ob-signs'} ref=${signs}>${yours.map((code) => html`<${StopSign} code=${code} key=${code} />`)}</div>`
     }
     <label for="ob-walk">${t('Walk from home to that stop')}</label>
     <div class="row tight">
@@ -696,7 +733,7 @@ function Home({ nav }) {
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
     <p class="hint">${t("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence.")}</p>
-    <${Actions} nav=${nav} onNext=${saveHome} />
+    <${Actions} nav=${nav} onNext=${saveWalk} />
   `;
 }
 

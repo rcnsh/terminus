@@ -120,6 +120,9 @@ test('nicknames: faculty short names and the obvious ones', () => {
   has('AS5', 'fass');
   has('KR-MRT', 'mrt');
   has('CLB', 'library');
+  has('KR-MRT', '肯特岗');
+  has('KR-MRT-OPP', '肯特岗地铁站对面');
+  has('UTOWN', '大学城');
 });
 
 test('boardAt: live etas sort first, an ended service is dropped, an unreachable feed is unknown not silent', () => {

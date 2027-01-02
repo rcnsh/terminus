@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,6 +88,30 @@ class ResidencePickTest {
             others()
         }
 
+        fun saves(doc: JSONObject) {
+            answer(asked("PUT").single(), 200, doc.toString(), mapOf("etag" to "\"${version++}\""))
+            others()
+        }
+
+        fun isSaving(): Boolean {
+            Net.settle()
+            others()
+            return asked("PUT").isNotEmpty()
+        }
+
+        fun fails(status: Int) {
+            Net.settle()
+            others()
+            answer(asked("PUT").single(), status, """{"error":"bad home"}""")
+        }
+
+        fun refused(status: Int, newer: JSONObject) {
+            Net.settle()
+            others()
+            answer(asked("PUT").single(), status, """{"error":"changed elsewhere"}""")
+            answer(asked("GET").single(), 200, newer.toString(), mapOf("etag" to "\"${version++}\""))
+        }
+
         fun savesAll(home: String) {
             Net.settle()
             others()
@@ -149,12 +174,79 @@ class ResidencePickTest {
         assertNull(shown)
     }
 
-    private fun at(stop: String): Location {
+    @Test
+    fun onceAHomeIsSavedAPressOrTheSameChoiceLeavesAnotherDevicesAndANewWalkDoesNotCarryIt() {
+        val pgp = residence("PGP")
+        for ((stops, code) in listOf(listOf("KR-MRT") to null, pgp.stops to "PGP")) phone {
+            val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+            val choose = { if (code == null) pick.stop(campus, "KR-MRT") else pick.residence(pgp) }
+            reads("null")
+            choose()
+            assertEquals(JSONArray(stops).toString(), saving().getJSONObject("home").getJSONArray("stops").toString())
+            saves(saving())
+            vm.saveNow()
+            choose()
+            assertFalse("nothing is changed", isSaving())
+            vm.edit { it.homeWalkMin = 9 }
+            refused(412, JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 11))
+            val sent = saving()
+            assertEquals("the walk alone is changed", home(listOf("COM3"), null), sent.getJSONObject("home").toString())
+            assertEquals(9, sent.getInt("homeWalkMin"))
+            saves(sent)
+            pick.stop(campus, "UTOWN")
+            refused(412, JSONObject().put("home", JSONObject(home(listOf("KR-MRT"), null))).put("homeWalkMin", 11))
+            assertEquals("the home alone is changed", 11, saving().getInt("homeWalkMin"))
+            assertEquals("UTOWN", saving().getJSONObject("home").getJSONArray("stops").getString(0))
+        }
+    }
+
+    @Test
+    fun aResidencePickedAgainAfterANewWalkCarriesTheHomeOnlyWhileItIsNotSaved() {
+        val pgp = residence("PGP")
+        val com3 = JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 11)
+        for (isSaved in listOf(true, false)) phone {
+            val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+            reads("null")
+            pick.residence(pgp)
+            if (isSaved) saves(saving())
+            vm.edit { it.homeWalkMin = 9 }
+            if (isSaved) saves(saving())
+            pick.residence(pgp)
+            if (isSaved) refused(412, com3) else fails(400)
+            val sent = saving()
+            val stops = if (isSaved) listOf("COM3") else pgp.stops
+            assertEquals(JSONArray(stops).toString(), sent.getJSONObject("home").getJSONArray("stops").toString())
+            assertEquals(pgp.walkMin, sent.getInt("homeWalkMin"))
+        }
+    }
+
+    @Test
+    fun anotherResidenceWithTheSameUsualWalkIsSavedWithItOverOneSetOnAnotherDevice() = phone {
+        val (pgp, utr) = listOf(residence("PGP"), residence("UTR"))
+        assertEquals(pgp.walkMin, utr.walkMin)
+        val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+        reads("null")
+        pick.residence(pgp)
+        saves(saving())
+        pick.residence(utr)
+        refused(412, JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 8))
+        val sent = saving()
+        assertEquals(home(utr.stops, "UTR"), sent.getJSONObject("home").toString())
+        assertEquals(utr.walkMin, sent.getInt("homeWalkMin"))
+    }
+
+    private fun at(stop: String, accuracy: Float = 10f): Location {
         val s = campus.stop(stop)!!
         return object : Location("test") {
             override fun getLatitude() = s.lat
 
             override fun getLongitude() = s.lon
+
+            override fun hasAccuracy() = true
+
+            override fun getAccuracy() = accuracy
+
+            override fun getTime() = System.currentTimeMillis()
         }
     }
 
@@ -270,6 +362,35 @@ class ResidencePickTest {
     }
 
     @Test
+    fun aFixTooRoughToTellStopsApartSavesNoHomeAndOffersTheSearch() {
+        for (accuracy in listOf(201f, 2_000f)) phone {
+            reads(home(listOf("PGP"), null))
+            looking { pick, fix ->
+                fix.complete(at("UTOWN", accuracy))
+                Net.settle()
+                assertEquals(listOf("PGP"), vm.state.value.profile?.homeStops)
+                assertEquals(L.s(R.string.rough_location), pick.locating)
+                assertTrue(pick.stuck)
+                pick.stop(campus, "KR-MRT")
+                assertFalse("gone once a stop is chosen", pick.stuck)
+                savesAll(home(listOf("KR-MRT"), null))
+            }
+        }
+    }
+
+    @Test
+    fun aFixGoodEnoughToTellStopsApartSavesTheNearest() = phone {
+        reads(home(listOf("PGP"), null))
+        looking { pick, fix ->
+            fix.complete(at("UTOWN", 199f))
+            Net.settle()
+            assertEquals(listOf("UTOWN"), vm.state.value.profile?.homeStops)
+            assertFalse(pick.stuck)
+            savesAll(home(listOf("UTOWN"), "UTR"))
+        }
+    }
+
+    @Test
     fun withNoFixTheHomeStaysAndThePickerSaysSo() = phone {
         reads(home(listOf("UTOWN"), "TEMBUSU"))
         looking { pick, fix ->
@@ -277,6 +398,7 @@ class ResidencePickTest {
             Net.settle()
             assertEquals("Tembusu College", shown)
             assertEquals(L.s(R.string.no_location), pick.locating)
+            assertTrue(pick.stuck)
         }
     }
 }

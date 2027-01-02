@@ -374,15 +374,17 @@ struct Campus: Decodable, Sendable {
         let code: String
         let name: String
         let longName: String?
+        let opposite: String?
         let lat: Double?
         let lon: Double?
         let services: [String]
-        enum CodingKeys: String, CodingKey { case code, name, longName, lat, lon, services }
+        enum CodingKeys: String, CodingKey { case code, name, longName, opposite, lat, lon, services }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             code = try c.decode(String.self, forKey: .code)
             name = c.string(.name) ?? code
             longName = c.string(.longName)
+            opposite = c.string(.opposite)
             lat = try? c.decodeIfPresent(Double.self, forKey: .lat)
             lon = try? c.decodeIfPresent(Double.self, forKey: .lon)
             services = c.lenientList(String.self, forKey: .services) ?? []

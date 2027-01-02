@@ -33,6 +33,7 @@ final class OnboardingModel {
     var link = "" { didSet { if link != oldValue { importer.linkChanged(to: link) } } }
     @ObservationIgnored private let nearestStop = NearestStop()
     var locating: String? { nearestStop.text }
+    var isStuck: Bool { nearestStop.stuck }
     private(set) var alertsOn = Shared.defaults.bool(forKey: OnboardingModel.alertsKey)
     private(set) var notificationsRefused = false
     @ObservationIgnored private var sentForAlerts = false
@@ -145,7 +146,10 @@ final class OnboardingModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver { [weak self] in self?.stillIn == true ? self?.account : nil }
-        s.keepsFailedEdits = { [weak self] in AppModel.shared.setupPaused && AppModel.shared.starting === self }
+        s.keeps = { [weak self] in
+            guard AppModel.shared.starting === self else { return .nothing }
+            return AppModel.shared.setupPaused ? .everything : .whatMayWorkLater
+        }
         s.held = { [weak self] in self?.importer.isSaving ?? false }
         s.tell = { [weak self] in self?.heard($0) }
         return s
@@ -163,7 +167,7 @@ final class OnboardingModel {
         switch event {
         case .saved:
             message = nil
-            importer.forgetError()
+            if importer.link == nil { importer.forgetError() }
         case .failed(let error): say(L("Not saved. %@", failureMessage(error)))
         case .turnedAway(let why): say(why.said)
         case .rejected(let token): AppModel.shared.rejected(token)
@@ -272,6 +276,7 @@ final class OnboardingModel {
             saysInTheApp = true
             let onlySeen = !saver.saving
             markSeen()
+            saver.sendNow()
             let saves = Task { await saver.flush() }
             guard onlySeen else {
                 app.setupDone(
@@ -306,7 +311,7 @@ final class OnboardingModel {
 
     func setResidence(_ r: Campus.Residence) {
         nearestStop.cancel()
-        edit { $0.setResidence(r) }
+        edit(saver.residence(r))
     }
 
     func setHomeStops(_ stops: [String]) {

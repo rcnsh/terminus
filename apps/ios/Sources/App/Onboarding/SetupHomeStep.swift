@@ -4,19 +4,24 @@ struct SetupHomeStep: View {
     let model: OnboardingModel
 
     var body: some View {
-        SetupPage(
-            title: L("Where do you live?"),
-            sub: L("Your residence and bus stops are saved."), model: model
-        ) {
-            if let campus = model.campus {
-                SetupHomePicker(model: model, campus: campus)
-                    .timed(.getStarted)
-            } else if model.message != nil {
-                Button(L("Try again")) { Task { await model.loadCampus() } }
-                    .buttonStyle(ChipButtonStyle(filled: true))
-                    .arrives(2)
-            } else {
-                SetupTilesSkeleton().shimmering().arrives(2)
+        ScrollViewReader { reader in
+            SetupPage(
+                title: L("Where do you live?"),
+                sub: L("Your residence and bus stops are saved."), model: model
+            ) {
+                if let campus = model.campus {
+                    SetupHomePicker(model: model, campus: campus)
+                        .timed(.getStarted)
+                } else if model.message != nil {
+                    Button(L("Try again")) { Task { await model.loadCampus() } }
+                        .buttonStyle(ChipButtonStyle(filled: true))
+                        .arrives(2)
+                } else {
+                    SetupTilesSkeleton().shimmering().arrives(2)
+                }
+            }
+            .onChange(of: model.locating) { _, said in
+                if said != nil { reader.scrollTo(NearestStopButton.answer, anchor: .bottom) }
             }
         }
     }
@@ -27,6 +32,10 @@ private struct SetupHomePicker: View {
     let campus: Campus
     @State private var all = false
     @State private var seen = false
+    @State private var searching = false
+    @State private var room: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.legibilityWeight) private var legibility
     @Environment(\.accessibilityReduceMotion) private var still
     private let locator = Locator.shared
 
@@ -42,16 +51,17 @@ private struct SetupHomePicker: View {
         let residence = model.residence
         let off = model.offCampus ?? (!stops.isEmpty && residence == nil)
         let common = campus.residences.filter { $0.common == true }
-        let (shown, collapsed) = others(chosen: residence)
+        let columns = TileFit.residenceColumns(campus, room: room, size: type, bold: legibility == .bold)
+        let (shown, collapsed) = others(chosen: residence, columns: columns)
         let cells = shown.map(Cell.residence) + (collapsed ? [.more] : []) + [.off]
 
         VStack(alignment: .leading, spacing: 0) {
             if !common.isEmpty {
                 SectionLabel(L("Most common")).padding(.bottom, 8).arrives(2)
-                SetupTwoColumns(items: common.map(Cell.residence)) { cell($0, residence: residence, off: off) }.arrives(3)
+                SetupTwoColumns(items: common.map(Cell.residence), columns: columns) { cell($0, residence: residence, off: off) }.arrives(3)
                 SectionLabel(L("Elsewhere")).padding(.top, 18).padding(.bottom, 8).arrives(4)
             }
-            SetupTwoColumns(items: cells) { c in
+            SetupTwoColumns(items: cells, columns: columns) { c in
                 let turn = max(0, (cells.firstIndex(of: c) ?? 0) - Self.few)
                 cell(c, residence: residence, off: off)
                     .transition(Drift(y: 8).animation(still ? Motion.calm : Motion.out(220, after: 30 * Double(turn))))
@@ -67,7 +77,10 @@ private struct SetupHomePicker: View {
                 if !stops.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         SectionLabel(L("Your stops")).padding(.top, 22).padding(.bottom, 8).arrives(0)
-                        SetupTwoColumns(items: stops, gap: 10) { code in
+                        SetupTwoColumns(
+                            items: stops, gap: TileFit.signGap,
+                            columns: TileFit.signColumns(stops.map(campus.stopName), room: room, size: type, bold: legibility == .bold)
+                        ) { code in
                             let s = campus.stop(code)
                             SetupStopSign(name: s?.name ?? code, services: s?.services ?? [], campus: campus)
                         }
@@ -83,12 +96,19 @@ private struct SetupHomePicker: View {
             .animation(Motion.out(260), value: off)
             .arrives(6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            room = $0
+        }
         .onAppear { seen = true }
     }
 
-    private func others(chosen: Campus.Residence?) -> ([Campus.Residence], Bool) {
+    private func others(chosen: Campus.Residence?, columns: Int) -> ([Campus.Residence], Bool) {
         let others = campus.residences.filter { $0.common != true }
         guard others.count > Self.few + 1 && !all else { return (others, false) }
+        if columns == 1 { return (others.filter { $0 == chosen }, true) }
         var shown = Array(others.prefix(Self.few))
         if let r = chosen, r.common != true, !shown.contains(r) { shown = shown.dropLast() + [r] }
         return (shown, true)
@@ -105,16 +125,17 @@ private struct SetupHomePicker: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text([r.stops.first.map(campus.stopName), L("%@ min walk", "\(r.walkMin)")].compactMap { $0 }.joined(separator: " · "))
+                Text(TileFit.walk(to: r, in: campus))
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(TileFit.walk(to: r, in: campus, spoken: true))
             }
         case .more:
             SetupChoiceTile(selected: false, id: "home.more") {
                 withAnimation(Motion.out(220)) { all = true }
             } content: {
-                Text(L("All %@ halls and colleges", "\(campus.residences.count)"))
+                Text(TileFit.more(campus))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.brand)
                     .fixedSize(horizontal: false, vertical: true)
@@ -133,31 +154,39 @@ private struct SetupHomePicker: View {
 
     @ViewBuilder private func homeStop(_ stops: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Menu {
-                Picker(L("Home stop"), selection: Binding(get: { stops.first ?? "" }, set: { model.setFirstHomeStop($0) })) {
-                    ForEach(campus.stops, id: \.code) { Text($0.name).tag($0.code) }
-                }
+            let stop = campus.homeStop(stops.first)
+            Button {
+                searching = true
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Home stop")).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                        Text(stops.first.map(campus.stopName) ?? L("Choose a stop"))
+                        Text(stop?.name ?? stops.first ?? L("Choose a stop"))
                             .font(.body)
                             .foregroundStyle(stops.isEmpty ? Color.faint : Color.ink)
+                        if let short = stop?.short { Text(short).font(.footnote).foregroundStyle(Color.muted) }
                     }
+                    .multilineTextAlignment(.leading)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
                 }
                 .cardStyle(padding: 12, radius: 12)
                 .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("home.stop")
-            if locator.allowed {
-                Button(L("Pick the stop nearest me")) { Task { await model.pickNearest() } }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
+            .sheet(isPresented: $searching) {
+                HomeStopPicker(groups: campus.homeStops, chosen: stops.first) {
+                    model.offCampus = true
+                    model.setFirstHomeStop($0)
+                }
             }
-            if let l = model.locating { SettingsHint(l).announced(l) }
+            NearestStopButton(text: model.locating, stuck: model.isStuck) {
+                model.offCampus = true
+                await model.pickNearest()
+            } search: {
+                searching = true
+            }
         }
     }
 

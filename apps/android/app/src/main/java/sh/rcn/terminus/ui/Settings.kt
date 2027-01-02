@@ -1087,7 +1087,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
         reveal.bringIntoView()
     }
     Column(Modifier.bringIntoViewRequester(reveal).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choice(stringResource(R.string.day), WEEKDAYS, day, { day = it ?: 1 })
+        Choice(stringResource(R.string.day), WEEKDAYS, day, { day = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TimeButton(stringResource(R.string.starts), start, { start = it }, Modifier.weight(1f))
             TimeButton(

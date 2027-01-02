@@ -429,8 +429,8 @@ const toLastStep = async (s) => {
 };
 
 for (const [name, reach, button, saves] of [
-  ['Skip setup', toTimetable, (s) => s.skipLink(), [[], ['onboarding']]],
-  ['the last button', toLastStep, lastButton, [[], ['onboarding']]],
+  ['Skip setup', toTimetable, (s) => s.skipLink(), [['onboarding']]],
+  ['the last button', toLastStep, lastButton, [['onboarding']]],
 ])
   test(`${name}, with the account held 20 s: setup stops at once, it says so 150 ms later, and the reply ends it once`, async () => {
     const s = await openAccount();
@@ -1126,7 +1126,7 @@ test('a last save that fails says so on Now, and the app opens anyway', async ()
   assert.equal(s.say(), 'Not saved. Something broke.');
 });
 
-test("a step's save that fails for the network goes again with the last one; one the server refuses is said", async () => {
+test("a step's save that fails is said; for the network it goes again with the last one, and a refused one does not", async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
@@ -1135,7 +1135,7 @@ test("a step's save that fails for the network goes again with the last one; one
   await s.puts()[0].fails();
   await s.reads()[0].fails();
   assert.equal(s.puts().length, 1);
-  assert.equal(s.$('.toast.show'), null);
+  assert.match(s.$('.toast.show').textContent, /Not saved. Check your connection./);
   await s.click(s.skipLink());
   assert.deepEqual([s.puts()[1].body.homeWalkMin, s.puts()[1].body.seen], [7, ['onboarding']]);
 
@@ -1146,6 +1146,8 @@ test("a step's save that fails for the network goes again with the last one; one
   await refused.next();
   await refused.puts()[0].answer({ error: 'bad walk' }, 400);
   assert.match(refused.$('.toast.show').textContent, /Not saved. Bad walk./);
+  await refused.click(refused.skipLink());
+  assert.equal(refused.puts()[1].body.homeWalkMin, MADE.profile.homeWalkMin);
 });
 
 test('setup that has not loaded at the tap leaves the form, and says why', async () => {
@@ -1427,7 +1429,7 @@ test('returning to the start page keeps choices and an unsubmitted timetable lin
   await s.campus()[0].answer(CAMPUS);
   await s.pickHome();
   await s.next();
-  await saved(s.puts()[0]);
+  for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
   await typeLink(s);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   assert.equal(s.$('.welcome .btn.accent').textContent, 'Resume setup');
@@ -1492,11 +1494,12 @@ test('Skip saves a chosen hall with completion before leaving setup', async () =
     await s.campus()[0].answer(CAMPUS);
     await s.pickHome();
     await s.click(s.skipLink());
-    const [put] = s.puts();
+    await saved(s.puts()[0]);
+    const put = s.puts()[1];
     assert.equal(put.body.home?.residence, 'PGP');
     assert.deepEqual(put.body.seen, ['onboarding']);
     assert.equal(s.left(), null);
-    await saved(put);
+    await saved(put, 2);
     await pass(600);
     if (search) assert.equal(s.left(), '/app/');
     else assert.equal(s.heading(), null);
@@ -1524,13 +1527,13 @@ test('a different web session ignores both active and paused setup in the same t
   }
 });
 
-test('a home chosen and left without Continue is saved on the way back to the form', async () => {
+test('a home chosen and left without Continue is saved once', async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
   await s.pickHome();
-  assert.equal(s.puts().length, 0);
+  assert.equal(s.puts().length, 1);
   await atHistory(() => history.back());
   assert.ok(s.$('.welcome .btn.ghost'));
   assert.equal(s.puts().length, 1);
@@ -1541,6 +1544,363 @@ test('a home chosen and left without Continue is saved on the way back to the fo
   await atHistory(() => history.back());
   assert.equal(s.puts().length, 1, 'a saved choice is not sent again');
 });
+
+const notSaved = async (s, put) => {
+  await put.answer({ error: 'broken' }, 500);
+  await s.reads().at(-1).answer(MADE.profile, 200, { etag: '"0"' });
+};
+for (const way of ['Continue', 'Back'])
+  test(`${way} on a later step, before the home's save fails, sends it once more`, async () => {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    await s.next();
+    await notSaved(s, s.puts()[0]);
+    assert.equal(s.puts().length, 2, 'Continue on the first step counts too');
+    await s.click(s.$(way === 'Back' ? '.ob-back' : '.ob-next'));
+    await notSaved(s, s.puts()[1]);
+    assert.equal(s.puts().length, 3);
+    assert.equal(s.puts()[2].body.home.residence, 'PGP');
+    assert.equal(s.$('.toast.show'), null);
+    await notSaved(s, s.puts()[2]);
+    assert.equal(s.puts().length, 3, 'nothing pressed since');
+    assert.match(s.$('.toast.show').textContent, /Not saved. Broken./);
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 4, 'the next press sends it');
+    await saved(s.puts()[3]);
+    assert.equal(s.$('.toast.show'), null);
+  });
+
+const LATER = {
+  'no reply': async (s, put) => {
+    await put.fails();
+    await s.reads().at(-1).fails();
+  },
+  'a broken server': notSaved,
+};
+const LATER_SAYS = { 'no reply': 'Check your connection', 'a broken server': 'Broken' };
+for (const [why, fails] of Object.entries(LATER))
+  for (const pressed of ['before', 'after'])
+    test(`a home that fails twice for ${why}, Continue pressed ${pressed} the first failure, is said and waits for the next press`, async () => {
+      const s = await openAccount();
+      const says = () => s.$('.toast.show p')?.textContent ?? null;
+      const words = `Not saved. ${LATER_SAYS[why]}.`;
+      await s.tapStart();
+      await landed(s);
+      await s.campus()[0].answer(CAMPUS);
+      await s.pickHome();
+      if (pressed === 'before') await s.next();
+      await fails(s, s.puts()[0]);
+      if (pressed === 'before') assert.equal(says(), null, 'it is being sent again');
+      else {
+        assert.equal(says(), words);
+        await pass(5_000);
+        assert.deepEqual([s.puts().length, says()], [1, words]);
+        await s.click(s.$('.toast-close'));
+        await s.next();
+      }
+      assert.equal(s.puts().length, 2);
+      await fails(s, s.puts()[1]);
+      await pass(5_000);
+      assert.deepEqual([s.puts().length, s.heading(), says()], [2, 'Your timetable', words]);
+      await s.click(s.$('.ob-back'));
+      assert.equal(s.puts().length, 3);
+      assert.equal(s.puts()[2].body.home.residence, 'PGP');
+      await saved(s.puts()[2]);
+      assert.equal(says(), null, 'it is saved now');
+      assert.equal(chosenHome(), 1);
+    });
+
+test('a home turned away as too many requests is said at once, and goes with the first press after the wait', async () => {
+  for (const pressed of ['before', 'after']) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    if (pressed === 'before') await s.next();
+    await s.puts()[0].answer({ error: 'slow down' }, 429);
+    if (pressed === 'after') await s.next();
+    assert.deepEqual([s.puts().length, s.$('.toast.show p').textContent], [1, 'Not saved. terminus is busy. Try again in a minute.']);
+    await pass(61_000);
+    assert.equal(s.puts().length, 1, 'nothing pressed since');
+    await s.click(s.$('.ob-back'));
+    assert.equal(s.puts()[1].body.home.residence, 'PGP');
+    await saved(s.puts()[1]);
+    assert.equal(s.$('.toast.show'), null);
+  }
+});
+
+test('a home the server refuses is said once and is not sent again', async () => {
+  for (const pressed of ['before', 'after']) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    if (pressed === 'before') await s.next();
+    await s.puts()[0].answer({ error: 'bad home' }, 400);
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 1, 'nothing waits');
+    assert.match(s.$('.toast.show').textContent, /Not saved. Bad home./);
+  }
+});
+
+test('a home that waits goes with the last save, which is said on Now when it fails too', async () => {
+  for (const works of [true, false]) {
+    const s = await openAccount();
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.pickHome();
+    await notSaved(s, s.puts()[0]);
+    await s.click(s.skipLink());
+    const last = s.puts()[1];
+    assert.deepEqual([last.body.home.residence, last.body.seen], ['PGP', ['onboarding']]);
+    if (works) await saved(last);
+    else await notSaved(s, last);
+    await pass(1_000);
+    assert.deepEqual([s.puts().length, s.left(), s.say()], [2, '/app/', works ? null : 'Not saved. Broken.']);
+  }
+});
+
+const homeStep = async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  return s;
+};
+const pickStop = async (s, name) => {
+  if (!s.$('.home-stop-field')) await s.click([...document.querySelectorAll('.ob-tile')].at(-1));
+  await s.click(s.$('.home-stop-field'));
+  await s.click(
+    [...document.querySelectorAll('.home-stops [role="option"]')].find((el) => el.querySelector('strong').textContent === name),
+  );
+};
+const typeWalk = async (value) => {
+  walkBox().value = value;
+  walkBox().dispatchEvent(new Event('input', { bubbles: true }));
+  await drawn();
+};
+const PICKS = {
+  'a stop': (s) => pickStop(s, 'Museum'),
+  'a residence': (s) => s.pickHome(),
+};
+const ELSEWHERE = { stops: ['COM3'], residence: null };
+const otherDeviceSaid = async (s, put, doc) => {
+  await put.answer({ error: 'changed elsewhere' }, 412);
+  await s
+    .reads()
+    .at(-1)
+    .answer({ ...put.body, ...doc }, 200, { etag: '"9"' });
+  return s.puts().at(-1);
+};
+const homeAndWalk = (put) => [put.ifMatch, put.body.home?.stops ?? null, put.body.homeWalkMin];
+
+for (const [what, pick] of Object.entries(PICKS)) {
+  test(`once ${what} is saved, Continue, Back and picking it again send nothing, so another device's newer home stays`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    await saved(s.puts()[0]);
+    await pick(s);
+    for (let i = 0; i < 2; i++) {
+      await s.next();
+      assert.equal(s.heading(), 'Your timetable');
+      await s.click(s.$('.ob-back'));
+    }
+    assert.equal(s.puts().length, 1);
+    await s.click(s.skipLink());
+    const last = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+    assert.deepEqual([homeAndWalk(last), last.body.seen], [['"9"', ['COM3'], 11], ['onboarding']]);
+  });
+
+  test(`a new walk, after ${what} is saved, does not carry the home`, async () => {
+    for (const leave of [(s) => s.next(), (s) => s.click(s.$('.ob-back')), (s) => s.click(s.skipLink())]) {
+      const s = await homeStep();
+      await pick(s);
+      await saved(s.puts()[0]);
+      await typeWalk('9');
+      await leave(s);
+      const put = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+      assert.deepEqual(homeAndWalk(put), ['"9"', ['COM3'], 9]);
+    }
+  });
+
+  test(`${what} that failed to save is the rider's newer choice, and wins over another device's`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    const chosen = s.puts()[0].body.home.stops;
+    await notSaved(s, s.puts()[0]);
+    await s.next();
+    assert.equal(s.puts().length, 2);
+    const put = await otherDeviceSaid(s, s.puts()[1], { home: ELSEWHERE, homeWalkMin: 11 });
+    assert.deepEqual(homeAndWalk(put).slice(0, 2), ['"9"', chosen]);
+    await saved(put, 10);
+    await s.click(s.$('.ob-next'));
+    assert.equal(s.puts().length, 3);
+  });
+}
+
+test('a new stop does not carry the walk, and takes one typed before it', async () => {
+  for (const typed of [null, '9']) {
+    const s = await homeStep();
+    await pickStop(s, 'Museum');
+    await saved(s.puts()[0]);
+    if (typed) await typeWalk(typed);
+    await pickStop(s, 'COM 3');
+    const put = await otherDeviceSaid(s, s.puts()[1], { home: { stops: ['UTOWN'], residence: null }, homeWalkMin: 11 });
+    assert.deepEqual(homeAndWalk(put), ['"9"', ['COM3'], typed ? 9 : 11]);
+    await saved(put, 10);
+    await s.next();
+    assert.equal(s.puts().length, 3);
+  }
+});
+
+for (const [what, pick] of Object.entries(PICKS)) {
+  test(`${what} picked again after a new walk does not carry the home, unless the home is not saved yet`, async () => {
+    for (const isSaved of [true, false]) {
+      const s = await homeStep();
+      await pick(s);
+      const { home, homeWalkMin } = s.puts()[0].body;
+      if (isSaved) await saved(s.puts()[0]);
+      else await notSaved(s, s.puts()[0]);
+      await typeWalk('9');
+      if (isSaved && what === 'a residence') {
+        await s.next();
+        await saved(s.puts()[1], 2);
+        await s.click(s.$('.ob-back'));
+      }
+      await pick(s);
+      const put = await otherDeviceSaid(s, s.puts().at(-1), { home: ELSEWHERE, homeWalkMin: 11 });
+      assert.deepEqual(homeAndWalk(put), ['"9"', isSaved ? ['COM3'] : home.stops, what === 'a stop' ? 9 : homeWalkMin]);
+    }
+  });
+
+  test(`${what} that waits is sent once by picking it again, and not again once saved`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    await notSaved(s, s.puts()[0]);
+    assert.equal(s.puts().length, 1, 'it waits');
+    await pick(s);
+    assert.equal(s.puts().length, 2);
+    assert.deepEqual(s.puts()[1].body.home, s.puts()[0].body.home);
+    await saved(s.puts()[1]);
+    await pick(s);
+    assert.equal(s.puts().length, 2);
+  });
+}
+
+test('the nearest stop, found after the step is left, saves nothing', async () => {
+  for (const isLeft of [false, true]) {
+    const s = await homeStep();
+    let found;
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok) => (found = ok) }, configurable: true });
+    await s.click([...document.querySelectorAll('.ob-tile')].at(-1));
+    await s.click([...document.querySelectorAll('.ob-nearest button')][0]);
+    if (isLeft) await s.next();
+    const { lat, lon } = CAMPUS.stops.find((x) => x.code === 'MUSEUM');
+    found({ coords: { latitude: lat, longitude: lon, accuracy: 10 } });
+    await settle(20);
+    assert.equal(s.puts().length, isLeft ? 0 : 1);
+  }
+});
+
+const giveWidth = (t, width) => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
+  t.after(() => delete HTMLElement.prototype.clientWidth);
+};
+const removeStop = async (s) => {
+  await s.click(s.$('.home-stop-field'));
+  await s.click([...document.querySelectorAll('.home-stops button')].find((el) => el.textContent === 'Remove home stop'));
+};
+const homeShown = (s) => ({
+  tile: [...document.querySelectorAll('.ob-tile[aria-checked="true"] strong')].map((el) => el.textContent),
+  field: s.$('.home-stop-field')?.dataset.stop ?? null,
+  signs: [...document.querySelectorAll('.ob-signs .plate-name')].map((el) => el.textContent),
+});
+
+for (const width of [390, 320])
+  test(`${width} px wide, with the home stop removed the step still shows each choice and saves the walk`, async (t) => {
+    const s = await homeStep();
+    giveWidth(t, width);
+    await pickStop(s, 'Museum');
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: 'MUSEUM', signs: ['Museum'] });
+    await saved(s.puts()[0]);
+    await removeStop(s);
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: '', signs: [] });
+    await saved(s.puts()[1], 2);
+    await typeWalk('9');
+    await s.next();
+    assert.equal(s.heading(), 'Your timetable');
+    assert.deepEqual([s.puts().length, s.puts()[2]?.body.home, s.puts()[2]?.body.homeWalkMin], [3, null, 9]);
+    await saved(s.puts()[2], 3);
+    await s.click(s.$('.ob-back'));
+    await pickStop(s, 'Museum');
+    await saved(s.puts()[3], 4);
+    await removeStop(s);
+    await saved(s.puts()[4], 5);
+    await pickStop(s, 'COM 3');
+    assert.deepEqual(homeShown(s), { tile: ['Off campus'], field: 'COM3', signs: ['COM 3'] });
+    await s.pickHome();
+    assert.equal(homeShown(s).tile.length, 1);
+    assert.notDeepEqual(homeShown(s).tile, ['Off campus']);
+  });
+
+const homeAtTimetable = async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.pickHome();
+  await s.next();
+  await notSaved(s, s.puts()[0]);
+  await typeLink(s);
+  return s;
+};
+
+test("Import, before the home's save fails, sends it once more and then reads the link", async () => {
+  const s = await homeAtTimetable();
+  await s.click(s.$('.ob-next'));
+  await notSaved(s, s.puts()[1]);
+  assert.deepEqual([s.puts().length, s.imports().length], [3, 0]);
+  assert.equal(s.puts()[2].body.home.residence, 'PGP');
+  await notSaved(s, s.puts()[2]);
+  assert.deepEqual([s.puts().length, s.imports().length], [3, 1]);
+});
+
+for (const asks of [false, true])
+  for (const lands of [true, false])
+    test(`leaving setup with a home that waits and an import ${asks ? 'that asked' : 'that only adds'} saves the home after it ${lands ? 'lands' : 'fails'}`, async () => {
+      const s = await homeAtTimetable();
+      await notSaved(s, s.puts()[1]);
+      await s.click(s.$('.ob-next'));
+      await notSaved(s, s.puts()[2]);
+      await s.imports()[0].answer(asks ? replaces() : adds());
+      if (asks) await s.click(s.$('.import-review .accent'));
+      await notSaved(s, s.puts()[3]);
+      await s.click(s.skipLink());
+      assert.deepEqual([s.puts().length, s.applies().length], [4, 1]);
+      if (lands) await applyLands(s, [lesson(1, 600, 'CS2030')]);
+      else await s.applies()[0].answer({ error: 'NUSMods did not answer' }, 502);
+      const put = s.puts()[4];
+      assert.equal(put.body.home.residence, 'PGP');
+      await put.answer(put.body, 200, { etag: '"2"' });
+      await pass(1_000);
+      if (!lands) return assert.deepEqual([s.puts().length, s.heading(), stepSays(s)], [5, 'Your timetable', 'NUSMods did not answer.']);
+      assert.equal(put.ifMatch, '"1"');
+      assert.deepEqual(
+        put.body.trips.map((x) => x.label),
+        ['CS2030'],
+      );
+      const last = s.puts()[5];
+      assert.deepEqual([last.body.home.residence, last.body.seen], ['PGP', ['onboarding']]);
+      await last.answer(last.body, 200, { etag: '"3"' });
+      await pass(1_000);
+      assert.deepEqual([s.left(), s.say()], ['/app/', null]);
+    });
 
 test('a walk time alone is not setup to resume, before a reload or after', async () => {
   const s = await openAccount();

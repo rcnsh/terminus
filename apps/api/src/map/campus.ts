@@ -175,10 +175,14 @@ export interface Destination {
 }
 
 const ALIASES: Record<string, string[]> = {
-  'KR-MRT': ['mrt', 'kent ridge mrt'],
-  UTOWN: ['utown', 'university town'],
+  'KR-MRT': ['mrt', 'kent ridge mrt', '肯特岗', '肯特岗地铁站'],
+  'KR-MRT-OPP': ['肯特岗地铁站对面'],
+  KRB: ['肯特岗巴士总站'],
+  'BG-MRT': ['植物园', '植物园地铁站'],
+  UTOWN: ['utown', 'university town', '大学城'],
   PGP: ['pgp', "prince george's park"],
-  CLB: ['library', 'central library', 'clb'],
+  CLB: ['library', 'central library', 'clb', '中央图书馆'],
+  MUSEUM: ['国大博物馆'],
   UHC: ['health centre', 'clinic'],
   YIH: ['yih'],
   KV: ['kent vale'],

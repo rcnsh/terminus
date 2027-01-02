@@ -1168,6 +1168,8 @@ final class AppModel {
         return here.rough ? nil : here.fix
     }
 
+    func placeToPickAStop() async -> CLLocation? { await locator.current(maxAge: 120, notRough: true) }
+
     var wantsSetup: Bool { paired && (needsSetup || plan?.card?.kind == "setup") }
 
     func startReport() {

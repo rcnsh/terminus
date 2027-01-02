@@ -51,6 +51,8 @@ const setTime = async (value) => {
   await drawn();
 };
 
+const COMPOSING = [{ isComposing: true }, { keyCode: 229 }];
+
 async function opened(options = {}) {
   setNow(NINE);
   const app = await openApp(options);
@@ -184,6 +186,21 @@ test('Escape leaves From as it was, and closing Elsewhere forgets what was chose
   await search();
   assert.equal(from(), 'From PGP');
 });
+
+for (const init of COMPOSING)
+  test(`keys that belong to a Chinese keyboard pick and close nothing in From: ${Object.keys(init)[0]}`, async () => {
+    const { search } = await opened();
+    await search();
+    await tap($('#trip-from'));
+    await type(box('From'), 'Dorm');
+    for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+      const isLeft = box('From').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+      await drawn();
+      assert.deepEqual([isLeft, box('From')?.value], [true, 'Dorm'], key);
+    }
+    await pick('From', 'Dorm');
+    assert.equal(from(), 'From Dorm');
+  });
 
 test('another account starts with no destination, start or deadline from the one before', async () => {
   const me = { ...ME };

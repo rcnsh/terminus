@@ -420,8 +420,8 @@ struct SetupChoiceTile<Content: View>: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) { content }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.trailing, selected ? 22 : 0)
-                .padding(.horizontal, 13)
+                .padding(.trailing, TileFit.tickRoom)
+                .padding(.horizontal, TileFit.tileSides)
                 .padding(.vertical, 11)
                 .frame(minHeight: 64)
                 .background { shape.fill(selected ? Color.brandSoft : Color.surface).animation(turns, value: selected) }
@@ -469,15 +469,18 @@ struct SetupTilesSkeleton: View {
 
 struct SetupTwoColumns<Item: Hashable, Cell: View>: View {
     let items: [Item]
-    var gap: CGFloat = 8
+    var gap: CGFloat = TileFit.gap
+    var columns = 2
     @ViewBuilder let cell: (Item) -> Cell
 
     var body: some View {
         Grid(horizontalSpacing: gap, verticalSpacing: gap) {
-            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { i in
+            ForEach(Array(stride(from: 0, to: items.count, by: columns)), id: \.self) { i in
                 GridRow {
                     cell(items[i]).frame(maxHeight: .infinity)
-                    if i + 1 < items.count {
+                    if columns == 1 {
+                        EmptyView()
+                    } else if i + 1 < items.count {
                         cell(items[i + 1]).frame(maxHeight: .infinity)
                     } else {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])

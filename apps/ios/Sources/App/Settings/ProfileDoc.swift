@@ -74,6 +74,11 @@ struct ProfileDoc: @unchecked Sendable {
         homeWalkMin = r.walkMin
     }
 
+    func livesIn(_ r: Campus.Residence) -> Bool {
+        let there = after([{ $0.setResidence(r) }])
+        return there.same("home", as: self) && same("home", as: there)
+    }
+
     private mutating func setHome(_ stops: [String], residence: String?) {
         var unique: [String] = []
         for s in stops where !unique.contains(s) { unique.append(s) }

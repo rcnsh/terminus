@@ -17,6 +17,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -94,7 +95,6 @@ import sh.rcn.terminus.Imported
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Leaving
-import sh.rcn.terminus.Locator
 import sh.rcn.terminus.NUSMODS_TIMETABLE
 import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
@@ -212,9 +212,9 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         }
         val next: () -> Unit = {
             main.forgetPairError()
-            account.saveNow()
             if (step + 1 >= STEPS) leave(Leaving.LAST_BUTTON)
             else {
+                account.saveNow()
                 go(step + 1)
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
             }
@@ -461,7 +461,10 @@ private fun HomeStep(
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
         else {
-            HomePicker(profile, campus, account)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val room = maxWidth
+                Column { HomePicker(profile, campus, account, room) }
+            }
             WhenDrawn(Seen(Wait.StartTap))
         }
     }
@@ -498,8 +501,7 @@ private const val MORE = "more"
 private const val OFF = "off"
 
 @Composable
-internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountViewModel) {
-    val ctx = LocalContext.current
+internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountViewModel, room: Dp) {
     val pick = rememberHomePick(account)
     val stops = profile.homeStops
     val residence = campus.residenceOf(profile)
@@ -512,9 +514,11 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
     val added = risesOn(stops, SetupMotion.Inside.added.ends(ADDED))
 
     val (common, others) = campus.residences.partition { it.common }
+    val columns = residenceColumns(campus, room)
     val few = others.size > FEW_RESIDENCES + 1 && !all
     val shown =
         if (!few) others
+        else if (columns == 1) listOfNotNull(residence?.takeUnless { it.common })
         else
             others.take(FEW_RESIDENCES).let {
                 if (residence != null && !residence.common && residence !in it) it.dropLast(1) + residence else it
@@ -528,10 +532,12 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             },
             mod,
         ) {
-            Text(r.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(r.name, style = residenceName())
+            val stop = r.stops.firstOrNull()?.let(campus::stopName)
+            val walk = stringResource(R.string.min_walk, r.walkMin)
             Text(
-                listOfNotNull(r.stops.firstOrNull()?.let(campus::stopName), stringResource(R.string.min_walk, r.walkMin))
-                    .joinToString(" · "),
+                walkLine(stop, unbroken(walk)),
+                Modifier.semantics { contentDescription = walkLine(stop, walk) },
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )
@@ -539,11 +545,11 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
     }
     if (common.isNotEmpty()) {
         Label(stringResource(R.string.most_common), Modifier.stepBlock(2).padding(bottom = 8.dp))
-        TwoColumns(common, Modifier.stepBlock(2), cell = tile)
+        TwoColumns(common, Modifier.stepBlock(2), columns = columns, cell = tile)
         Label(stringResource(R.string.elsewhere), Modifier.stepBlock(3).padding(top = 18.dp, bottom = 8.dp))
     }
     val cells = shown + listOfNotNull(if (few) MORE else null, OFF)
-    TwoColumns(cells, Modifier.stepBlock(if (common.isEmpty()) 2 else 3)) { cell, place ->
+    TwoColumns(cells, Modifier.stepBlock(if (common.isEmpty()) 2 else 3), columns = columns) { cell, place ->
         val turn = cells.indexOf(cell) - FEW_RESIDENCES
         val mod = if (turn < 0) place else place.rises(more, SetupMotion.Inside.tiles, turn, SetupMotion.Inside.TILES_RISE)
         when (cell) {
@@ -566,24 +572,16 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
     if (picksStop) {
         Spacer(Modifier.height(16.dp))
         Column(Modifier.stepBlock(4).rises(asked, SetupMotion.Inside.added, dy = SetupMotion.Inside.ADDED_RISE)) {
-            Choice(
-                label = stringResource(R.string.home_stop),
-                options = campus.stops.map { it.code to it.name },
-                selected = stops.firstOrNull(),
-                blank = stringResource(R.string.choose_stop),
-                onSelect = { code -> pick.stop(campus, code) },
-            )
-            if (Locator.hasForeground(ctx)) {
-                TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
-            }
-            pick.locating?.let { Hint(it) }
+            HomeStopField(campus, stops.firstOrNull(), pick)
+            NearestStop(campus, pick)
+            HomeStopSheet(campus, stops.firstOrNull(), pick)
         }
     }
     if (stops.isNotEmpty()) {
         val block = Modifier.stepBlock(5)
         val rise = { turn: Int -> block.rises(added, SetupMotion.Inside.added, turn, SetupMotion.Inside.ADDED_RISE) }
         Label(stringResource(R.string.your_stops_heading), rise(0).padding(top = 22.dp, bottom = 8.dp))
-        TwoColumns(stops, rise(1), gap = 10.dp) { code, mod ->
+        TwoColumns(stops, rise(1), gap = SIGN_GAP, columns = signColumns(stops.map(campus::stopName), room)) { code, mod ->
             val s = campus.stop(code)
             StopSign(s?.name ?: code, mod) {
                 ServiceBadges(s?.services.orEmpty(), campus.colors, Modifier.padding(horizontal = 11.dp, vertical = 10.dp))

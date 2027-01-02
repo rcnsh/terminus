@@ -357,4 +357,45 @@ extension TokenStoreTests {
             await until { FakeServer.queries("/api/me/next").count > asked }
         }
     }
+
+    @MainActor @Test(arguments: [false, true], [true, false])
+    func leavingSetupWithAHomeThatWaitsAndAnImportBeingSavedSavesBothInOrder(_ asks: Bool, _ lands: Bool) async throws {
+        let (app, setup) = try await opened(previewing: asks ? replacing() : previewThatAdds)
+        defer { quit(app) }
+        func homesSent() -> Int { FakeServer.senders("PUT \(profilePath)").count }
+        app.needsSetup = true
+        FakeServer.answer(profilePath, status: 500)
+        setup.setFirstHomeStop("KR-MRT")
+        await until { setup.saveState?.failed == true }
+        FakeServer.hold(apply)
+        var importing = Task { await setup.importer.start(link) }
+        if asks {
+            await until { setup.importer.review != nil }
+            #expect(setup.homeStops == ["KR-MRT"] && setup.saveState?.failed == true)
+            importing = Task { await setup.importer.confirm() }
+        }
+        await until { FakeServer.waiting(apply) == 1 }
+        let before = homesSent()
+        let leaving = Task { await setup.leave(app) }
+        await until { setup.finishing }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(homesSent() == before)
+        FakeServer.answer(profilePath, status: 200)
+        let trips = #"[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030","venue":"COM3"}]"#
+        FakeServer.answer(
+            profilePath, to: tokenA, with: #"{"lang":"auto","home":{"stops":["KR-MRT"]},"seen":["onboarding"],"trips":\#(trips)}"#)
+        if !lands { FakeServer.answer(apply, status: 502) }
+        FakeServer.release(apply)
+        #expect(await leaving.value == lands)
+        await importing.value
+        await until { homesSent() > before && !setup.saving }
+        let saved = ProfileDoc(try #require(FakeServer.sent(profilePath)))
+        #expect(saved.homeStops == ["KR-MRT"] && setup.homeStops == ["KR-MRT"] && setup.saveState == nil && app.notSaved == nil)
+        #expect(app.needsSetup == !lands)
+        if lands {
+            #expect(saved.trips.map(\.label) == ["CS2030"])
+        } else {
+            #expect((asks ? setup.importer.review?.error : setup.importer.error) != nil)
+        }
+    }
 }

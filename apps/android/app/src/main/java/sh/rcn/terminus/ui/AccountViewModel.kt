@@ -46,6 +46,7 @@ import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.ProfileSaver
 import sh.rcn.terminus.ProfileServer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Residence
 import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.SaveNotes
@@ -64,6 +65,7 @@ import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
+import sh.rcn.terminus.isLeftAsItIs
 import sh.rcn.terminus.readAccount
 
 data class Choosing(val row: Unplaced, val saving: Boolean = false, val error: String? = null)
@@ -509,16 +511,25 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         notes.refused(L.s(R.string.not_saved, why))
                     }
                 },
+            keepsFailed = { store.needsSetup },
         )
 
     fun saveNoteShown(note: SaveNote) = _state.update { if (it.saveNote == note) it.copy(saveNote = null) else it }
 
     fun edit(inARun: Boolean = false, tell: Boolean = true, change: ProfileChange) {
         val current = _state.value.profile ?: return
+        if (current.isLeftAsItIs(change)) {
+            saver.press()
+            return trackSetupEdits()
+        }
         if (store.token != null && !_state.value.importing) Waits.begin(Wait.ProfileSave)
         if (tell && !store.needsSetup && store.token != null) notes.changed()
         saver.edit(current, inARun, change)
         trackSetupEdits()
+    }
+
+    fun setResidence(r: Residence) {
+        edit(change = saver.residence(_state.value.profile ?: return, r))
     }
 
     private var savingSetup: Job? = null
@@ -533,7 +544,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         setup.edits.add(job)
     }
 
-    fun saveNow() = saver.flush()
+    fun saveNow() = saver.press()
 
     override fun onCleared() = saver.flush()
 
@@ -562,7 +573,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val run = ImportRun(link, asks)
         importRun = run
         val settled = store.token.takeIf { current.newAccount == null }
-        saver.flush()
+        saver.press()
         _state.update {
             it.copy(
                 importing = true,
@@ -630,7 +641,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyImport(run: ImportRun) {
         val preview = run.preview ?: return
         val token = run.token?.takeIf { it == store.token } ?: return endImport()
-        saver.flush()
+        saver.press()
         saver.held = true
         _state.update {
             it.copy(
@@ -790,7 +801,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var langSent: String? = null
 
     private fun sendLang(lang: String, tell: Boolean) {
-        langSent = lang
+        if ((_state.value.profile ?: return).lang != lang) langSent = lang
         edit(tell = tell) { it.lang = lang }
     }
 
@@ -839,8 +850,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val choicesFirst = saver.saving
                     val p = _state.value.profile
-                    if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
-                    saver.flush()
+                    if (saver.keepsWhatFailed) _state.update { it.copy(saveNote = null) }
+                    if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") } else saver.press()
                     store.finishSetup(if (choicesFirst) saves.launch { saver.settled() } else null)
                     shown = store.session.value
                 }

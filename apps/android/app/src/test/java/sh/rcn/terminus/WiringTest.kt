@@ -41,6 +41,13 @@ class WiringTest {
         assertTrue("fun destinations()" !in source("Api"))
     }
 
+    @Test
+    fun setupsHomeStopIsReadOutAsOneButton() {
+        val field = source("ui/HomeStopPicker").substringAfter("fun HomeStopField(").substringBefore("\n}\n")
+        assertTrue(field, "clickable(role = Role.Button)" in field)
+        assertFalse("text merged on its own is read without its button", "semantics(" in field)
+    }
+
     private fun metaData(): List<Element> {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }
@@ -146,16 +153,49 @@ class WiringTest {
             assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
         }
         val picked = source("ui/HomePick").substringAfter("fun residence(r: Residence) {").substringBefore("\n    }\n")
-        assertTrue(picked, picked.endsWith("account.edit { it.setResidence(r) }"))
+        assertTrue(picked, picked.endsWith("account.setResidence(r)"))
     }
 
     @Test
-    fun bothHomeStopMenusLeaveTheOtherStopsToHomePick() {
+    fun bothHomeStopSearchesLeaveTheOtherStopsToHomePick() {
         for (screen in listOf("ui/Onboarding", "ui/TripsSettings")) {
             val code = source(screen)
-            assertTrue(screen, "onSelect = { code -> pick.stop(campus, code) }" in code)
+            assertTrue(screen, "HomeStopSheet(campus, stops.firstOrNull(), pick)" in code)
             assertFalse("$screen sets the stops itself", "setHomeStops(" in code)
         }
+    }
+
+    @Test
+    fun continueAndBackInSetupSendAHomeThatWaits() {
+        val setup = source("ui/Onboarding")
+        val back = setup.substringAfter("val back: () -> Unit = {").substringBefore("\n    }\n")
+        val next = setup.substringAfter("val next: () -> Unit = {").substringBefore("\n        }\n")
+        for (press in listOf(back, next)) assertTrue(press, press.indexOf("account.saveNow()") in 0 until press.indexOf("go(step"))
+    }
+
+    @Test
+    fun theHomeStopSearchMarksTheChosenStopAndCanRemoveIt() {
+        val picker = source("ui/HomeStopPicker")
+        assertTrue("if (selected != null && query.isBlank())" in picker)
+        assertTrue("TextButton(onClick = { choose(null) }) { Text(stringResource(R.string.remove_home_stop)) }" in picker)
+        assertTrue(".selectable(chosen, role = Role.RadioButton) { choose(stop.code) }" in picker)
+        assertTrue("if (chosen) Tick(" in picker)
+    }
+
+    @Test
+    fun residencesInSetupTakeTheColumnsTheirNamesFitIn() {
+        val step = source("ui/Onboarding").substringAfter("val columns = residenceColumns(campus, room)").substringBefore("SIGN_GAP")
+        val grids = Regex("TwoColumns\\((common|cells), .*").findAll(step).map { it.value }.toList()
+        assertEquals(grids.toString(), 2, grids.size)
+        assertTrue(grids.toString(), grids.all { "columns = columns" in it })
+    }
+
+    @Test
+    fun aClosingHomeStopSearchTakesNoSecondStop() {
+        val choose = source("ui/HomeStopPicker").substringAfter("val choose = {").substringBefore("\n    }\n")
+        val open = choose.indexOf("if (!closing && sheet.targetValue != SheetValue.Hidden) {")
+        assertTrue(open in 0 until choose.indexOf("pick.stop(campus, code)"))
+        assertTrue("close()" in choose)
     }
 
     @Test
