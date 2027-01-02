@@ -6,7 +6,6 @@ import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
 import { headwayMs } from './departures.ts';
 import { busToCatch, isoSeconds } from './format.ts';
-import { LATE_GRACE_MIN } from '../timetable/profile.ts';
 
 export const DUE_MS = 5 * 60_000;
 export const WAIT_EARLY_MS = 15 * 60_000;
@@ -90,6 +89,7 @@ export interface TripPlan {
 export interface TripIn {
   at: At;
   classAtMs?: number | null;
+  lateUntilMs?: number | null;
   planned(): Promise<TripPlan>;
 }
 
@@ -279,7 +279,7 @@ export async function answerPhase(
 }
 
 async function phaseAt(t: TripIn, w: Where, c: Clock, look: Lookups): Promise<Verdict> {
-  if (t.classAtMs != null && c.reached(t.classAtMs + LATE_GRACE_MIN * 60_000)) return { kind: 'past' };
+  if (t.lateUntilMs != null && c.reached(t.lateUntilMs)) return { kind: 'past' };
   const { fresh, answer, bus, missed } = await t.planned();
   if (fresh.arrived && t.classAtMs != null) return { kind: 'there' };
 

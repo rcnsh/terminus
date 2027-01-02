@@ -2,13 +2,14 @@ import type { Env, Leave, PlaceChip, Timing } from '../types.ts';
 import type { MeDeps } from '../answer/answer.ts';
 import {
   classOrigin,
-  LATE_GRACE_MIN,
   type Profile,
   classKey,
   chooseStopFor,
   classStartMs,
   classesOn,
   endOf,
+  lateUntilMin,
+  lateUntilMs,
   isResting,
   nextTripFor,
   restDetail,
@@ -173,7 +174,7 @@ export async function dayPlan(
   for (const c of classes) {
     const key = classKey(c);
     if (state.skipped.has(key)) continue;
-    const done = (state.done.has(key) && !state.held.has(key) && c.arriveByMin <= t.minutes) || c.arriveByMin + LATE_GRACE_MIN <= t.minutes;
+    const done = (state.done.has(key) && !state.held.has(key) && c.arriveByMin <= t.minutes) || lateUntilMin(c) <= t.minutes;
     const status: DayStatus = done ? 'done' : nextTaken ? 'later' : 'next';
     if (status === 'next') nextTaken = true;
     const fromHome = status === 'next' && homeHere;
@@ -242,6 +243,7 @@ export async function dayPlan(
           revised: revised?.proximity,
           to: c.to,
           classAtMs: classStartMs(c, nowMs),
+          lateUntilMs: lateUntilMs(c, nowMs),
           speedMs,
           boardingChoice: (bus) => (bus === plan && current !== undefined ? current : choice(bus)),
           search: (setOff) => tripAnswer(env, ctx, nowMs, quiet, profile, dest, setOff, places, h12, step),

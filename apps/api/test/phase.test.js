@@ -42,7 +42,8 @@ function fixtureFeed({ second = null, next = null } = {}) {
 }
 
 function tripOf(answer, { bus = null, at = nowhere, classAtMs = null, fresh = answer } = {}) {
-  return { at, classAtMs, planned: async () => ({ fresh, answer, bus }) };
+  const lateUntilMs = classAtMs === null ? null : classAtMs + 15 * MIN;
+  return { at, classAtMs, lateUntilMs, planned: async () => ({ fresh, answer, bus }) };
 }
 
 const phaseAt = async (trip, ms, look = fixtureFeed().look) => phaseOf((await tripPhase(trip, ms, look)).verdict);

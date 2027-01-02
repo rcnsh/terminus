@@ -126,9 +126,9 @@ Arriving early pauses departure reminders. Until the start, Today keeps
 the item next and a fix away from the destination can reopen the trip.
 Once the class starts, no fix reopens a trip that arrived before then.
 One that arrives after the start is reopened by any fix that isn't at
-the class, until 15 minutes in. A trip home is never reopened after its
-time. At 15 minutes after its start
-an unfinished class stops being the next trip.
+the class, until 15 minutes in or its end, whichever comes first. That
+is also when an unfinished class stops being the next trip. A trip home
+is never reopened after its time.
 
 An imported class can let out early. For planning, subtract 30 minutes
 from its end, keeping at least 15 minutes after the start. A missing

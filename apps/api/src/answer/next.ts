@@ -20,7 +20,8 @@ import {
   nextTripFor,
   planChangesAt,
   shortcuts,
-  LATE_GRACE_MIN,
+  lateUntilMin,
+  lateUntilMs,
   type NextTrip,
   reachedEarly,
   restDetail,
@@ -747,7 +748,7 @@ export function stateAt(profile: Profile, day: DayRecord | null, { lat, lon }: A
     if (!state.done.has(key)) continue;
     const reached = day.trips[key];
     const hasStarted = c.arriveByMin <= now;
-    if (isLateArrival(c, reached) && now < c.arriveByMin + LATE_GRACE_MIN) {
+    if (isLateArrival(c, reached) && now < lateUntilMin(c)) {
       if (lat !== null && !isAtClass(profile, c, { lat, lon }, nowMs)) {
         state.done.delete(key);
         reopened.push(key);
@@ -1013,6 +1014,7 @@ export async function planned(
         stored,
         to: dest.to,
         classAtMs,
+        lateUntilMs: dest.trip ? lateUntilMs(dest.trip, nowMs) : null,
         speedMs: paceSpeed(profile.walkPace),
         boardingChoice: (bus) => boardingChoice(nowMs, profile, dest, at, bus, step),
         search: (from) => tripAnswer(env, ctx, nowMs, deps, profile, dest, from, places, h12, step),
