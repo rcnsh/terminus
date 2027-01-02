@@ -1568,6 +1568,59 @@ for (const way of ['Continue', 'Back'])
     await saved(s.puts()[3]);
   });
 
+const homeAtTimetable = async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.pickHome();
+  await s.next();
+  await notSaved(s, s.puts()[0]);
+  await typeLink(s);
+  return s;
+};
+
+test("Import, before the home's save fails, sends it once more and then reads the link", async () => {
+  const s = await homeAtTimetable();
+  await s.click(s.$('.ob-next'));
+  await notSaved(s, s.puts()[1]);
+  assert.deepEqual([s.puts().length, s.imports().length], [3, 0]);
+  assert.equal(s.puts()[2].body.home.residence, 'PGP');
+  await notSaved(s, s.puts()[2]);
+  assert.deepEqual([s.puts().length, s.imports().length], [3, 1]);
+});
+
+for (const asks of [false, true])
+  for (const lands of [true, false])
+    test(`leaving setup with a home that waits and an import ${asks ? 'that asked' : 'that only adds'} saves the home after it ${lands ? 'lands' : 'fails'}`, async () => {
+      const s = await homeAtTimetable();
+      await notSaved(s, s.puts()[1]);
+      await s.click(s.$('.ob-next'));
+      await notSaved(s, s.puts()[2]);
+      await s.imports()[0].answer(asks ? replaces() : adds());
+      if (asks) await s.click(s.$('.import-review .accent'));
+      await notSaved(s, s.puts()[3]);
+      await s.click(s.skipLink());
+      assert.deepEqual([s.puts().length, s.applies().length], [4, 1]);
+      if (lands) await applyLands(s, [lesson(1, 600, 'CS2030')]);
+      else await s.applies()[0].answer({ error: 'NUSMods did not answer' }, 502);
+      const put = s.puts()[4];
+      assert.equal(put.body.home.residence, 'PGP');
+      await put.answer(put.body, 200, { etag: '"2"' });
+      await pass(1_000);
+      if (!lands) return assert.deepEqual([s.puts().length, s.heading(), stepSays(s)], [5, 'Your timetable', 'NUSMods did not answer.']);
+      assert.equal(put.ifMatch, '"1"');
+      assert.deepEqual(
+        put.body.trips.map((x) => x.label),
+        ['CS2030'],
+      );
+      const last = s.puts()[5];
+      assert.deepEqual([last.body.home.residence, last.body.seen], ['PGP', ['onboarding']]);
+      await last.answer(last.body, 200, { etag: '"3"' });
+      await pass(1_000);
+      assert.deepEqual([s.left(), s.say()], ['/app/', null]);
+    });
+
 test('a walk time alone is not setup to resume, before a reload or after', async () => {
   const s = await openAccount();
   await s.tapStart();

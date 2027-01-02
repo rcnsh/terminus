@@ -355,7 +355,7 @@ async function settleSaves() {
   clearTimeout(saveTimer);
   saveTimer = null;
   while (importing) await importing.catch(() => {});
-  sendSave().catch(() => {});
+  sendKept();
   while (sending) await sending.done.catch(() => {});
 }
 

@@ -83,6 +83,7 @@ final class Importer {
         if let run, run.preview != nil, run.link == link { return await apply() }
         let mine = Run(link: link)
         (run, stage, imported, error) = (mine, .reading, nil, nil)
+        saver.sendNow()
         let api = await host.apiForImport()
         guard isStill(mine) else { return }
         guard let api else { return drop() }

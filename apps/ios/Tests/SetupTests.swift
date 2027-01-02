@@ -4,6 +4,7 @@ import XCTest
 
 private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
+private let link = "https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1"
 
 @MainActor final class SetupTests: XCTestCase {
     private let app = AppModel.shared
@@ -144,6 +145,70 @@ private let save = "PUT /api/me/profile"
         await FakeServer.until("the second failure is said on Now") { app.note != nil }
         await FakeServer.quiet(for: 0.6)
         XCTAssertEqual(FakeServer.asked(save).count, 2)
+    }
+
+    func testImportPressedBeforeTheSaveFailsSendsTheHomeOnceMoreAndThenReadsTheLink() async {
+        let setup = await choosingAHome { setup in
+            setup.link = link
+            Task { await setup.importTimetable() }
+        }
+        XCTAssertEqual(FakeServer.asked(FakeServer.previewImport), [])
+        FakeServer.release(save)
+        await FakeServer.until("the link is read") { !FakeServer.asked(FakeServer.previewImport).isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+    }
+
+    func testLeavingSetupWithAHomeThatWaitsAndAnImportBeingSavedSavesBothInOrder() async {
+        let apply = FakeServer.applyImport
+        let classes = #""trips":[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030","venue":"COM3"}]"#
+        for (asks, lands) in [(false, true), (false, false), (true, true), (true, false)] {
+            let why = "asks: \(asks), lands: \(lands)"
+            FakeServer.reply(FakeServer.previewImport, asks ? .previewThatReplaces : .previewThatAdds())
+            FakeServer.reply(
+                apply,
+                lands
+                    ? .init(body: #"{"profile":{\#(classes)},"term":"Semester 1","needsReimport":false}"#, headers: ["etag": "\"p2\""])
+                    : .init(status: 502, body: #"{"error":"NUSMods did not answer"}"#))
+            let setup = start()
+            await FakeServer.quiet(for: 0.6)
+            FakeServer.reply(save, .init(status: 503))
+            setup.setHomeStops(["PGP"])
+            setup.next()
+            await FakeServer.until("the home failed") { setup.message != nil }
+            await FakeServer.quiet()
+            FakeServer.hold(apply)
+            setup.link = link
+            var importing = Task { await setup.importTimetable() }
+            if asks {
+                await FakeServer.until("the question") { setup.importer.review != nil }
+                XCTAssertEqual(setup.homeStops, ["PGP"], why)
+                XCTAssertNotNil(setup.message, why)
+                importing = Task { await setup.importer.confirm() }
+            }
+            await FakeServer.until("the import is being saved") { FakeServer.waiting(apply) == 1 }
+            FakeServer.forget()
+            setup.finish()
+            await FakeServer.whileHeld()
+            XCTAssertEqual(FakeServer.asked(save), [], "\(why): the home waits for the import")
+            FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]},\#(classes)}"#, headers: ["etag": "\"p3\""]))
+            FakeServer.release(apply)
+            await importing.value
+            await FakeServer.until("the home is saved") { !FakeServer.asked(save).isEmpty && setup.message == nil }
+            await FakeServer.until("no longer leaving") { setup.leaving == nil }
+            await FakeServer.quiet()
+            XCTAssertEqual((sent()["home"] as? [String: Any])?["stops"] as? [String], ["PGP"], why)
+            XCTAssertEqual(app.inSetup, !lands, why)
+            if lands {
+                XCTAssertEqual(FakeServer.asked(save).first?.ifMatch, "\"p2\"", why)
+                XCTAssertEqual((sent()["trips"] as? [[String: Any]])?.compactMap { $0["label"] as? String }, ["CS2030"], why)
+                XCTAssertNil(app.note, why)
+            } else {
+                XCTAssertEqual(asks ? setup.importer.review?.error : setup.importer.error, "NUSMods did not answer.", why)
+            }
+            app.clearLocal()
+            await FakeServer.quiet()
+        }
     }
 
     func testAChoiceRefusedDuringSetupDoesNotHoldUpTheMarkThatItIsDone() async {

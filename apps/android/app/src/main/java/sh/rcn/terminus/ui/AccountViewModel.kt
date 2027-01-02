@@ -563,7 +563,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val run = ImportRun(link, asks)
         importRun = run
         val settled = store.token.takeIf { current.newAccount == null }
-        saver.flush()
+        saver.press()
         _state.update {
             it.copy(
                 importing = true,
@@ -631,7 +631,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyImport(run: ImportRun) {
         val preview = run.preview ?: return
         val token = run.token?.takeIf { it == store.token } ?: return endImport()
-        saver.flush()
+        saver.press()
         saver.held = true
         _state.update {
             it.copy(

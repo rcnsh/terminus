@@ -167,7 +167,7 @@ final class OnboardingModel {
         switch event {
         case .saved:
             message = nil
-            importer.forgetError()
+            if importer.link == nil { importer.forgetError() }
         case .failed(let error): say(L("Not saved. %@", failureMessage(error)))
         case .turnedAway(let why): say(why.said)
         case .rejected(let token): AppModel.shared.rejected(token)
