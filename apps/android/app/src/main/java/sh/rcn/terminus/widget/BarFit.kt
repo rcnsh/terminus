@@ -3,13 +3,14 @@ package sh.rcn.terminus.widget
 internal data class BarFit(
     val headline: String,
     val headSp: Float,
+    val headRows: Int,
     val small: List<Line>,
     val smallScale: Float,
     val isMarked: Boolean,
     val isBadgeUnder: Boolean,
     val hasButton: Boolean,
 ) {
-    private class Head(val text: String, val leastDp: Float, val overSmall: Float, val canCut: Boolean = false)
+    private class Head(val text: String, val leastDp: Float, val overSmall: Float, val canCut: Boolean = false, val rows: Int = 1)
 
     private class Row(val lines: List<Line>, val isMarked: Boolean = false) {
         val rows = lines.maxOfOrNull { it.rows } ?: 1
@@ -51,10 +52,16 @@ internal data class BarFit(
             val leg = face.leg
             val badge = leg?.svc?.let { badgeText(it, leg.paid) }
             val base = headSp(h)
-            val full = Head(face.headline, FULL_DP, FULL_OVER_SMALL)
-            val short = Head(face.short ?: face.headline, SHORT_DP, SHORT_OVER_SMALL)
-            val heads =
-                listOfNotNull(full, short, Head(face.headline, FULL_DP, FULL_OVER_SMALL, canCut = true).takeIf { face.short == null })
+            val said = face.besideBadge
+            val full = Head(said, FULL_DP, FULL_OVER_SMALL)
+            val short = Head(face.short ?: said, SHORT_DP, SHORT_OVER_SMALL)
+            val last =
+                when {
+                    face.short != null -> null
+                    said.any(Char::isDigit) -> Head(said, SHORT_DP, SHORT_OVER_SMALL, rows = 2)
+                    else -> Head(said, FULL_DP, FULL_OVER_SMALL, canCut = true)
+                }
+            val heads = listOfNotNull(full, short, last)
 
             fun fits(form: Form, least: Float, head: Float): BarFit? {
                 val isBeside = badge != null && !form.isBadgeUnder
@@ -78,13 +85,26 @@ internal data class BarFit(
                     val tall = if (isBare) 0f else form.row.rows * room.tall(HEAD_SP * k) + under
                     val smallest = maxOf(form.head.leastDp, if (isBare) 0f else form.head.overSmall * room.dp(HEAD_SP * k))
                     fun holdsHead(sp: Float) =
-                        if (form.head.canCut) width >= LEAST_EMS * room.dp(sp) else room.holds(form.head.text, sp, width, bold = true)
+                        when {
+                            form.head.canCut -> width >= LEAST_EMS * room.dp(sp)
+                            form.head.rows > 1 -> room.holdsWrapped(Line(form.head.text, sp, bold = true, rows = form.head.rows), width)
+                            else -> room.holds(form.head.text, sp, width, bold = true)
+                        }
                     room
                         .scales(head)
-                        .firstOrNull { holdsHead(base * it) && room.tall(base * it) + tall <= h }
+                        .firstOrNull { holdsHead(base * it) && form.head.rows * room.tall(base * it) + tall <= h }
                         ?.takeIf { room.dp(base * it) >= smallest }
                         ?.let {
-                            BarFit(form.head.text, base * it, form.row.lines.map { l -> l.at(k) }, k, form.row.isMarked, isUnder, hasButton)
+                            BarFit(
+                                form.head.text,
+                                base * it,
+                                form.head.rows,
+                                form.row.lines.map { l -> l.at(k) },
+                                k,
+                                form.row.isMarked,
+                                isUnder,
+                                hasButton,
+                            )
                         }
                 }
             }
@@ -97,15 +117,15 @@ internal data class BarFit(
                 listOf(false, true).filter { !it || badge != null }.flatMap { isUnder -> rows.map { Form(head, it, isUnder) } }
             }
 
-            val said = if (journeyLeads(face)) listOfNotNull(leg?.text, face.stopAndTime) else listOfNotNull(face.sub)
+            val words = if (journeyLeads(face)) listOfNotNull(leg?.text, face.stopAndTime) else listOfNotNull(face.sub)
             val mark = mark(face)
             val steps =
                 if (face.notes.isEmpty()) {
-                    val words = said.take(1).map { Row(listOf(Line(it, HEAD_SP, canCut = true))) }
-                    listOf(Step(placed(heads, words)), Step(placed(heads, listOf(Row(emptyList())))))
+                    val under = words.take(1).map { Row(listOf(Line(it, HEAD_SP, canCut = true))) }
+                    listOf(Step(placed(heads, under)), Step(placed(heads, listOf(Row(emptyList())))))
                 } else {
                     val notes = face.noteLines()
-                    val named = notes.flatMap { note -> said.map { Row(listOf(Line("$it · ", HEAD_SP), note)) } }
+                    val named = notes.flatMap { note -> words.map { Row(listOf(Line("$it · ", HEAD_SP), note)) } }
                     val alone = notes.map { Row(listOf(it)) }
                     val wrapped = notes.map { Row(listOf(it.copy(rows = 2))) }
                     listOf(
@@ -119,21 +139,35 @@ internal data class BarFit(
             return steps.firstNotNullOfOrNull(::first)
         }
 
-        private fun mark(face: Face): Row =
-            if (face.isUpdating) Row(listOf(Line(SHORT_UPDATING, HEAD_SP))) else Row(emptyList(), isMarked = true)
+        private fun mark(face: Face): Row = Row(listOfNotNull(face.shortUpdating()), isMarked = !face.isUpdating)
 
         private fun headSp(h: Float): Float = if (h < LARGEST_DP) 18f else 20f
 
         private fun cut(room: TextRoom, face: Face, across: Float, h: Float): BarFit {
-            val text = face.short ?: face.headline
+            val text = face.short ?: face.besideBadge
             val mark = mark(face).takeIf { face.notes.isNotEmpty() }
             val isBadgeUnder = face.leg?.svc != null
             val hasRow = mark != null || isBadgeUnder
-            val k = room.largest { room.tall(headSp(h) * it) + (if (hasRow) room.tall(HEAD_SP * it) + SMALL_BADGE_TALL_DP else 0f) <= h }
-            val sp = headSp(h) * minOf(k, room.largest { room.holds(text, headSp(h) * it, across, bold = true) })
-            return BarFit(text, sp, mark?.lines.orEmpty().map { it.at(k) }, k, mark?.isMarked == true, isBadgeUnder, hasButton = false)
+            val base = headSp(h)
+            fun under(k: Float) = if (hasRow) room.tall(HEAD_SP * k) + SMALL_BADGE_TALL_DP else 0f
+            val single = room.largest { room.tall(base * it) + under(it) <= h }
+            val one = minOf(single, room.largest { room.holds(text, base * it, across, bold = true) })
+            val two = room.largest {
+                room.holdsWrapped(Line(text, base * it, bold = true, rows = 2), across) && 2 * room.tall(base * it) + under(it) <= h
+            }
+            val rows = if (two > one) 2 else 1
+            val sp = base * maxOf(one, two)
+            val k = if (rows == 1) single else room.largest { 2 * room.tall(sp) + under(it) <= h }
+            return BarFit(
+                text,
+                sp,
+                rows,
+                mark?.lines.orEmpty().map { it.at(k) },
+                k,
+                mark?.isMarked == true,
+                isBadgeUnder,
+                hasButton = false,
+            )
         }
     }
 }
-
-private const val SHORT_UPDATING = "…"

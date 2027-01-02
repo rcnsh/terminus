@@ -19,9 +19,11 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.Phase
+import sh.rcn.terminus.widget.BarFit
 import sh.rcn.terminus.widget.BarLayout
 import sh.rcn.terminus.widget.DayLayout
 import sh.rcn.terminus.widget.Face
+import sh.rcn.terminus.widget.Line
 import sh.rcn.terminus.widget.Mode
 import sh.rcn.terminus.widget.RefreshAction
 import sh.rcn.terminus.widget.Refresher
@@ -32,6 +34,7 @@ import sh.rcn.terminus.widget.UPDATING
 import sh.rcn.terminus.widget.WidgetLook
 import sh.rcn.terminus.widget.WidgetShape
 import sh.rcn.terminus.widget.badgeText
+import sh.rcn.terminus.widget.holdsWrapped
 
 class NextBusEveryAnswerTest {
     private class Sized(private val scale: Float) : ContextWrapper(App()) {
@@ -46,6 +49,7 @@ class NextBusEveryAnswerTest {
     private val languages = listOf("values" to "", "values-zh" to "zh")
     private val notAnswers = setOf("day.json", "day-needs-stop.json", "nearby-home.json", "nearby-list.json", "setup.json")
     private val time = Regex("\\d{1,2}:\\d{2}")
+    private val shownTime = Regex("(?<![T\\d:])(\\d\\d):(\\d\\d)(?![\\d:])")
 
     private val bars = listOf(110f to 50f, 130f to 60f, 220f to 50f, 276f to 51f, 373f to 100f, 412f to 129f)
     private val squares = listOf(130f to 130f, 146f to 146f, 146f to 178f, 178f to 300f, 219f to 140f)
@@ -67,6 +71,10 @@ class NextBusEveryAnswerTest {
             .listFiles { f -> f.name.endsWith(".json") && f.name !in notAnswers }!!
             .sortedBy { it.name }
             .associate { it.nameWithoutExtension to NextAnswer.parse(JSONObject(change(it.readText()))) }
+
+    private fun twelveHour(folder: String): (String) -> String = { json ->
+        shownTime.replace(json) { if (folder.isEmpty()) "12:${it.groupValues[2]} pm" else "下午12:${it.groupValues[2]}" }
+    }
 
     private fun clock(ms: Long) = "%tR".format(Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Singapore")))
 
@@ -171,6 +179,59 @@ class NextBusEveryAnswerTest {
     }
 
     @Test
+    fun everyBarHoldsTheTimeAndTheBusOfEveryAnswer() {
+        val wrong = mutableListOf<String>()
+        for ((words, folder) in languages) {
+            TestStrings.install(words)
+            val faces =
+                answers(folder, twelveHour(folder)).flatMap { (name, a) ->
+                    val stale = a.card!!.staleAtMs!!
+                    val states =
+                        listOf(null, UPDATING, L.s(R.string.unexpected_answer)).map { face(a, stale - 1, it) } +
+                            a.whenOld().map { face(a, it) }
+                    states.map { Triple(name, a.card.leaveBy, it) }
+                }
+            val different = faces.distinctBy { (_, _, f) -> listOf(f.headline, f.short, f.leg, f.notes, f.sub, f.journey?.bus) }
+            val was = L.s(R.string.time_was, "").trim()
+            for ((name, leaveBy, f) in different) {
+                val figure = time.find(f.headline)?.value
+                for (font in listOf(1f, 1.3f, 2f)) {
+                    val room = estimatedRoom(font)
+                    for (w in listOf(110, 118, 130, 148, 166, 186, 200, 220, 276, 373)) for (h in listOf(50f, 60f, 100f)) {
+                        val fit = BarFit.of(room, f, w.toFloat(), h, 40f)
+                        val badge = f.leg?.svc?.let { badgeText(it, f.leg!!.paid) }
+                        val beside = if (badge != null && !fit.isBadgeUnder) room.wide(badge, 16f, true) + 26f else 0f
+                        val across = w - 16f - (if (fit.hasButton) 40f else 0f) - beside
+                        val line = Line(fit.headline, fit.headSp, bold = true, rows = fit.headRows)
+                        val isWhole =
+                            if (fit.headRows > 1) room.holdsWrapped(line, across)
+                            else room.holds(fit.headline, fit.headSp, across, bold = true)
+                        val isNamed = badge != null || fit.headline == f.headline || f.headline == leaveBy
+                        val hasRow = fit.isBadgeUnder || fit.isMarked || fit.small.isNotEmpty()
+                        val rows = fit.small.maxOfOrNull { it.rows } ?: 1
+                        val tall = fit.headRows * room.tall(fit.headSp) + if (hasRow) rows * room.tall(12f * fit.smallScale) else 0f
+                        val problems =
+                            listOfNotNull(
+                                "no time".takeIf { figure != null && figure !in fit.headline },
+                                "time cut".takeIf { figure != null && !isWhole },
+                                "time too small".takeIf { figure != null && room.dp(fit.headSp) < 10.5f },
+                                "past time reads as to come".takeIf { was in f.headline && was !in fit.headline },
+                                "no service".takeIf { !isNamed },
+                                "too tall".takeIf { tall > h },
+                                "no warning"
+                                    .takeIf {
+                                        f.notes.isNotEmpty() && !fit.isMarked && fit.small.none { it.text in f.notes || it.text == "…" }
+                                    },
+                            )
+                        if (problems.isNotEmpty()) wrong += "$problems: $name, ${f.headline}, ${f.notes}, $w x $h at $font: $fit"
+                    }
+                }
+            }
+        }
+        assertEquals("${wrong.size} wrong", "", wrong.take(20).joinToString("\n"))
+    }
+
+    @Test
     fun whatIsHeardIsWhatIsSeen() = inEveryLanguage { words, answers ->
         val wrong = mutableListOf<String>()
         for ((name, a) in answers) {
@@ -220,6 +281,26 @@ class NextBusEveryAnswerTest {
             }
         }
         assertEquals("${lost.size} lost", "", lost.take(20).joinToString("\n"))
+    }
+
+    @Test
+    fun aBarDrawsWhatWasFittedItsBadgeItsMarkInTheLateColourAndItsRefreshButton() {
+        TestStrings.install()
+        val a = answers("") { it }.getValue("class-bus")
+        val f = face(a, a.card!!.staleAtMs!! - 1, L.s(R.string.offline))
+        for (w in listOf(110f, 118f, 150f, 373f)) {
+            val room = estimatedRoom(1f)
+            val fit = BarFit.of(room, f, w, 50f, 40f)
+            val drawn = drawn(f, a, w, 50f)
+            assertTrue("$w: ${drawn.words}", fit.headline in drawn.words.joinToString(""))
+            assertEquals("$w", w > 200f, "Leave by" in fit.headline)
+            assertEquals("$w", w > 200f, "Leave by" in drawn.words.joinToString(""))
+            assertEquals("$w: one badge", 1, drawn.words.count { it == "R2" })
+            assertEquals("$w", look.sky.late.takeIf { fit.isMarked }, drawn.icon(R.drawable.ic_warning))
+            assertEquals("$w", look.sky.ink.takeIf { fit.hasButton }, drawn.icon(R.drawable.ic_refresh))
+        }
+        assertTrue(BarFit.of(estimatedRoom(1f), f, 110f, 50f, 40f).isMarked)
+        assertTrue(BarFit.of(estimatedRoom(1f), f, 118f, 50f, 40f).hasButton)
     }
 
     @Test

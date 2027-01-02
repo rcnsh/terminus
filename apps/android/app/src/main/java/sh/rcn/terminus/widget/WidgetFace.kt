@@ -46,6 +46,9 @@ internal data class Face(
     val bigLabel: String?
         get() = big?.let { headline.replace(it, "").trim(' ', ',', '·').ifEmpty { null } }
 
+    val besideBadge: String
+        get() = leg?.svc?.let { headline.removePrefix("$it · ") } ?: headline
+
     fun spoken(): String {
         val comma = L.s(R.string.clause_sep)
         val bus = leg?.svc?.let { L.s(if (leg.paid) R.string.a11y_bus_paid else R.string.a11y_bus, it) }

@@ -310,7 +310,7 @@ internal fun BarLayout(s: Scene, w: Float, h: Float) {
                     Spacer(GlanceModifier.width(BarFit.BADGE_GAP_DP.dp))
                 }
             Column(GlanceModifier.defaultWeight()) {
-                Headline(face.copy(headline = fit.headline), sky, fit.headSp.sp, lines = 1)
+                Headline(face.copy(headline = fit.headline), sky, fit.headSp.sp, lines = fit.headRows)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     leg?.svc
                         ?.takeIf { fit.isBadgeUnder }
