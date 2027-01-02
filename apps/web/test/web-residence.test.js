@@ -349,6 +349,19 @@ for (const where of ['setup', 'Settings'])
     assert.deepEqual([s.puts[2].body.home, s.puts[2].body.homeWalkMin], [homeOf('UTR'), named('UTR').walkMin]);
   });
 
+test('Settings: the saved residence chosen again after a new walk sends its usual walk, not the home', async () => {
+  const s = await settings(homeOf('PGP'));
+  s.P.edit((x) => (x.homeWalkMin = 9));
+  await s.answered();
+  await s.choose(s.$('#residence'), '');
+  await s.choose(s.$('#residence'), 'PGP');
+  assert.equal(s.puts.length, 2);
+  const elsewhere = { stops: ['COM3'], residence: null };
+  await s.puts[1].changedElsewhere({ home: elsewhere, homeWalkMin: 11 });
+  assert.equal(s.puts.length, 3);
+  assert.deepEqual([s.puts[2].body.home, s.puts[2].body.homeWalkMin], [elsewhere, named('PGP').walkMin]);
+});
+
 test('setup opens on the residence the profile names', async () => {
   assert.deepEqual((await setup(homeOf('TEMBUSU'))).chosen(), ['Tembusu College']);
   assert.deepEqual((await setup(homeOf('SHEARES'))).chosen(), ['Sheares Hall']);

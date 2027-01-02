@@ -754,10 +754,25 @@ private func favourites(_ n: Int) -> [[String: Any]] {
         #expect(waits.kept.homeStops == ["PGPR", "PGP"] && waits.kept.homeWalkMin == 3)
     }
 
-    @Test func anotherResidenceWithTheSameUsualWalkIsSavedWithItOverOneSetOnAnotherDevice() async throws {
+    private func twoResidences() throws -> [Campus.Residence] {
         let json =
             #"[{"code":"PGP","name":"PGP","stops":["PGPR","PGP"],"walkMin":3},{"code":"UTR","name":"UTR","stops":["UTOWN"],"walkMin":3}]"#
-        let residences = try JSONDecoder().decode([Campus.Residence].self, from: Data(json.utf8))
+        return try JSONDecoder().decode([Campus.Residence].self, from: Data(json.utf8))
+    }
+
+    @Test func theSavedResidencePickedAgainRightAfterAnotherIsTheOneKept() async throws {
+        let residences = try twoResidences()
+        let rider = Rider(ProfileAccount())
+        await rider.saved(rider.saver.residence(residences[0]))
+        rider.tap(rider.saver.residence(residences[1]))
+        rider.tap(rider.saver.residence(residences[0]))
+        #expect(rider.doc.homeStops == ["PGPR", "PGP"])
+        await rider.saver.flush()
+        #expect(rider.kept.homeStops == ["PGPR", "PGP"] && !rider.saver.saving)
+    }
+
+    @Test func anotherResidenceWithTheSameUsualWalkIsSavedWithItOverOneSetOnAnotherDevice() async throws {
+        let residences = try twoResidences()
         let rider = Rider(ProfileAccount())
         await rider.saved(rider.saver.residence(residences[0]))
         rider.account.changeElsewhere("home", Self.another)
