@@ -191,8 +191,11 @@ class NextBusEveryAnswerTest {
         val a = answers("") { it }.getValue("class-bus")
         val due = a.card!!.journey!!.boardAtMs!!
         assertEquals(a.leaveAtMs, Refresher.redrawAt(a, a.card.staleAtMs!!))
-        assertEquals(due, Refresher.redrawAt(a, a.leaveAtMs!!))
-        assertNull(Refresher.redrawAt(a, due))
+        assertNull("the refresh has nothing more to wait for", Refresher.redrawAt(a, a.leaveAtMs!!))
+        assertEquals(due, Refresher.oldBusGoneAt(a, a.leaveAtMs))
+        assertNull(Refresher.oldBusGoneAt(a, due))
+        val fresh = a.copy(card = a.card.copy(staleAtMs = due + 1))
+        assertNull("a trip that is not old when its bus is due", Refresher.oldBusGoneAt(fresh, a.leaveAtMs))
     }
 
     @Test

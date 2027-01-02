@@ -176,7 +176,7 @@ internal object NearbyShared {
         return store.paired &&
             now - store.nearbyFetchedAt >= REFETCH_MS &&
             (!onRedraw || now >= (refetchAt(store) ?: 0L)) &&
-            Locator.lastKnown(ctx) != null &&
+            locate(ctx, false) != null &&
             wanted(ctx)
     }
 

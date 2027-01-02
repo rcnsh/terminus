@@ -9,6 +9,8 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import java.io.File
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,7 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NearbyReply
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.sessionFor
@@ -650,6 +653,20 @@ class WidgetModeTest {
     }
 
     @Test
+    fun aSignThatHasEndedIsDrawnAwayBeforeTheOldPlaceThatIsDueAsks() = widget {
+        onHomeScreen {
+            sends { taps(com3) }.gets(200, answer)
+            runBlocking { updateAppWidgetState(app, id) { it[WidgetModes.MODE_FETCHED] = System.currentTimeMillis() - 3_600_000 } }
+            Store(app).tapLimits = setOf(System.currentTimeMillis() - 1)
+            redraws.clear()
+            RefreshReceiver().onReceive(app, Sent(Refresher.ACTION_REDRAW_CHOSEN))
+            Net.settle()
+            assertEquals(1, Net.open().size)
+            assertEquals("before it asks", 0, redraws.first().asking)
+        }
+    }
+
+    @Test
     fun theCombinedWidgetShowsAndSpeaksWhyNearbyOrItsPlaceWasNotRefreshed() {
         for (mode in listOf(com3, Mode.Nearby)) widget {
             onHomeScreen {
@@ -659,6 +676,36 @@ class WidgetModeTest {
                 val drawn = last(id)
                 for (text in listOf(drawn.words.joinToString(), drawn.spoken!!)) assertTrue("${mode.id}: $text", "No buses today" in text)
                 assertFalse("${calm.words}", calm.words.any { "No buses today" in it })
+            }
+        }
+    }
+
+    @Test
+    fun aPlacesAlarmsFollowTheServersClock() = widget {
+        HomeScreen(app, PlacesWidget() to id).use {
+            val json = JSONObject(answer)
+            val leave = Instant.parse(json.getJSONObject("leave").getString("at")).toEpochMilli()
+            val stale = leave - 60_000
+            val old = Instant.ofEpochMilli(stale).toString()
+            json.getJSONObject("card").put("staleAt", old).put("nextChangeAt", old)
+            val due = NextAnswer.parse(json).card!!.journey!!.boardAtMs!!
+            sends { taps(com3) }.gets(200, json.toString())
+            fun date(ms: Long) = DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochMilli(ms).atOffset(ZoneOffset.UTC))
+            fun alarmsAt(now: Long) = runBlocking {
+                updateAppWidgetState(app, id) { it[WidgetModes.MODE_AT] = now }
+                WidgetModes.alarms(app, now, exact = true)
+            }
+            val real = System.currentTimeMillis() / 1_000 * 1_000
+            try {
+                for (ahead in listOf(0L, 600_000L, -600_000L)) {
+                    ServerClock.observe(date(real + ahead), real)
+                    assertEquals("$ahead: old", stale - ahead + 1_000, alarmsAt(stale - ahead - 1).refreshAt)
+                    assertEquals("$ahead: leave", leave - ahead + 1_000, alarmsAt(stale - ahead).refreshAt)
+                    assertEquals("$ahead: bus gone", due - ahead + 1_000, alarmsAt(due - ahead - 1).busGoneAt)
+                    assertNull("$ahead: only once", alarmsAt(due - ahead).busGoneAt)
+                }
+            } finally {
+                ServerClock.observe(date(real), real)
             }
         }
     }
@@ -684,8 +731,8 @@ class WidgetModeTest {
         HomeScreen(app, PlacesWidget() to id).use {
             sends { taps(Mode.Nearby) }.gets(200, nearby)
             val now = System.currentTimeMillis()
-            val next = runBlocking { WidgetModes.nextRedrawAt(app, now) }
-            assertEquals(NearbyShared.redrawAt(app, now), next)
+            val next = runBlocking { WidgetModes.alarms(app, now, exact = true).refreshAt }
+            assertEquals(NearbyShared.redrawAt(app, now)!! + 1_000, next)
             assertTrue("$next", next!! < now + WidgetModes.KEEP_MS - 60_000)
             runBlocking { updateAppWidgetState(app, id) { it[WidgetModes.MODE_FETCHED] = now - 3_600_000 } }
             assertFalse("the shared board is fresh", runBlocking { WidgetModes.anyDue(app) })

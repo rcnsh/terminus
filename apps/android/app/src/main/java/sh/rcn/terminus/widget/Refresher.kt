@@ -271,7 +271,13 @@ object Refresher {
             if (store.lastError != null || answer?.refreshFailed == true) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
         val sky = ServerClock.fromDevice(nextPhaseAt(System.currentTimeMillis()))
         val at =
-            listOfNotNull(answer?.let { redrawAt(it, now) }, answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now }, day, sky)
+            listOfNotNull(
+                    answer?.let { redrawAt(it, now) },
+                    answer?.let { oldBusGoneAt(it, now) },
+                    answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now },
+                    day,
+                    sky,
+                )
                 .minOrNull()
                 ?.let { ServerClock.toDevice(it) + 1_000 }
         if (at == null || (before != null && at >= before)) am.cancel(redrawIntent(ctx))
@@ -283,6 +289,8 @@ object Refresher {
         val intent = redrawIntent(ctx, requestCode = 11)
         if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
     }
+
+    internal fun busGoneIntent(ctx: Context): PendingIntent = redrawIntent(ctx, requestCode = 12)
 
     private fun redrawIntent(ctx: Context, requestCode: Int = 1): PendingIntent =
         ctx.pendingBroadcast(requestCode, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
@@ -320,9 +328,11 @@ object Refresher {
         val card = answer.card
         val ride = card?.ride?.takeIf { card.phase == "riding" }?.let { RideStyle.nextRedrawAt(it, now) }
         val leave = answer.leaveAtMs?.takeIf { answer.mode != "rest" }
-        val due = card?.journey?.boardAtMs?.takeIf { isOld(answer, it) }
-        return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, due, ride).filter { it > now }.minOrNull()
+        return listOfNotNull(card?.nextChangeAtMs, card?.staleAtMs, leave, ride).filter { it > now }.minOrNull()
     }
+
+    internal fun oldBusGoneAt(answer: NextAnswer, now: Long): Long? =
+        answer.card?.journey?.boardAtMs?.takeIf { it > now && isOld(answer, it) }
 
     internal inline fun afterSave(step: () -> Unit) {
         try {
@@ -391,6 +401,7 @@ object Refresher {
             cancel(redrawIntent(ctx))
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
+            cancel(busGoneIntent(ctx))
         }
         TapsOut.forget(ctx)
         Store(ctx).refreshAlarmAt = 0
@@ -403,6 +414,7 @@ object Refresher {
             cancel(redrawIntent(ctx))
             cancel(WidgetModes.alarmIntent(ctx))
             cancel(WidgetModes.backstopIntent(ctx))
+            cancel(busGoneIntent(ctx))
         }
         if (active(ctx)) return
         WorkManager.getInstance(ctx).run {
@@ -501,6 +513,7 @@ class RefreshReceiver : BroadcastReceiver() {
                     TapsOut.redraw(context)
                     val store = Store(context)
                     Refresher.armRedraw(context, store, before = store.refreshAlarmAt.takeIf { it > System.currentTimeMillis() })
+                    WidgetModes.armBusGone(context)
                 }
             Refresher.ACTION_REDRAW_CHOSEN ->
                 finishAsync(context, Dispatchers.IO) {

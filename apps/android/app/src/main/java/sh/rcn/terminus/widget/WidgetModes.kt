@@ -412,21 +412,63 @@ object WidgetModes {
     private suspend fun showsNearby(ctx: Context, chosen: List<Chosen>): Boolean =
         chosen.any { it.mode == Mode.Nearby } || NearbyShared.wanted(ctx)
 
-    internal suspend fun nextRedrawAt(ctx: Context, now: Long): Long? {
-        if (!Store(ctx).paired) return null
+    internal class Alarms(val refreshAt: Long?, val backstopAt: Long?, val busGoneAt: Long?)
+
+    internal suspend fun alarms(ctx: Context, now: Long, exact: Boolean): Alarms {
+        if (!Store(ctx).paired) return Alarms(null, null, null)
         val chosen = chosen(ctx, now)
         val shared = if (showsNearby(ctx, chosen)) NearbyShared.redrawAt(ctx, now) else null
-        return (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+        val at = (chosen.map { redrawAt(it.at, it.answer, now) } + shared).filterNotNull().minOrNull()
+        val busGoneAt =
+            chosen
+                .mapNotNull { c -> c.answer?.let { Refresher.oldBusGoneAt(it, ServerClock.fromDevice(now)) } }
+                .minOrNull()
+                ?.let(ServerClock::toDevice)
+        fun set(at: Long?) = at?.let { stepTo(it + 1_000, now, exact) }
+        return Alarms(set(at), backstopAt(at, exact), set(busGoneAt))
     }
 
+    internal interface Setter {
+        val isExact: Boolean
+
+        fun refreshAt(at: Long?)
+
+        fun backstopAt(at: Long?)
+
+        fun busGoneAt(at: Long?)
+    }
+
+    private class SystemSetter(private val ctx: Context, private val am: AlarmManager) : Setter {
+        override val isExact
+            get() = am.canScheduleExactAlarms()
+
+        override fun refreshAt(at: Long?) = set(at, alarmIntent(ctx))
+
+        override fun backstopAt(at: Long?) {
+            val intent = backstopIntent(ctx)
+            if (at == null) am.cancel(intent) else am.setAndAllowWhileIdle(AlarmManager.RTC, at, intent)
+        }
+
+        override fun busGoneAt(at: Long?) = set(at, Refresher.busGoneIntent(ctx))
+
+        private fun set(at: Long?, intent: PendingIntent) {
+            if (at == null) am.cancel(intent) else am.setWhileIdle(at, intent, wake = false)
+        }
+    }
+
+    internal var setter: (Context) -> Setter? = { ctx -> ctx.getSystemService(AlarmManager::class.java)?.let { SystemSetter(ctx, it) } }
+
     suspend fun armChosen(ctx: Context) {
-        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val now = System.currentTimeMillis()
-        val exact = am.canScheduleExactAlarms()
-        val at = nextRedrawAt(ctx, now)
-        if (at == null) am.cancel(alarmIntent(ctx)) else am.setWhileIdle(stepTo(at + 1_000, now, exact), alarmIntent(ctx), wake = false)
-        val backstop = backstopAt(at, exact)
-        if (backstop == null) am.cancel(backstopIntent(ctx)) else am.setAndAllowWhileIdle(AlarmManager.RTC, backstop, backstopIntent(ctx))
+        val set = setter(ctx) ?: return
+        val alarms = alarms(ctx, System.currentTimeMillis(), set.isExact)
+        set.refreshAt(alarms.refreshAt)
+        set.backstopAt(alarms.backstopAt)
+        set.busGoneAt(alarms.busGoneAt)
+    }
+
+    suspend fun armBusGone(ctx: Context) {
+        val set = setter(ctx) ?: return
+        set.busGoneAt(alarms(ctx, System.currentTimeMillis(), set.isExact).busGoneAt)
     }
 
     internal fun backstopAt(at: Long?, exact: Boolean): Long? = at?.takeIf { exact }?.plus(BACKSTOP_MS)
