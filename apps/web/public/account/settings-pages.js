@@ -31,6 +31,7 @@ import {
   ResidenceOptions,
   residenceFor,
   limit,
+  livesIn,
   placeMax,
   residencesByName,
   saveNow,
@@ -331,10 +332,7 @@ export function Trips() {
               const r = residences.find((x) => x.code === e.currentTarget.value);
               setOffCampus(!r);
               if (!r) return;
-              edit((x) => {
-                x.home = { stops: [...r.stops], residence: r.code };
-                x.homeWalkMin = r.walkMin;
-              });
+              edit(livesIn(r));
             }}
           >
             <option value="">${t('Off campus')}</option>

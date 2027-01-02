@@ -533,3 +533,63 @@ test('a change made while the page asks who is signed in waits: sent for the sam
     await settled();
     assert.deepEqual([s.puts.length, P.toastText.get()], [1, null]);
   }));
+
+test('in Settings, a residence picked again after a new walk carries the home only while it is not saved', () =>
+  withServer(async (s) => {
+    P.campus.set(CAMPUS);
+    const r = CAMPUS.residences.find((x) => x.code === 'PGP');
+    s.answers.push(() => json({ error: 'bad home' }, 400));
+    P.edit(P.livesIn(r));
+    P.edit((x) => (x.homeWalkMin = 9));
+    P.edit(P.livesIn(r));
+    await until(() => s.saved() || s.puts.length > 1);
+    await settled();
+    assert.deepEqual([s.doc.home?.residence, s.doc.homeWalkMin], ['PGP', r.walkMin], 'the second tap still saves the home');
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    s.elsewhere((doc) => (doc.home = { stops: ['COM3'], residence: null }));
+    P.edit(P.livesIn(r));
+    await settled();
+    assert.deepEqual([s.doc.home.stops, s.doc.homeWalkMin], [['COM3'], r.walkMin]);
+  }));
+
+test('a residence picked again while its new walk goes over another device’s home leaves that home', () =>
+  withServer(async (s) => {
+    P.campus.set(CAMPUS);
+    const r = CAMPUS.residences.find((x) => x.code === 'PGP');
+    P.edit(P.livesIn(r));
+    await settled();
+    s.elsewhere((doc) => (doc.home = { stops: ['COM3'], residence: null }));
+    s.answers.push(
+      () => json({ error: 'changed' }, 412),
+      (put) => {
+        P.edit(P.livesIn(r));
+        return s.made(() => json(profileReply(s.doc), 200, { etag: `"${s.version}"` }))(put);
+      },
+    );
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.deepEqual(
+      s.puts.slice(-2).map(({ body }) => [body.home.stops, body.homeWalkMin]),
+      [
+        [['COM3'], 9],
+        [['COM3'], r.walkMin],
+      ],
+    );
+  }));
+
+test('an edit that changes nothing sends the run that waits, at once and once', () =>
+  withServer(async (s) => {
+    P.edit((x) => (x.homeWalkMin = 9), { run: true });
+    await settled();
+    assert.equal(s.puts.length, 0, 'the run waits for more');
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.deepEqual(
+      s.puts.map((put) => put.body.homeWalkMin),
+      [9],
+    );
+    P.edit((x) => (x.homeWalkMin = 9));
+    await settled();
+    assert.equal(s.puts.length, 1);
+  }));

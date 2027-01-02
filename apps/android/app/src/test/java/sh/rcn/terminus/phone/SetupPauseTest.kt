@@ -484,6 +484,22 @@ class SetupPauseTest {
         }
 
     @Test
+    fun aHomeThatWaitsIsSentOnceByChoosingItAgainAndNotAgainOnceSaved() =
+        phone(null) {
+            homeFails(500)
+            val choose = { vm.edit { it.setHomeStops(listOf("UTOWN")) } }
+            assertTrue("it waits", Net.open().none { it.path == "/api/me/profile" })
+            choose()
+            Net.settle()
+            val again = put()
+            assertEquals(listOf("UTOWN"), again.doc().homeStops)
+            answer(again, 200, again.body.toString())
+            choose()
+            Net.settle()
+            assertTrue(Net.open().none { it.path == "/api/me/profile" })
+        }
+
+    @Test
     fun importOrItsConfirmationBeforeTheSaveFailsSendsTheHomeOnceMoreAndSaysNothing() {
         for (confirms in listOf(false, true)) phone(null) {
             answer(startSetup(), 200, MADE)

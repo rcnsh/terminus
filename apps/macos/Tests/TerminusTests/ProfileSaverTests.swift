@@ -735,6 +735,25 @@ private func favourites(_ n: Int) -> [[String: Any]] {
         #expect(rider.kept.homeStops == stops && rider.account.puts.count == 3 && !rider.saver.saving)
     }
 
+    @Test func aResidencePickedAgainAfterANewWalkCarriesTheHomeOnlyWhileItIsNotSaved() async throws {
+        let pgp = try JSONDecoder().decode(
+            Campus.Residence.self, from: Data(#"{"code":"PGP","name":"PGP","stops":["PGPR","PGP"],"walkMin":3}"#.utf8))
+        let rider = Rider(ProfileAccount())
+        await rider.saved(rider.saver.residence(pgp))
+        await rider.saved { $0.homeWalkMin = 9 }
+        rider.account.changeElsewhere("home", Self.another)
+        await rider.saved(rider.saver.residence(pgp))
+        #expect(rider.kept.homeStops == ["COM3"] && rider.kept.homeWalkMin == 3)
+        let waits = Rider(ProfileAccount(refusing: [1], holding: true))
+        waits.tap(waits.saver.residence(pgp))
+        await until { waits.account.waiting == 1 }
+        waits.tap { $0.homeWalkMin = 9 }
+        waits.tap(waits.saver.residence(pgp))
+        waits.account.release()
+        await waits.saver.flush()
+        #expect(waits.kept.homeStops == ["PGPR", "PGP"] && waits.kept.homeWalkMin == 3)
+    }
+
     @Test func aPressBeforeTheSaveFailsSendsItOnceMoreAndSaysNothing() async {
         let rider = await choosing(breaking: [1]) { $0.saver.sendNow() }
         #expect(homes(rider) == [["KR-MRT"], ["KR-MRT"]])

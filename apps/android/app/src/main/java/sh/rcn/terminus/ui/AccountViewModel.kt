@@ -46,6 +46,7 @@ import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.ProfileSaver
 import sh.rcn.terminus.ProfileServer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Residence
 import sh.rcn.terminus.RestoreTicket
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.SaveNotes
@@ -527,6 +528,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         trackSetupEdits()
     }
 
+    fun setResidence(r: Residence) {
+        edit(change = saver.residence(_state.value.profile ?: return, r))
+    }
+
     private var savingSetup: Job? = null
 
     private fun trackSetupEdits() {
@@ -796,7 +801,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var langSent: String? = null
 
     private fun sendLang(lang: String, tell: Boolean) {
-        langSent = lang
+        if ((_state.value.profile ?: return).lang != lang) langSent = lang
         edit(tell = tell) { it.lang = lang }
     }
 

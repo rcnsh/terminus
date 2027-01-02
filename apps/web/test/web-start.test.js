@@ -1759,6 +1759,55 @@ test('a new stop does not carry the walk, and takes one typed before it', async 
   }
 });
 
+for (const [what, pick] of Object.entries(PICKS)) {
+  test(`${what} picked again after a new walk does not carry the home, unless the home is not saved yet`, async () => {
+    for (const isSaved of [true, false]) {
+      const s = await homeStep();
+      await pick(s);
+      const { home, homeWalkMin } = s.puts()[0].body;
+      if (isSaved) await saved(s.puts()[0]);
+      else await notSaved(s, s.puts()[0]);
+      await typeWalk('9');
+      if (isSaved && what === 'a residence') {
+        await s.next();
+        await saved(s.puts()[1], 2);
+        await s.click(s.$('.ob-back'));
+      }
+      await pick(s);
+      const put = await otherDeviceSaid(s, s.puts().at(-1), { home: ELSEWHERE, homeWalkMin: 11 });
+      assert.deepEqual(homeAndWalk(put), ['"9"', isSaved ? ['COM3'] : home.stops, what === 'a stop' ? 9 : homeWalkMin]);
+    }
+  });
+
+  test(`${what} that waits is sent once by picking it again, and not again once saved`, async () => {
+    const s = await homeStep();
+    await pick(s);
+    await notSaved(s, s.puts()[0]);
+    assert.equal(s.puts().length, 1, 'it waits');
+    await pick(s);
+    assert.equal(s.puts().length, 2);
+    assert.deepEqual(s.puts()[1].body.home, s.puts()[0].body.home);
+    await saved(s.puts()[1]);
+    await pick(s);
+    assert.equal(s.puts().length, 2);
+  });
+}
+
+test('the nearest stop, found after the step is left, saves nothing', async () => {
+  for (const isLeft of [false, true]) {
+    const s = await homeStep();
+    let found;
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok) => (found = ok) }, configurable: true });
+    await s.click([...document.querySelectorAll('.ob-tile')].at(-1));
+    await s.click([...document.querySelectorAll('.ob-nearest button')][0]);
+    if (isLeft) await s.next();
+    const { lat, lon } = CAMPUS.stops.find((x) => x.code === 'MUSEUM');
+    found({ coords: { latitude: lat, longitude: lon, accuracy: 10 } });
+    await settle(20);
+    assert.equal(s.puts().length, isLeft ? 0 : 1);
+  }
+});
+
 const giveWidth = (t, width) => {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
   t.after(() => delete HTMLElement.prototype.clientWidth);

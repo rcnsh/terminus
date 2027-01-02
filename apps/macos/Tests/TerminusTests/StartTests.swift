@@ -132,6 +132,17 @@ extension TokenStoreTests {
             await until { !setup.saving }
             #expect(ProfileDoc(account.profile).homeStops == ["UTOWN"])
         }
+        let account = ProfileAccount(["seen": ["onboarding"]])
+        let setup = SetupModel(
+            profile: account.profile, campus: campus, session: { app.session }, version: "\"1\"", wire: account.wire)
+        setup.setResidence(residence)
+        setup.setHomeWalk(9)
+        await setup.flush()
+        await until { !setup.saving }
+        account.changeElsewhere("home", ["stops": ["COM3"], "residence": NSNull()])
+        setup.setResidence(residence)
+        await until { !setup.saving }
+        #expect(ProfileDoc(account.profile).homeStops == ["COM3"] && ProfileDoc(account.profile).homeWalkMin == residence.walkMin)
         await queuedRefreshesStart()
     }
 

@@ -174,6 +174,40 @@ private let link = "https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1"
         }
     }
 
+    private func pickingPGPAgainAfterANewWalk(_ pick: @escaping (Campus.Residence) -> Void, walk: @escaping () -> Void) async throws {
+        let campus = try JSONDecoder().decode(Campus.self, from: XCTUnwrap(SetupFiles.campus(zh: false)).data)
+        let residence = try XCTUnwrap(campus.residences.first { $0.code == "PGP" })
+        let pgp = #"{"stops":["PGPR","PGP"],"residence":"PGP"}"#
+        FakeServer.forget()
+        for (minutes, press) in [(residence.walkMin, { pick(residence) }), (9, walk)] {
+            FakeServer.reply(save, .init(body: #"{"home":\#(pgp),"homeWalkMin":\#(minutes)}"#, headers: ["etag": "\"1\""]))
+            press()
+            await FakeServer.quiet(for: 0.8)
+        }
+        XCTAssertEqual(FakeServer.asked(save).count, 2)
+        let newer = #"{"home":{"stops":["COM3"],"residence":null},"homeWalkMin":11}"#
+        FakeServer.reply(read, .init(body: newer, headers: ["etag": "\"9\""]))
+        FakeServer.reply(save, .init(status: 412))
+        pick(residence)
+        await FakeServer.until("it goes again on the newer profile") { FakeServer.asked(save).count >= 4 }
+        XCTAssertEqual((sent(3)["home"] as? [String: Any])?["stops"] as? [String], ["COM3"])
+        XCTAssertEqual(sent(3)["homeWalkMin"] as? Int, residence.walkMin)
+    }
+
+    func testInSetupAResidencePickedAgainAfterANewWalkDoesNotCarryTheHome() async throws {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        try await pickingPGPAgainAfterANewWalk({ setup.setResidence($0) }, walk: { setup.setHomeWalk(9) })
+    }
+
+    func testInSettingsAResidencePickedAgainAfterANewWalkDoesNotCarryTheHome() async throws {
+        await FakeServer.signIn()
+        let settings = SettingsModel.shared
+        await settings.refresh()
+        XCTAssertNotNil(settings.profile)
+        try await pickingPGPAgainAfterANewWalk({ settings.setResidence($0) }, walk: { settings.edit { $0.homeWalkMin = 9 } })
+    }
+
     func testFinishingBeforeTheSaveFailsSendsTheHomeOnceMoreWithTheMark() async {
         _ = await choosingAHome { $0.finish() }
         XCTAssertFalse(app.inSetup)

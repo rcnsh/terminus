@@ -39,7 +39,7 @@ internal class HomePick(
 
     fun residence(r: Residence) {
         forgetLookup()
-        account.edit { it.setResidence(r) }
+        account.setResidence(r)
     }
 
     fun stop(campus: Campus, code: String?) {

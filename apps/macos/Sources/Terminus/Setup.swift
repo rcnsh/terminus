@@ -264,7 +264,7 @@ final class SetupModel {
 
     func setResidence(_ r: Campus.Residence) {
         dropLookup()
-        edit { $0.setResidence(r) }
+        edit(saver.residence(r))
     }
 
     var places: [(key: String, label: String, to: String)] { doc.places.map { ($0.key, $0.label, $0.to) } }

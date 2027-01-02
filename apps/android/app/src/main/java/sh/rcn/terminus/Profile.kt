@@ -69,6 +69,8 @@ class ProfileDoc(json: JSONObject) {
         homeWalkMin = r.walkMin
     }
 
+    fun livesIn(r: Residence) = sameJson(copy().apply { setResidence(r) }.json.opt("home"), json.opt("home"))
+
     private fun setHome(stops: List<String>, residence: String?) {
         val unique = stops.distinct().take(3)
         val home = JSONObject().put("stops", JSONArray(unique)).put("residence", residence ?: JSONObject.NULL)

@@ -235,7 +235,7 @@ final class SettingsModel {
 
     func setResidence(_ r: Campus.Residence) {
         nearestStop.cancel()
-        edit { $0.setResidence(r) }
+        edit(saver.residence(r))
     }
 
     func setFirstHomeStop(_ code: String) {

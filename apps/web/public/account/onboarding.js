@@ -20,12 +20,14 @@ import {
   pendingText,
   pendingVenues,
   limit,
+  livesIn,
   loadCampus,
   profile,
   ResidenceOptions,
   residenceFor,
   residencesByName,
   notSavedText,
+  onlyNew,
   saveNow,
   saveSoon,
   sendKept,
@@ -624,20 +626,15 @@ function Home({ nav }) {
     setStop(r.stops[0]);
     setWalk(String(r.walkMin));
     walkGiven.now = String(r.walkMin);
-    saveSoon((x) => {
-      x.home = { stops: [...r.stops], residence: r.code };
-      x.homeWalkMin = r.walkMin;
-    });
+    saveSoon(livesIn(r));
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
   };
   const isHere = useRef(true);
   useEffect(() => () => void (isHere.current = false), []);
   const saveStop = (code) => {
     const walkToo = nav.pendingWalk.current?.();
-    saveSoon((x) => {
-      x.home = code ? homeWithStop(x.home, code) : null;
-      walkToo?.(x);
-    });
+    const live = (x) => (x.home = code ? homeWithStop(x.home, code) : null);
+    saveSoon(walkToo ? onlyNew(live, walkToo) : live);
   };
   const chooseStop = (code) => {
     if (!isHere.current) return;

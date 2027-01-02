@@ -153,7 +153,7 @@ class WiringTest {
             assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
         }
         val picked = source("ui/HomePick").substringAfter("fun residence(r: Residence) {").substringBefore("\n    }\n")
-        assertTrue(picked, picked.endsWith("account.edit { it.setResidence(r) }"))
+        assertTrue(picked, picked.endsWith("account.setResidence(r)"))
     }
 
     @Test

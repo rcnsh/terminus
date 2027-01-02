@@ -194,11 +194,20 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
-function changesNothing(change) {
-  const next = structuredClone(profile.get());
-  change(next);
-  return spelled(next) === spelled(profile.get());
+const isIn = (doc, change) => spelled(withChanges(doc, [change])) === spelled(doc);
+const changesNothing = (change) => isIn(profile.get(), change);
+
+export function onlyNew(...changes) {
+  const saved = sending ? sending.from : confirmed?.doc;
+  const fresh = changes.filter((change) => !(saved && isIn(saved, change) && changesNothing(change)));
+  return (x) => fresh.forEach((change) => change(x));
 }
+
+export const livesIn = (r) =>
+  onlyNew(
+    (x) => (x.home = { stops: [...r.stops], residence: r.code }),
+    (x) => (x.homeWalkMin = r.walkMin),
+  );
 
 export function edit(change, { run = false, quiet = false, saved = null } = {}) {
   if (!saved && changesNothing(change)) {
@@ -281,6 +290,7 @@ function sendSave() {
       let saved = null;
       for (let tries = 1; !saved; tries++) {
         if (!confirmed) loaded(await askFor(account));
+        batch.from ??= confirmed.doc;
         const sent = withChanges(confirmed.doc, changes);
         const wasOnline = navigator.onLine !== false;
         Object.assign(batch, { sent, wasOnline });

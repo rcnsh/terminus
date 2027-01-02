@@ -235,6 +235,11 @@ final class ProfileSaver {
         }
     }
 
+    func residence(_ r: Campus.Residence) -> ProfileDoc.Change {
+        let isSaved = [doc, saving ? confirmed : doc].allSatisfy { $0?.livesIn(r) == true }
+        return { if isSaved { $0.homeWalkMin = r.walkMin } else { $0.setResidence(r) } }
+    }
+
     func removePlace(_ key: String, by editor: Editor = .user) -> RemovedPlace? {
         guard let place = doc?.places.first(where: { $0.key == key }) else { return nil }
         var removed: RemovedPlace?

@@ -70,6 +70,11 @@ internal class ProfileSaver(
         }
     }
 
+    fun residence(current: ProfileDoc, r: Residence): ProfileChange {
+        val isSaved = current.livesIn(r) && (!saving || confirmed?.livesIn(r) == true)
+        return { if (isSaved) it.homeWalkMin = r.walkMin else it.setResidence(r) }
+    }
+
     fun owns(token: String) = owner == token
 
     fun takes(token: String, askedAt: Int) = !owns(token) || (!saving && revision == askedAt)

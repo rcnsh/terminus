@@ -99,6 +99,12 @@ class ResidencePickTest {
             return asked("PUT").isNotEmpty()
         }
 
+        fun fails(status: Int) {
+            Net.settle()
+            others()
+            answer(asked("PUT").single(), status, """{"error":"bad home"}""")
+        }
+
         fun refused(status: Int, newer: JSONObject) {
             Net.settle()
             others()
@@ -191,6 +197,26 @@ class ResidencePickTest {
             refused(412, JSONObject().put("home", JSONObject(home(listOf("KR-MRT"), null))).put("homeWalkMin", 11))
             assertEquals("the home alone is changed", 11, saving().getInt("homeWalkMin"))
             assertEquals("UTOWN", saving().getJSONObject("home").getJSONArray("stops").getString(0))
+        }
+    }
+
+    @Test
+    fun aResidencePickedAgainAfterANewWalkCarriesTheHomeOnlyWhileItIsNotSaved() {
+        val pgp = residence("PGP")
+        val com3 = JSONObject().put("home", JSONObject(home(listOf("COM3"), null))).put("homeWalkMin", 11)
+        for (isSaved in listOf(true, false)) phone {
+            val pick = HomePick(CoroutineScope(Dispatchers.Main), vm) { null }
+            reads("null")
+            pick.residence(pgp)
+            if (isSaved) saves(saving())
+            vm.edit { it.homeWalkMin = 9 }
+            if (isSaved) saves(saving())
+            pick.residence(pgp)
+            if (isSaved) refused(412, com3) else fails(400)
+            val sent = saving()
+            val stops = if (isSaved) listOf("COM3") else pgp.stops
+            assertEquals(JSONArray(stops).toString(), sent.getJSONObject("home").getJSONArray("stops").toString())
+            assertEquals(pgp.walkMin, sent.getInt("homeWalkMin"))
         }
     }
 

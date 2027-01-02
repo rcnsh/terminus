@@ -311,7 +311,7 @@ final class OnboardingModel {
 
     func setResidence(_ r: Campus.Residence) {
         nearestStop.cancel()
-        edit { $0.setResidence(r) }
+        edit(saver.residence(r))
     }
 
     func setHomeStops(_ stops: [String]) {
